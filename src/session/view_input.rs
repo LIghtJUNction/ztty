@@ -356,11 +356,17 @@ impl Ui {
                         self.extend_selection(&core.terminal, (col, row));
                         if let Some(ref mut s) = self.selection {
                             s.dragging = false;
-                            self.window.copy(s.text(&core.terminal, self.history), true);
                             let selected = s.start != s.end
                                 || self.selection_unit != ztty::selection::Unit::Cell;
-                            if selected {
-                                self.notice("Selection ready · Right-click to copy");
+                            let text = s.text(&core.terminal, self.history);
+                            if selected && !text.is_empty() {
+                                // Copy on select reaches both X selections, while a
+                                // plain click never replaces what is already copied.
+                                self.window.copy(text.clone(), true);
+                                self.window.copy(text, false);
+                                self.notice("Copied selection");
+                            } else if !selected {
+                                self.selection = None;
                             }
                             self.force = true;
                         }

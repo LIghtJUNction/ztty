@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.5 — 2026-12-02
+
+- Copy on select: dragging or double/triple-clicking now fills both PRIMARY and
+  CLIPBOARD. A plain click clears the selection without replacing either.
+- Add Ctrl+Insert to copy and Shift+Insert to paste the primary selection.
+
 ## 0.6.4 — 2026-11-26
 
 - Recover quiet X11 terminal windows when the GPU worker disconnects. The

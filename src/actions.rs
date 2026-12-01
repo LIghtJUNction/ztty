@@ -411,6 +411,8 @@ const DEFAULT_KEYS: &[(u64, u32, &str)] = &[
     (0x73, 5, "sessions"),
     (0x63, 5, "copy"),
     (0x76, 5, "paste"),
+    (0xff63, 4, "copy"),
+    (0xff63, 1, "paste-primary"),
     (0x72, 5, "reload"),
     (0x6b, 5, "previous-command"),
     (0x6a, 5, "next-command"),
