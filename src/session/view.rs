@@ -67,6 +67,8 @@ impl Ui {
             command: None,
             attachment,
             selection: None,
+            selection_origin: None,
+            selection_press: None,
             selection_unit: ztty::selection::Unit::Cell,
             selection_anchor: ((0, 0), (0, 0)),
             clicks: None,
@@ -148,6 +150,7 @@ impl Ui {
         self.swallowed_buttons.fill(false);
         self.reported_buttons = 0;
         self.clicks = None;
+        self.selection_press = None;
         if self.clipboard_menu.take().is_some() {
             self.force = true;
         }
@@ -162,12 +165,13 @@ impl Ui {
     }
 
     pub(super) fn capture_view_anchor(&self, terminal: &Terminal) -> ztty::selection::ViewAnchor {
-        ztty::selection::ViewAnchor::capture(
+        let offset = self.selection_offset(terminal);
+        ztty::selection::ViewAnchor::capture_with_selection_offset(
             terminal,
             self.history,
-            self.selection
-                .as_ref()
+            self.selection_at(terminal, offset)
                 .map(|selection| (selection.start, selection.end)),
+            offset,
         )
     }
 
@@ -183,6 +187,8 @@ impl Ui {
             end,
             dragging: false,
         });
+        self.selection_origin = None;
+        self.selection_press = None;
         self.selection_anchor = restored.selection.unwrap_or(((0, 0), (0, 0)));
         self.selection_unit = ztty::selection::Unit::Cell;
         self.clicks = None;
@@ -202,10 +208,87 @@ impl Ui {
         self.force = true;
     }
 
+    fn selection_offset(&self, terminal: &Terminal) -> usize {
+        self.selection_origin.map_or(self.history, |origin| {
+            terminal
+                .history_position()
+                .saturating_sub(origin)
+                .min(terminal.history_len() as u64) as usize
+        })
+    }
+
+    fn selection_at(&self, terminal: &Terminal, offset: usize) -> Option<Selection> {
+        let selection = self.selection?;
+        let Some(origin) = self.selection_origin else {
+            return Some(selection);
+        };
+        let top = terminal.history_position().saturating_sub(offset as u64);
+        let absolute = |(column, row): (usize, usize)| (origin.saturating_add(row as u64), column);
+        let a = absolute(selection.start);
+        let b = absolute(selection.end);
+        let first = a.min(b);
+        let last = a.max(b);
+        if last.0 < top {
+            return None;
+        }
+        let start = if first.0 < top {
+            (0, 0)
+        } else {
+            (first.1, (first.0 - top) as usize)
+        };
+        let end = (last.1, (last.0 - top) as usize);
+        let (start, end) = if a <= b { (start, end) } else { (end, start) };
+        Some(Selection {
+            start,
+            end,
+            dragging: selection.dragging,
+        })
+    }
+
+    pub(super) fn selected_text(&self, terminal: &Terminal) -> Option<String> {
+        let offset = self.selection_offset(terminal);
+        self.selection_at(terminal, offset)
+            .map(|selection| selection.text(terminal, offset))
+    }
+
+    pub(super) fn scroll_selection(
+        &mut self,
+        terminal: &Terminal,
+        history: usize,
+        point: (usize, usize),
+    ) {
+        if self.selection.is_some_and(|selection| selection.dragging) {
+            self.selection_origin.get_or_insert_with(|| {
+                terminal
+                    .history_position()
+                    .saturating_sub(self.history as u64)
+            });
+            self.set_history(history);
+            self.clicks = None;
+            self.extend_selection(terminal, point);
+        } else {
+            self.set_history(history);
+            self.selection = None;
+        }
+        self.force = true;
+    }
+
     pub(super) fn extend_selection(&mut self, terminal: &Terminal, point: (usize, usize)) {
-        let (start, end) =
+        let (mut start, mut end) =
             ztty::selection::unit(terminal, point, self.history, self.selection_unit);
         if let Some(selection) = &mut self.selection {
+            if let Some(origin) = &mut self.selection_origin {
+                let top = terminal
+                    .history_position()
+                    .saturating_sub(self.history as u64);
+                let base = top.min(*origin);
+                let anchor_shift = (*origin - base) as usize;
+                self.selection_anchor.0.1 += anchor_shift;
+                self.selection_anchor.1.1 += anchor_shift;
+                start.1 += (top - base) as usize;
+                end.1 += (top - base) as usize;
+                *origin = base;
+            }
             let (anchor_start, anchor_end) = self.selection_anchor;
             if (start.1, start.0) < (anchor_start.1, anchor_start.0) {
                 selection.start = anchor_end;
@@ -313,6 +396,7 @@ impl Ui {
         if let Some(hit) = result.hit {
             let (history, row) = search::viewport(terminal, hit);
             self.set_history(history);
+            self.selection_origin = None;
             self.selection = Some(Selection {
                 start: (hit.start, row),
                 end: (hit.end, row + hit.end_row - hit.row),
@@ -327,8 +411,7 @@ impl Ui {
     pub(super) fn start_search(&mut self, terminal: &Terminal) {
         self.clipboard_menu = None;
         let query = self
-            .selection
-            .map(|selection| selection.text(terminal, self.history))
+            .selected_text(terminal)
             .filter(|text| text.len() <= 1024 && !text.contains('\n'))
             .unwrap_or_default();
         self.search = Some(Search {
@@ -523,8 +606,9 @@ impl Ui {
                     search::highlights(terminal, &search.query, search.case, self.history),
                 );
             }
+            let selection = self.selection_at(terminal, self.history);
             self.window
-                .render(terminal, self.history, self.selection, self.force, cursor);
+                .render(terminal, self.history, selection, self.force, cursor);
             self.window
                 .native_ui(terminal, &self.native_ui, native_interactive);
             let mut overlay_rows = 0;

@@ -28,6 +28,7 @@ workspace; macOS does not yet implement font zoom or workspace UI.
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous workspace tab |
 | Ctrl+Shift+R | Reload the session's configuration file |
 | Ctrl+Shift+C / V | Copy selection / paste clipboard |
+| Ctrl+Insert / Shift+Insert | Copy selection / paste PRIMARY |
 | Shift+PageUp / PageDown | Scroll history |
 
 Plus follows the active keyboard layout, including Ctrl+Shift+Equal on common
@@ -75,6 +76,10 @@ coordinates while the query, case mode and terminal text revision are unchanged.
 The first search still scans retained text; moving beyond the cached window can
 scan again. Closing search releases its cache. See the
 [bounded navigation measurements](reports/search-navigation-20261121/README.zh-CN.md).
+
+On Linux, releasing a drag copies the selection to both the clipboard and
+PRIMARY. A short drag inside one cell selects that character. Keep holding the
+left button while scrolling to select text across multiple screens.
 
 Copying a selection joins automatic line wraps while retaining explicit newlines.
 Wide-glyph wrap padding is omitted, meaningful spaces are retained, and UTF-8

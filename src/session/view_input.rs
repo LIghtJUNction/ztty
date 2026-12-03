@@ -298,6 +298,8 @@ impl Ui {
                 }
                 let mut local = !allow_input
                     || mods.0 & 1 != 0
+                    || (e.button == 4 || e.button == 5)
+                        && self.selection.is_some_and(|selection| selection.dragging)
                     || core.terminal.modes().mouse_tracking == 0
                     || self.history != 0
                         && ztty::scroll_prompt::contains(self.scroll_prompt, e.x, e.y);
@@ -342,6 +344,8 @@ impl Ui {
                             self.selection_unit,
                         );
                         self.selection_anchor = (start, end);
+                        self.selection_origin = None;
+                        self.selection_press = Some((e.x, e.y));
                         self.selection = Some(Selection {
                             start,
                             end,
@@ -354,22 +358,29 @@ impl Ui {
                         && self.selection.is_some_and(|selection| selection.dragging)
                     {
                         self.extend_selection(&core.terminal, (col, row));
-                        if let Some(ref mut s) = self.selection {
-                            s.dragging = false;
-                            let selected = s.start != s.end
-                                || self.selection_unit != ztty::selection::Unit::Cell;
-                            let text = s.text(&core.terminal, self.history);
-                            if selected && !text.is_empty() {
-                                // Copy on select reaches both X selections, while a
-                                // plain click never replaces what is already copied.
+                        let moved = self
+                            .selection_press
+                            .take()
+                            .is_some_and(|(x, y)| x.abs_diff(e.x).max(y.abs_diff(e.y)) >= 2);
+                        let selected = self.selection.as_mut().is_some_and(|selection| {
+                            selection.dragging = false;
+                            moved
+                                || selection.start != selection.end
+                                || self.selection_unit != ztty::selection::Unit::Cell
+                        });
+                        if selected {
+                            if let Some(text) = self
+                                .selected_text(&core.terminal)
+                                .filter(|text| !text.is_empty())
+                            {
                                 self.window.copy(text.clone(), true);
                                 self.window.copy(text, false);
                                 self.notice("Copied selection");
-                            } else if !selected {
-                                self.selection = None;
                             }
-                            self.force = true;
+                        } else {
+                            self.selection = None;
                         }
+                        self.force = true;
                     } else if pressed && e.button == 3 {
                         let enabled = [self.selection.is_some(), allow_input && !core.eof()];
                         self.clipboard_menu = Some(ClipboardMenu {
@@ -389,15 +400,14 @@ impl Ui {
                             self.manual_paste(true);
                         }
                     } else if pressed && (e.button == 4 || e.button == 5) {
-                        self.set_history(if e.button == 4 {
+                        let history = if e.button == 4 {
                             self.history
                                 .saturating_add(3)
                                 .min(core.terminal.history_len())
                         } else {
                             self.history.saturating_sub(3)
-                        });
-                        self.selection = None;
-                        self.force = true;
+                        };
+                        self.scroll_selection(&core.terminal, history, (col, row));
                     }
                 } else {
                     let mouse = if pressed {

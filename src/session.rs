@@ -106,6 +106,8 @@ struct Ui {
     command: Option<u64>,
     attachment: u64,
     selection: Option<Selection>,
+    selection_origin: Option<u64>,
+    selection_press: Option<(i32, i32)>,
     selection_unit: ztty::selection::Unit,
     selection_anchor: ((usize, usize), (usize, usize)),
     clicks: Option<(u64, (usize, usize), u8)>,
@@ -596,8 +598,7 @@ impl Pool {
                                 .and_then(|hit| search::text(&session.core.terminal, hit))
                         }
                     } else {
-                        ui.selection
-                            .map(|selection| selection.text(&session.core.terminal, ui.history))
+                        ui.selected_text(&session.core.terminal)
                     };
                     if let Some(text) = text.filter(|text| !text.is_empty()) {
                         ui.window.copy(text, false);
@@ -780,14 +781,14 @@ impl Pool {
             .ok_or("extension is no longer registered")?
             .clone();
         let terminal = &session.core.terminal;
-        let text = ui
-            .selection
-            .unwrap_or(Selection {
+        let text = ui.selected_text(terminal).unwrap_or_else(|| {
+            Selection {
                 start: (0, 0),
                 end: (terminal.cols() - 1, terminal.rows() - 1),
                 dragging: false,
-            })
-            .text(terminal, ui.history);
+            }
+            .text(terminal, ui.history)
+        });
         if text.is_empty() {
             return Err("no text to send to the extension".into());
         }

@@ -81,7 +81,7 @@ Linux X11 默认使用 `renderer = auto`：可用时选择硬件 EGL，否则使
 | 打开链接 | Ctrl+点击 |
 | 重载配置 | Ctrl+Shift+R |
 
-双击选词，三击选行。浏览历史时，点击 **Back to live ↓** 回到最新输出。
+双击选词，三击选行。同一字符内短拖也能复制该字符。按住左键拖选时可用滚轮跨屏选择，松开左键会复制。浏览历史时，点击 **Back to live ↓** 回到最新输出。
 [日常操作](docs/daily-workflow.md)、[工作区](docs/workspaces.md)和
 [输入兼容性](docs/input-compatibility.md)说明自定义绑定、小键盘和其他操作。
 

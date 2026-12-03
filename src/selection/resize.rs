@@ -18,6 +18,15 @@ pub struct RestoredView {
 
 impl ViewAnchor {
     pub fn capture(terminal: &Terminal, history: usize, selection: Option<Points>) -> Self {
+        Self::capture_with_selection_offset(terminal, history, selection, history)
+    }
+
+    pub fn capture_with_selection_offset(
+        terminal: &Terminal,
+        history: usize,
+        selection: Option<Points>,
+        selection_offset: usize,
+    ) -> Self {
         let mut result = Self {
             anchors: [
                 ResizeAnchor::boundary(terminal.view_position(0, 0, history)),
@@ -32,7 +41,7 @@ impl ViewAnchor {
             result.reversed = (a.1, a.0) > (b.1, b.0);
             let (start, end) = if result.reversed { (b, a) } else { (a, b) };
             let position = |point: (usize, usize), end: bool| {
-                let mut point = terminal.view_position(point.0, point.1, history)?;
+                let mut point = terminal.view_position(point.0, point.1, selection_offset)?;
                 if terminal
                     .position_cell(point)
                     .is_some_and(|cell| cell.width == 0)

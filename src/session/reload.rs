@@ -147,6 +147,12 @@ impl Ui {
                     .unwrap_or(Value::Null),
             ),
             (
+                "selection_origin",
+                self.selection_origin
+                    .map(Value::from)
+                    .unwrap_or(Value::Null),
+            ),
+            (
                 "selection_unit",
                 Value::from(match self.selection_unit {
                     ztty::selection::Unit::Cell => "cell",
@@ -579,6 +585,7 @@ impl Pool {
                 }),
                 None => None,
             };
+            ui.selection_origin = saved.get("selection_origin").and_then(Value::as_u64);
             ui.selection_unit = match text(saved, "selection_unit")? {
                 "word" => ztty::selection::Unit::Word,
                 "line" => ztty::selection::Unit::Line,
