@@ -71,6 +71,7 @@ Linux X11 默认使用 `renderer = auto`：可用时选择硬件 EGL，否则使
 | 操作 | 快捷键 |
 | --- | --- |
 | 复制 / 粘贴 | Ctrl+Shift+C / V |
+| 插入换行 | Shift+Enter |
 | 在捕获鼠标的 TUI 中选择文字 | Shift+拖拽 |
 | 搜索历史 / 打开命令面板 | Ctrl+Shift+F / P |
 | 切换会话 | Ctrl+Shift+S |
@@ -88,6 +89,10 @@ Linux X11 默认使用 `renderer = auto`：可用时选择硬件 EGL，否则使
 `Ctrl+Shift+V` 粘贴文本；`Ctrl+V` 默认交给前台应用，Codex CLI 0.170.0 用它
 添加剪贴板图片附件。从 ztty 0.5.1 开始，终端文本粘贴会拒绝只有图片的剪贴板，
 避免把图片变成字符。详见[图片粘贴与格式检查](docs/input-compatibility.md#clipboard-images-and-application-paste)。
+
+前台应用启用括号粘贴时，Shift+Enter 插入一个换行。使用 Kitty 全键报告的应用
+自行处理 Shift+Enter。其他应用收到 LF，可能把它当作回车。多行文本粘贴会保留缩进
+和空行，并将 CRLF 和 CR 统一为 LF。
 
 ## 共享会话与 MCP（Linux）
 

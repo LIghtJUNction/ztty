@@ -48,10 +48,9 @@ def payload(size):
 
 
 def paste_wire(data, bracketed):
-    # zinput 0.1.3 encode_paste: Rust char::is_control is Unicode Cc (C0/C1).
-    # TAB, LF and CR are exceptions. There is no CR/LF normalization.
-    text = data.decode("utf-8")
-    encoded = "".join(c for c in text if c in "\t\n\r"
+    # ztty normalizes CRLF and CR before zinput filters other controls.
+    text = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    encoded = "".join(c for c in text if c in "\t\n"
                       or not (ord(c) < 32 or 0x7f <= ord(c) <= 0x9f)).encode()
     return START + encoded + END if bracketed else encoded
 
@@ -360,7 +359,7 @@ def distribution(values):
 
 def self_test():
     controls = "a\x00\x01\x1b[201~\x7f\u0085\t\r\n中文😀".encode()
-    filtered = "a[201~\t\r\n中文😀".encode()
+    filtered = "a[201~\t\n中文😀".encode()
     assert paste_wire(controls, False) == filtered
     assert paste_wire(controls, True) == START + filtered + END
     for size in (1, 2, 63, 65536, 262144, MAX_BYTES):

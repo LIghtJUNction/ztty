@@ -10,11 +10,12 @@ use zterm::input::{self, Key, KeyEvent, ModifierKey, Modifiers, MouseEvent};
 impl Host {
     pub(super) fn send_key(&mut self, key: Key, mods: Modifiers, event: KeyEvent, text: &str) {
         self.encoded.clear();
-        input::encode_key_into(
+        ztty::terminal_input::encode_key_into(
             key,
             mods,
             event,
             text,
+            None,
             &self.core.terminal.modes().input(),
             &mut self.encoded,
         );
@@ -180,7 +181,15 @@ pub(super) fn paste_clipboard() {
     }
     unsafe {
         let host = &mut *pointer;
-        let encoded = input::encode_paste(&text, &host.core.terminal.modes().input());
+        let mut encoded = Vec::new();
+        if ztty::terminal_input::encode_paste_into(
+            &text,
+            &host.core.terminal.modes().input(),
+            &mut encoded,
+        ) == 0
+        {
+            return;
+        }
         host.queue(&encoded);
         host.history = 0;
         host.selection = None;

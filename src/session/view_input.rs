@@ -247,7 +247,7 @@ impl Ui {
                     } else {
                         None
                     };
-                    input::encode_key_with_alternates_into(
+                    ztty::terminal_input::encode_key_into(
                         input_key,
                         mods,
                         if !press {
@@ -258,10 +258,10 @@ impl Ui {
                             KeyEvent::Press
                         },
                         text,
-                        input::KeyAlternates {
+                        Some(input::KeyAlternates {
                             shifted,
                             base_layout: None,
-                        },
+                        }),
                         &core.terminal.modes().input(),
                         encoded,
                     );

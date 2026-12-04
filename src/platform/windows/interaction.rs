@@ -30,11 +30,12 @@ impl App {
     }
     pub(super) fn input(&mut self, key: Key, modifiers: Modifiers, event: KeyEvent, text: &str) {
         self.encoded.clear();
-        input::encode_key_into(
+        ztty::terminal_input::encode_key_into(
             key,
             modifiers,
             event,
             text,
+            None,
             &self.panes[self.active].core.terminal.modes().input(),
             &mut self.encoded,
         );
@@ -137,7 +138,7 @@ impl App {
                     let length = units.iter().position(|&c| c == 0).unwrap_or(units.len());
                     let text = String::from_utf16_lossy(&units[..length]);
                     self.encoded.clear();
-                    input::encode_paste_into(
+                    ztty::terminal_input::encode_paste_into(
                         &text,
                         &self.panes[self.active].core.terminal.modes().input(),
                         &mut self.encoded,

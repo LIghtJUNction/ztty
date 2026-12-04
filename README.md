@@ -76,6 +76,7 @@ otherwise Xft. [Configuration](docs/configuration.md) and the
 | Action | Shortcut |
 | --- | --- |
 | Copy / paste | Ctrl+Shift+C / V |
+| Insert a newline | Shift+Enter |
 | Select text inside a mouse-driven TUI | Shift+drag |
 | Search history / open command palette | Ctrl+Shift+F / P |
 | Switch sessions | Ctrl+Shift+S |
@@ -95,6 +96,11 @@ button returns from history to current output.
 Codex CLI 0.170.0 uses it to attach clipboard images. Since ztty 0.5.1, terminal text paste
 rejects image-only selections. See
 [image paste and format checks](docs/input-compatibility.md#clipboard-images-and-application-paste).
+
+Shift+Enter inserts a newline when the foreground app enables bracketed paste.
+When it requests Kitty report-all, the app handles the Shift+Enter key event.
+Other apps receive a line feed, which the app may treat as Enter. Text paste
+preserves indentation and blank lines, with CRLF and CR converted to LF.
 
 ## Shared sessions and MCP (Linux)
 

@@ -496,13 +496,9 @@ fn paste(
 ) -> Result<usize, &'static str> {
     let text = core::str::from_utf8(&bytes)
         .map_err(|_| "Clipboard text is not valid UTF-8; paste was not sent")?;
-    let encoded = input::encode_paste(text, &terminal.modes().input());
-    let payload_len = encoded.len()
-        - if terminal.modes().bracketed_paste {
-            12
-        } else {
-            0
-        };
+    let mut encoded = Vec::new();
+    let payload_len =
+        ztty::terminal_input::encode_paste_into(text, &terminal.modes().input(), &mut encoded);
     if payload_len == 0 {
         return Ok(0);
     }

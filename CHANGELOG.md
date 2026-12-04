@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.6 — 2026-12-04
+
+- Shift+Enter inserts a newline in applications that enable bracketed paste.
+  Applications using Kitty report-all receive the Shift+Enter key event.
+- Normalize clipboard line endings to LF, preserving blank lines, indentation,
+  Unicode and trailing newlines across X11, Wayland, macOS and Windows.
+- Keep terminal selections anchored while scrolling.
+
 ## 0.6.5 — 2026-12-02
 
 - Copy on select: dragging or double/triple-clicking now fills both PRIMARY and

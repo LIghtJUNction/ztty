@@ -22,6 +22,7 @@ pub mod session_core;
 pub mod session_identity;
 pub mod ssh_command;
 pub mod terminal_frame;
+pub mod terminal_input;
 pub mod workspace_state;
 
 pub mod text_blink;

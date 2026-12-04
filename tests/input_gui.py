@@ -63,7 +63,7 @@ while True:
         if not reply: raise TimeoutError("cursor-position barrier")
 '''
 
-RESET = "\x1b>\x1b[?1l\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1004l\x1b[=0u"
+RESET = "\x1b>\x1b[?1l\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1004l\x1b[?2004l\x1b[=0u"
 CONFIG = """font = monospace:size=11
 background = #000000
 background-opacity = 100
@@ -111,6 +111,8 @@ def main():
         if path.is_file():
             report["source_sha256"][name] = hashlib.sha256(path.read_bytes()).hexdigest()
     report["test_sha256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    report["source_sha256"]["src/terminal_input.rs"] = hashlib.sha256(
+        (source / "src/terminal_input.rs").read_bytes()).hexdigest()
     if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:
         raise OSError("PR_SET_CHILD_SUBREAPER failed")
     xvfb = connection = launcher = None
@@ -379,6 +381,22 @@ def main():
             def begin(output=""):
                 control(output, clear=True)
 
+            begin(RESET)
+            key("Return")
+            key("Shift_L", "Return")
+            key("Shift_L", "KP_Enter")
+            key("Alt_L", "Return")
+            assert_input("legacy Enter, Shift+Enter, keypad Shift+Enter and Alt+Enter",
+                         b"\r\n\n\x1b\r")
+            begin(RESET + "\x1b[?2004h")
+            key("Shift_L", "Return")
+            key("Return")
+            assert_input("Shift+Enter inserts one bracketed newline before Enter submits",
+                         b"\x1b[200~\n\x1b[201~\r")
+            begin(RESET + "\x1b[=8u")
+            key("Shift_L", "Return")
+            assert_input("report-all retains Shift+Enter as a key",
+                         b"\x1b[57441;2u\x1b[13;2u")
             begin(RESET)
             key("Control_L", "i")
             assert_input("legacy Ctrl+I", b"\t")

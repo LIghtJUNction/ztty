@@ -242,20 +242,26 @@ def main():
             def bracket(data):
                 return b"\x1b[200~" + data + b"\x1b[201~" if data else b""
 
-            simple = "first\t中文\r\nsecond\n".encode()
-            run_case("direct UTF-8 multiline and tabs", {"payload": simple}, bracket(simple))
-            split = "café 中🙂文\n".encode()
-            chunks = [(utf8, 8, split[n:n+2]) for n in range(0, len(split), 2)]
-            run_case("INCR UTF-8 split inside codepoints", {"mode": "incr", "chunks": chunks}, bracket(split))
+            simple = "first\t中文\r\n\r\n  second\rthird\n".encode()
+            normalized = "first\t中文\n\n  second\nthird\n".encode()
+            run_case("direct UTF-8 with mixed line endings, tabs and blank lines",
+                     {"payload": simple}, bracket(normalized))
+            split_codepoint = len("first\t".encode()) + 1
+            boundary = simple.index(b"\r\n") + 1
+            chunks = [(utf8, 8, piece) for piece in
+                      (simple[:split_codepoint], simple[split_codepoint:boundary], simple[boundary:])]
+            run_case("INCR split inside UTF-8 codepoints and CRLF",
+                     {"mode": "incr", "chunks": chunks}, bracket(normalized))
             latin = b"caf\xe9 \xa3\xff\r\n"
-            decoded = latin.decode("latin1").encode()
+            decoded = "café £ÿ\n".encode()
             run_case("direct STRING fallback", {"latin": True, "payload": latin}, bracket(decoded))
             chunks = [(Xatom.STRING, 8, latin[n:n+2]) for n in range(0, len(latin), 2)]
             run_case("INCR STRING fallback", {"latin": True, "mode": "incr", "chunks": chunks}, bracket(decoded))
             large = ("line\t中文🙂\r\n".encode() * 80000)
             chunks = [(utf8, 8, large[n:n+32768]) for n in range(0, len(large), 32768)]
-            run_case("large INCR complete byte-for-byte", {"mode": "incr", "chunks": chunks,
-                                                          "hint": len(large)}, bracket(large))
+            run_case("large INCR retained in one bracket with LF line endings",
+                     {"mode": "incr", "chunks": chunks, "hint": len(large)},
+                     bracket(large.replace(b"\r\n", b"\n")))
             run_case("empty clipboard sends no paste brackets", {"payload": b""}, b"")
             run_case("control characters cannot close paste brackets",
                      {"payload": b"A\x1b[201~B\x00\x03\tC\n"}, bracket(b"A[201~B\tC\n"))

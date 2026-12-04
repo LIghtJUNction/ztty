@@ -338,6 +338,8 @@ def main():
                 latin_text = b"caf\xe9 \xa3\xff\r\n"
                 for name, atom, data, decoded in (("UTF8", utf8, utf_text, utf_text),
                                                   ("STRING", Xatom.STRING, latin_text, latin_text.decode("latin1").encode())):
+                    if args.expect == "reject":
+                        decoded = decoded.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
                     for incremental in (False, True):
                         case(name + (" INCR split across codepoints" if incremental else " direct"),
                              {"advertised": [atom], "accepted": [atom], "payload": data, "incr": incremental},
