@@ -7,6 +7,8 @@
   that mode; preserve Kitty report-all events and legacy keypad conditions.
 - Cover keyboard modes, key releases, read-only views and output capacity, with
   native X11 and Wayland regressions that check the bytes received by the child.
+- Make HTTP wait-limit regressions independent of concurrent request ordering,
+  including full-capacity reuse after clients disconnect.
 
 ## 0.7.0
 

@@ -774,12 +774,24 @@ def http_cancellation_and_disconnect(h):
     pending.assert_cancelled()
     pending.close()
 
-    waiting = [h.http_wait(server, sid, uri, f"quota-{index}")
-               for index in range(HTTP_WAIT_LIMIT)]
-    overflow = h.http_wait(server, sid, uri, "overflow")
-    status, response = overflow.receive()
-    assert status == 503 or (status == 200 and is_error(response)), (status, response)
-    overflow.close()
+    def fill_wait_quota(prefix):
+        # Independent HTTP handlers may register in any order. Wait for the
+        # rejected request among all contenders; a send-order assumption can
+        # mistake an admitted request's normal timeout for a quota failure.
+        requests = [h.http_wait(server, sid, uri, f"{prefix}-{index}")
+                    for index in range(HTTP_WAIT_LIMIT + 1)]
+        sockets = [request.connection.sock for request in requests]
+        readable = select.select(sockets, [], [], RESPONSIVE_SECONDS)[0]
+        assert readable, "HTTP wait quota did not reject an excess request"
+        rejected = requests.pop(sockets.index(readable[0]))
+        status, response = rejected.receive()
+        assert status == 503 or (status == 200 and is_error(response)), (status, response)
+        rejected.close()
+        for request in requests:
+            request.assert_pending(timeout=0)
+        return requests
+
+    waiting = fill_wait_quota("quota")
     begin = time.monotonic()
     status, _, response = server.request(packet("ping", "at-limit"), sid)
     elapsed = time.monotonic() - begin
@@ -787,8 +799,7 @@ def http_cancellation_and_disconnect(h):
     for request in waiting:
         request.assert_pending(timeout=0)
         request.close()
-    reused = [h.http_wait(server, sid, uri, f"reused-{index}")
-              for index in range(HTTP_WAIT_LIMIT)]
+    reused = fill_wait_quota("reused")
     assert server.request(packet("ping", "full-capacity-reused"), sid)[0] == 200
     for request in reused:
         request.assert_pending(timeout=0)
