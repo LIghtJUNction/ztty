@@ -296,6 +296,86 @@ class KeyboardTests(unittest.TestCase):
         self.key(0xfe51); LIB.frontend_input_reset()
         self.assertEqual(self.key(ord('e'), ord('e')), b'e')
 
+    def test_shift_enter_inserts_newline(self):
+        self.assertEqual(self.key(0xff0d, 13, 1), b'\n')
+
+    def test_shift_enter_modes_locks_and_key_events(self):
+        for flags in range(32):
+            if flags & 8:
+                continue
+            var(LIB, 'term_keyboard_flags', flags)
+            for modes, payload in ((1, b'\n'), (65, b'\x1b[200~\n\x1b[201~')):
+                var(LIB, 'term_modes', modes)
+                for locks in (0, 64, 128, 192):
+                    for action in (0, 1, 2):
+                        with self.subTest(flags=flags, modes=modes, locks=locks, action=action):
+                            self.assertEqual(self.key(0xff0d, 13, 1 | locks, action),
+                                             payload if action else b'')
+
+    def test_shift_enter_preserves_report_all(self):
+        for flags in (8, 9, 10, 11, 12, 15, 24, 31):
+            var(LIB, 'term_keyboard_flags', flags)
+            for modes in (1, 65):
+                var(LIB, 'term_modes', modes)
+                for keysym, code in ((0xff0d, 13), (0xff8d, 57414)):
+                    for action in (0, 1, 2):
+                        event = ':3' if not action else (':2' if action == 2 else '')
+                        expected = f'\x1b[{code};2{event if flags & 2 else ""}u'.encode()
+                        if not action and not flags & 2:
+                            expected = b''
+                        with self.subTest(flags=flags, modes=modes, key=keysym, action=action):
+                            self.assertEqual(self.key(keysym, 13, 1, action), expected)
+
+    def test_shift_keypad_enter_legacy_modes(self):
+        for flags in (0, 4, 16, 20):
+            var(LIB, 'term_keyboard_flags', flags)
+            for keypad in (0, 1024):
+                for locks in (0, 64, 128, 192):
+                    if keypad and not locks & 128:
+                        continue
+                    for paste in (0, 64):
+                        var(LIB, 'term_modes', 1 | keypad | paste)
+                        payload = b'\x1b[200~\n\x1b[201~' if paste else b'\n'
+                        for action in (0, 1, 2):
+                            with self.subTest(flags=flags, keypad=keypad, locks=locks,
+                                              paste=paste, action=action):
+                                self.assertEqual(self.key(0xff8d, 13, 1 | locks, action),
+                                                 payload if action else b'')
+        for flags, keypad, expected in ((0, 1024, b'\r'), (1, 0, b'\x1b[57414;2u'),
+                                        (2, 0, b'\r'), (3, 0, b'\x1b[57414;2u')):
+            var(LIB, 'term_keyboard_flags', flags)
+            var(LIB, 'term_modes', 65 | keypad)
+            with self.subTest(flags=flags, keypad=keypad):
+                self.assertEqual(self.key(0xff8d, 13, 1), expected)
+
+    def test_shift_enter_capacity_is_atomic(self):
+        for modes, payload in ((1, b'\n'), (65, b'\x1b[200~\n\x1b[201~')):
+            var(LIB, 'term_modes', modes)
+            for keysym in (0xff0d, 0xff8d):
+                for capacity in range(len(payload)):
+                    with self.subTest(modes=modes, key=keysym, capacity=capacity):
+                        self.assertEqual(self.key(keysym, 13, 1, capacity=capacity), -28)
+                self.assertEqual(self.key(keysym, 13, 1, capacity=len(payload)), payload)
+                self.assertEqual(self.key(keysym, 13, 1, action=0, capacity=0), b'')
+        self.assertEqual(self.key(0xff0d, 13), b'\r')
+
+    def test_shift_enter_respects_observers_shortcuts_and_other_modifiers(self):
+        var(LIB, 'term_modes', 65)
+        var(LIB, 'frontend_read_only', 1)
+        for keysym in (0xff0d, 0xff8d):
+            for action in (0, 1, 2):
+                self.assertEqual(self.key(keysym, 13, 1, action), b'')
+        var(LIB, 'frontend_workspace', 1)
+        self.assertEqual(self.key(0xff0d, 13, 5), b'')
+        self.assertEqual(var(LIB, 'frontend_action'), 10)
+        var(LIB, 'frontend_read_only', 0)
+        var(LIB, 'frontend_action', 0)
+        for mods, expected in ((0, b'\r'), (2, b'\x1b\r'), (3, b'\x1b\r'),
+                               (4, b'\r'), (9, b'\r'), (17, b'\r'), (33, b'\r')):
+            with self.subTest(mods=mods):
+                self.assertEqual(self.key(0xff0d, 13, mods), expected)
+        self.assertEqual(var(LIB, 'frontend_action'), 0)
+
     def test_kitty_flags_release_repeat_alternates(self):
         var(LIB, 'term_keyboard_flags', 1)
         var(LIB, 'frontend_key_base', ord('a'))

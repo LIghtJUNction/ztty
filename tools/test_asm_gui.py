@@ -426,6 +426,11 @@ def main():
             read_input = lambda: (folder / "input").read_bytes() if (folder / "input").exists() else b""
             driver.wait(lambda: read_input() == expected)
             print("PASS: wheel history and server-keymap Shift/Ctrl/Alt/navigation/function keys", flush=True)
+            for symbol, state in ((0xff0d, 0), (0xff0d, 1), (0xff8d, 1), (0xff0d, 8)):
+                driver.key(window, symbol, state)
+            expected += b"\r\x1b[200~\n\x1b[201~\x1b[200~\n\x1b[201~\x1b\r"
+            driver.wait(lambda: read_input() == expected)
+            print("PASS: Shift+Enter and Shift+KP_Enter insert bracketed newlines through X11", flush=True)
             # Select 'ztty', transfer PRIMARY, then copy the same selection to CLIPBOARD.
             driver.mouse(window, 4, 1, 13, 13)
             driver.mouse(window, 6, 0, 13 + 3 * cell_width, 13, 256)

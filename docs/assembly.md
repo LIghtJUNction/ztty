@@ -288,6 +288,16 @@ The terminal does not use an X server core font as its glyph renderer.
 
 Input includes application cursor/keypad modes, Kitty keyboard flags and
 modifier reporting, pointer modes, bracketed paste and selection overrides.
+
+Shift+Enter sends a line feed. When the application enables bracketed paste,
+the line feed is wrapped in paste markers so a paste-aware prompt can insert a
+new line into its current input. CapsLock and NumLock do not change this shortcut;
+other modifiers retain their existing bindings. Press and repeat insert a line,
+while release sends no text. Kitty report-all mode keeps the original key event.
+Shift+keypad Enter follows the same rule when Kitty keypad event flags are off
+and application keypad mode is off or NumLock is on. The shared encoder applies
+this behavior to both X11 and Wayland, after local shortcuts and read-only checks.
+
 The assembly XKB reader is checked against an independent reference over
 multiple layouts and modifier combinations. Its case tables come from the
 hash-pinned libxkbcommon 1.13.2 data, including Unicode 17 and XKB exceptions.

@@ -3,6 +3,7 @@
 # mods Shift1 Alt2 Ctrl4 Super8 Hyper16 Meta32 Caps64 Num128; action0/1/2.
 # Output is staged, so capacity failure never exposes a partial escape sequence.
 .include "actions.inc"
+.include "terminal.inc"
 .weak config_key_action
 .weak frontend_ui_key,frontend_ui_pointer,frontend_ui_model_pointer
 .section .text
@@ -194,6 +195,39 @@ frontend_key:
 .Li_no_workspace:
     cmpl $0,frontend_read_only(%rip)
     jne .Li_empty
+    # Legacy Shift+Enter sends a line feed through the app's paste mode.
+    # Preserve raw keypad identity, local shortcuts and report-all key events.
+    mov %r13d,%eax
+    and $-193,%eax # ignore CapsLock64 and NumLock128, but no other modifier
+    cmp $1,%eax
+    jne .Li_key_event
+    test $8,%r15d
+    jnz .Li_key_event
+    cmp $0xff0d,%ebx
+    je .Li_insert_newline
+    cmp $0xff8d,%ebx
+    jne .Li_key_event
+    test $3,%r15d
+    jnz .Li_key_event
+    testl $TERM_MODE_APP_KEYPAD,term_modes(%rip)
+    jz .Li_insert_newline
+    test $128,%r13d
+    jz .Li_key_event
+.Li_insert_newline:
+    test %r14d,%r14d
+    jz .Li_empty
+    lea .Li_buffer(%rip),%rdi
+    testl $TERM_MODE_BRACKET_PASTE,term_modes(%rip)
+    jnz .Li_newline_paste
+    movb $10,(%rdi)
+    inc %rdi
+    jmp .Li_finish
+.Li_newline_paste:
+    lea .Li_paste_newline(%rip),%rsi
+    mov $(.Li_paste_newline_end-.Li_paste_newline),%ecx
+    rep movsb
+    jmp .Li_finish
+.Li_key_event:
     test %r14d,%r14d
     jnz 1f
     test $2,%r15d
@@ -537,6 +571,8 @@ frontend_key:
     ret
 
 .section .rodata
+.Li_paste_newline: .ascii "\033[200~\n\033[201~"
+.Li_paste_newline_end:
 .Li_ctrl:
     .byte 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,0,33,34,35,36,37,38,39,40,41,42,43,44,45,46,31,48,49,0,27,28,29,30,31,127,57,58,59,60,61,62,127,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,96,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,123,124,125,30,127
 .Li_dead_marks:

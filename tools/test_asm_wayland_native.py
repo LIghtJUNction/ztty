@@ -156,7 +156,17 @@ def main():
         keys.xt.XTestFakeKeyEvent(d.d,code,0,0);d.flush();time.sleep(.1)
         extra=read()[len(expected):];check('Wayland repeat starts and stops on actual key release',len(extra)>=2 and set(extra)=={ord('r')},bytes=len(extra))
         expected=read();time.sleep(.15);assert read()==expected
+        output(b'\x1b[?2004l')
+        keys.key(0xff0d);keys.key(0xff0d,(0xffe1,))
+        keys.key(0xff8d,(0xffe1,));keys.key(0xff0d,(0xffe9,))
+        expected+=b'\r\n\n\x1b\r'
+        wait(lambda:read()==expected,label='native Wayland legacy Shift+Enter')
+        check('Shift+Enter and Shift+KP_Enter insert literal newlines through Wayland')
         output(b'\x1b[?2004h')
+        keys.key(0xff0d,(0xffe1,));keys.key(0xff8d,(0xffe1,))
+        expected+=b'\x1b[200~\n\x1b[201~'*2
+        wait(lambda:read()==expected,label='native Wayland bracketed Shift+Enter')
+        check('Wayland Shift+Enter uses the active application bracketed-paste mode')
         payload='Weston native clipboard · 中文\nline two'.encode()
         owner_log=(args.output/'clipboard-owner.log').open('wb');logs.append(owner_log)
         owner=subprocess.Popen(['wl-copy','--foreground','--type','text/plain;charset=utf-8'],env=env,
