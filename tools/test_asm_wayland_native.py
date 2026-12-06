@@ -13,6 +13,7 @@ import ctypes as C
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -66,6 +67,8 @@ def main():
     ap.add_argument('--weston',default=shutil.which('weston'))
     ap.add_argument('--xvfb',default=shutil.which('Xvfb'))
     ap.add_argument('--font-path')
+    ap.add_argument('--scale',type=int,choices=(1,2,3),default=1,
+                    help='owned Weston output density; >1 requires real fractional-scale and viewporter traffic')
     ap.add_argument('--output',type=Path,default=Path('artifacts/asm/wayland-native'))
     args=ap.parse_args()
     for name in ('weston','xvfb'):assert getattr(args,name),name+' is required'
@@ -76,7 +79,7 @@ def main():
     args.output.mkdir(parents=True,exist_ok=True)
     report={'schema':1,'ok':False,'binary_sha256':hashlib.sha256(Path(args.binary).read_bytes()).hexdigest(),
             'scope':'real Weston headless and nested X11 backends; native Wayland client; no physical display',
-            'checks':[]}
+            'output_scale':args.scale,'checks':[]}
     report['weston_version']=subprocess.check_output([args.weston,'--version'],text=True,timeout=5).strip()
     helptext=subprocess.run([args.weston,'--help'],capture_output=True,text=True,timeout=5)
     modern='--renderer' in helptext.stdout+helptext.stderr
@@ -84,6 +87,23 @@ def main():
     def check(name,condition=True,**details):
         assert condition,(name,details)
         report['checks'].append({'name':name,**details});print('PASS:',name,flush=True)
+    def check_density(trace,label):
+        if args.scale==1:return
+        # Inspect the stock compositor's trace, not client-reported metadata.
+        if 'wp_fractional_scale_manager_v1' not in trace:
+            raise RuntimeError('The selected Weston does not advertise fractional-scale-v1. '
+                               'Run the default Weston gate for full native sessions and '
+                               'test_asm_wayland_scale_native.py against a real compositor '
+                               'that supports the protocol; this run is not a scaling pass.')
+        scales=[int(x) for x in re.findall(r'preferred_scale\((\d+)\)',trace)]
+        destinations=[tuple(map(int,x)) for x in re.findall(r'\.set_destination\((\d+),\s*(\d+)\)',trace)]
+        buffers=[tuple(map(int,x)) for x in re.findall(r'\.create_buffer\([^,]+,\s*0,\s*(\d+),\s*(\d+),\s*(\d+),\s*0\)',trace)]
+        check(label+' negotiates actual fractional-scale and viewport objects',
+              'get_fractional_scale(' in trace and 'get_viewport(' in trace and args.scale*120 in scales,
+              preferred_scales=scales)
+        check(label+' attaches a physical shm buffer with a logical viewport',
+              any((w*args.scale,h*args.scale,w*args.scale*4) in buffers for w,h in destinations),
+              viewport_destinations=destinations,buffers=buffers)
     def stop(p):
         if p.poll() is None:
             p.terminate()
@@ -100,7 +120,8 @@ def main():
             if backend=='x11':env['DISPLAY']=':'+fx.display.rsplit(':',1)[1]
             env.pop('WAYLAND_DISPLAY',None);env.pop('WAYLAND_SOCKET',None)
             cmd=[args.weston,'--backend='+backend+'-backend.so','--shell=kiosk-shell.so',
-                 '--socket='+name,'--idle-time=0','--no-config','--width=1100','--height=700']
+                 '--socket='+name,'--idle-time=0','--no-config','--width=1100','--height=700',
+                 '--scale='+str(args.scale)]
             cmd+=['--renderer=pixman'] if modern else ['--use-pixman']
             path=args.output/(backend+'-weston.log');log=path.open('wb');logs.append(log)
             p=subprocess.Popen(cmd,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True);processes.append(p)
@@ -120,6 +141,35 @@ def main():
         log=headless_log.read_text(errors='replace')
         check('headless compositor received real mapped buffer and configure acknowledgement',
               'create_buffer(' in log and 'ack_configure(' in log and '.attach(' in log)
+        check_density(log,'headless Weston')
+        # Both protocol endpoints are real and private. Check the selected
+        # backend rather than inferring it from whether the child started.
+        def selected_backend(name,client,expected,options=(),inherited=None):
+            ready=fx.root/(name+'-ready')
+            child_code="from pathlib import Path; import sys; Path(sys.argv[1]).write_text('ready'); sys.stdin.buffer.read(1)"
+            command=fx.command+list(options)+['--name',name,'-e',sys.executable,'-c',child_code,str(ready)]
+            p=subprocess.Popen(command,env=client,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                               pass_fds=() if inherited is None else (inherited,))
+            fx.processes.append(p)
+            def attached():
+                if p.poll() is not None:
+                    raise AssertionError((name,p.returncode,p.stdout.read(),p.stderr.read()))
+                return ready.exists() and fx.cli('info',name).get('visible')
+            wait(attached,label=name+' frontend attachment')
+            info=fx.cli('info',name)
+            check(name+' selects '+expected,info.get('backend')==expected,backend=info.get('backend'))
+            fx.cli('close',name);out,err=p.communicate(timeout=7)
+            check(name+' exits cleanly',p.returncode==0 and not out and not err,
+                  returncode=p.returncode,stderr=err.decode(errors='replace'))
+        selected_backend('auto-wayland',headless_env,'wayland')
+        selected_backend('auto-empty-socket',dict(headless_env,WAYLAND_SOCKET=''),'wayland',
+                         options=('--backend','auto'))
+        selected_backend('auto-empty-wayland',dict(headless_env,WAYLAND_DISPLAY='',WAYLAND_SOCKET=''),'x11')
+        selected_backend('explicit-x11',headless_env,'x11',options=('--backend','x11'))
+        with socket.socket(socket.AF_UNIX) as inherited:
+            inherited.connect(str(runtime/'ztty-asm-headless'))
+            socket_env=dict(headless_env,WAYLAND_SOCKET=str(inherited.fileno()),WAYLAND_DISPLAY='missing-display')
+            selected_backend('auto-wayland-socket',socket_env,'wayland',inherited=inherited.fileno())
         stop(headless)
         previous={w for w,_ in fx.driver.windows()}
         weston,env,nested_log=compositor('x11','ztty-asm-interactive')
@@ -127,7 +177,7 @@ def main():
         host=wait(lambda:next((w for w,_ in d.windows() if w not in previous and d.geometry(w)[0]>320),None),label='owned Weston X11 host window')
         keys=PhysicalKeys(d,host)
         root=fx.root/'wayland-child';root.mkdir();child=fx.root/'wayland-child.py';child.write_text(CHILD)
-        app=fx.launch('--backend','wayland','--name','wayland-interactive','--title','Wayland interactive assembly',
+        app=fx.launch('--name','wayland-interactive','--title','Wayland interactive assembly',
                       '--geometry','80x24','-e',sys.executable,child,root,env=env)
         def ready():
             if app.poll() is not None:raise AssertionError(('Wayland frontend exited',app.returncode,app.stderr.read()))
@@ -148,6 +198,7 @@ def main():
         from PIL import Image
         image=Image.new('RGB',(width,height));image.putdata([((p>>16)&255,(p>>8)&255,p&255) for p in pixels]);image.save(args.output/'frame.png')
         check('real Weston compositor displays software-rendered Unicode and truecolor pixels',width=width,height=height)
+        check_density(nested_log.read_text(errors='replace'),'nested Weston')
         expected=read();keys.key(ord('a'));keys.key(0xff52);keys.key(ord('c'),(0xffe3,))
         expected+=b'a\x1b[A\x03';wait(lambda:read()==expected,label='native Wayland keyboard input')
         check('real nested seat keyboard Ctrl and navigation reach the owned PTY')
@@ -185,7 +236,7 @@ def main():
         # still routes through the same native terminal after data transfers.
         keys.key(ord('z'));expected+=b'z';wait(lambda:read()==expected,label='post-clipboard native key')
         check('clipboard helper lifecycle preserves native keyboard delivery')
-        # Explicit backend choice is recorded by the persistent session.
+        # The resolved automatic backend is recorded by the persistent session.
         info=fx.cli('info','wayland-interactive')
         check('persistent session reports Wayland backend and same child identity',info.get('backend')=='wayland' and info.get('pid')==child_pid)
         # One real compositor also exercises the shared workspace and native

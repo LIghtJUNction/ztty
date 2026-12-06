@@ -9,7 +9,7 @@ sh_bidi_base: .skip 4
 # display properties only and never modify the terminal's stored Unicode.
 sh_properties:
     pushq %rdi
-    call shape_unicode_properties
+    call unicode_properties
     popq %rdx
     movl %eax,%ecx
     shrl $8,%ecx
@@ -91,7 +91,7 @@ sh_decompose_collect:
     cmpl $ISC_VOWEL_DEPENDENT,%eax
     jne .Lsh_decompose_nominal
     movl %ebx,%edi
-    call shape_unicode_decompose
+    call unicode_decompose
     testl %eax,%eax
     jnz .Lsh_decompose_parts
 .Lsh_decompose_nominal:
@@ -106,7 +106,7 @@ sh_decompose_collect:
     jmp .Lsh_decompose_return
 .Lsh_decompose_split:
     movl %ebx,%edi
-    call shape_unicode_decompose
+    call unicode_decompose
     testl %eax,%eax
     jz .Lsh_decompose_return
 .Lsh_decompose_parts:
@@ -354,7 +354,7 @@ sh_normalize:
 .Lsh_compose_try:
     movl 24(%r14),%edi
     movl 24(%r13),%esi
-    call shape_unicode_compose
+    call unicode_compose
     testl %eax,%eax
     jz .Lsh_compose_no
     movl %eax,4(%rsp)
@@ -452,7 +452,7 @@ sh_apply_bidi:
     movl $-1,%edx
     leaq sh_levels(%rip),%rcx
     leaq sh_order(%rip),%r8
-    call font_bidi
+    call unicode_bidi
     movl %edx,sh_bidi_base(%rip)
     xorl %ebx,%ebx
     xorl %ebp,%ebp
@@ -488,7 +488,7 @@ sh_apply_bidi:
     movl 24(%r14),%edi
     testl $1,%edx
     jz .Lsh_bidi_nominal
-    call shape_unicode_mirror
+    call unicode_mirror
     movl %eax,%edi
 .Lsh_bidi_nominal:
     movl %edi,%esi
@@ -603,7 +603,7 @@ sh_find_run:
 .Lsh_find_script_ready:
     movl %r9d,%edi
     subq $8,%rsp
-    call shape_unicode_script
+    call unicode_script
     addq $8,%rsp
     movl %eax,sh_run_script(%rip)
     movl sh_run_start(%rip),%ecx

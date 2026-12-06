@@ -638,6 +638,10 @@ session_view_present_size:
     test %eax,%eax
     jne 3f
     mov $1,%eax
+    lea wayland_backend(%rip),%rdx
+    cmp active_backend(%rip),%rdx
+    jne 3f
+    inc %eax
 3:  mov %eax,S_VIEW_BACKEND(%rbx)
     mov session_view_state+V_FLAGS(%rip),%eax
     mov %eax,S_VIEW_FLAGS(%rbx)

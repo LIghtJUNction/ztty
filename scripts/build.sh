@@ -17,13 +17,13 @@ case "$(uname -sm)" in
     *) printf 'ztty assembly currently requires Linux x86_64\n' >&2; exit 2 ;;
 esac
 build_dir=${ZTTY_BUILD_DIR:-build}
-for dep in imagecodecs compound-text xkb-lite; do
+for dep in imagecodecs compound-text xkb-lite sfnt unicode; do
     if [ ! -f ".asmr/lib/lib$dep.a" ]; then
         printf 'Missing ASMR dependency %s; run asmr sync first\n' "$dep" >&2
         exit 2
     fi
 done
-dependency_hash=$(sha256sum asmr.lock .asmr/lib/libimagecodecs.a .asmr/lib/libcompound-text.a .asmr/lib/libxkb-lite.a)
+dependency_hash=$(sha256sum asmr.lock .asmr/lib/libimagecodecs.a .asmr/lib/libcompound-text.a .asmr/lib/libxkb-lite.a .asmr/lib/libsfnt.a .asmr/lib/libunicode.a)
 mkdir -p "$build_dir/obj"
 build_mode="$release:${AS:-as}:${LD:-ld}"
 build_mode="$build_mode:$dependency_hash"
@@ -81,7 +81,7 @@ previous_sources=
 if [ -f "$build_dir/obj/sources" ]; then previous_sources=$(cat "$build_dir/obj/sources"); fi
 if [ "$source_list" != "$previous_sources" ]; then relink=true; fi
 if "$relink"; then
-    "${LD:-ld}" "$@" --whole-archive .asmr/lib/libimagecodecs.a .asmr/lib/libcompound-text.a .asmr/lib/libxkb-lite.a --no-whole-archive -o "$build_dir/ztty.tmp"
+    "${LD:-ld}" "$@" --whole-archive .asmr/lib/libimagecodecs.a .asmr/lib/libcompound-text.a .asmr/lib/libxkb-lite.a .asmr/lib/libsfnt.a .asmr/lib/libunicode.a --no-whole-archive -o "$build_dir/ztty.tmp"
     if "$release" && [ "$(wc -c < "$build_dir/ztty.tmp")" -ge 1048576 ]; then
         printf 'Release ELF must be smaller than 1 MiB\n' >&2
         rm -f "$build_dir/ztty.tmp"

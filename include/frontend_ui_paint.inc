@@ -8,6 +8,13 @@ frontend_ui_paint:
     mov %rdi,%rbx
     cmpl $0,frontend_ui_mode(%rip)
     je .Lup_status
+    cmpl $4,frontend_ui_mode(%rip)
+    jne .Lup_panel_layout
+    call .Lum_layout
+    test %eax,%eax
+    jz .Lup_done
+    jmp .Lup_panel_border
+.Lup_panel_layout:
     mov R_WIDTH(%rbx),%eax
     sub $32,%eax
     cmp $96,%eax
@@ -62,13 +69,22 @@ frontend_ui_paint:
     inc %eax
     sub .Lu_visible_items(%rip),%eax
     mov %eax,.Lu_first(%rip)
-3:  mov %rbx,%rdi
+3:
+.Lup_panel_border:
+    mov %rbx,%rdi
     mov .Lu_panel_x(%rip),%esi
     mov .Lu_panel_y(%rip),%edx
     mov .Lu_panel_w(%rip),%ecx
     mov .Lu_panel_h(%rip),%r8d
     mov $0x3b4b65,%r9d
+    cmpl $4,frontend_ui_mode(%rip)
+    jne .Lup_square_border
+    mov $U_MENU_BORDER,%r9d
+    call .Lum_round_rect
+    jmp .Lup_surface
+.Lup_square_border:
     call frontend_draw_rect
+.Lup_surface:
     # A subsurface clips every label/preedit glyph to the panel, including
     # proportional fallbacks and negative glyph bearings.
     lea .Lu_panel_surface(%rip),%rdi
@@ -93,6 +109,14 @@ frontend_ui_paint:
     mov .Lu_panel_h(%rip),%r8d
     sub $2,%r8d
     mov $0x1b202b,%r9d
+    cmpl $4,frontend_ui_mode(%rip)
+    jne .Lup_square_body
+    mov $U_MENU_BG,%r9d
+    call .Lum_round_rect
+    mov .Lum_row_pad(%rip),%r12d
+    add $6,%r12d
+    jmp .Lup_items
+.Lup_square_body:
     call frontend_draw_rect
     lea .Lup_palette_title(%rip),%rcx
     cmpl $1,frontend_ui_mode(%rip)
@@ -101,10 +125,7 @@ frontend_ui_paint:
 31: cmpl $3,frontend_ui_mode(%rip)
     jne 32f
     lea .Lup_sessions_title(%rip),%rcx
-32: cmpl $4,frontend_ui_mode(%rip)
-    jne 33f
-    lea .Lup_context_title(%rip),%rcx
-33: mov %rcx,%rdi
+32: mov %rcx,%rdi
     call str_len
     mov %eax,%r8d
     mov %rcx,%rsi
@@ -116,10 +137,7 @@ frontend_ui_paint:
 34: cmpl $3,frontend_ui_mode(%rip)
     jne 35f
     lea .Lup_sessions_title(%rip),%rcx
-35: cmpl $4,frontend_ui_mode(%rip)
-    jne 36f
-    lea .Lup_context_title(%rip),%rcx
-36: lea .Lu_panel_surface(%rip),%rdi
+35: lea .Lu_panel_surface(%rip),%rdi
     mov $16,%esi
     mov $14,%edx
     mov frontend_foreground(%rip),%r9d
@@ -165,6 +183,7 @@ frontend_ui_paint:
     mov %eax,.Lu_list_y(%rip)
     cmpl $1,frontend_ui_mode(%rip)
     je .Lup_search_info
+.Lup_items:
     xor %r13d,%r13d
 5:  cmp .Lu_visible_items(%rip),%r13d
     jae 7f
@@ -174,6 +193,21 @@ frontend_ui_paint:
     jae 7f
     cmp .Lu_selected(%rip),%r14d
     jne 6f
+    cmpl $4,frontend_ui_mode(%rip)
+    jne .Lup_palette_selection
+    lea .Lu_panel_surface(%rip),%rdi
+    mov $6,%esi
+    mov %r12d,%edx
+    sub .Lum_row_pad(%rip),%edx
+    inc %edx
+    mov .Lu_panel_w(%rip),%ecx
+    sub $12,%ecx
+    mov .Lu_line_h(%rip),%r8d
+    sub $2,%r8d
+    mov $U_MENU_HOVER,%r9d
+    call .Lum_round_rect
+    jmp 6f
+.Lup_palette_selection:
     lea .Lu_panel_surface(%rip),%rdi
     mov $12,%esi
     mov %r12d,%edx
@@ -186,6 +220,14 @@ frontend_ui_paint:
 6:  imul $U_ITEM,%r14,%rax
     lea .Lu_items(%rip),%r15
     add %rax,%r15
+    cmpl $4,frontend_ui_mode(%rip)
+    jne .Lup_palette_item
+    lea .Lu_panel_surface(%rip),%rdi
+    mov %r12d,%esi
+    mov %r15,%rdx
+    call .Lum_draw_item
+    jmp .Lup_next_item
+.Lup_palette_item:
     lea .Lu_panel_surface(%rip),%rdi
     mov $20,%esi
     mov %r12d,%edx
@@ -193,10 +235,13 @@ frontend_ui_paint:
     mov 208(%r15),%r8d
     mov frontend_foreground(%rip),%r9d
     call frontend_draw_text
+.Lup_next_item:
     add .Lu_line_h(%rip),%r12d
     inc %r13d
     jmp 5b
-7:  lea .Lup_palette_hint(%rip),%rcx
+7:  cmpl $4,frontend_ui_mode(%rip)
+    je .Lup_status
+    lea .Lup_palette_hint(%rip),%rcx
     mov $(.Lup_palette_hint_end-.Lup_palette_hint),%r8d
     jmp 8f
 .Lup_search_info:
@@ -284,7 +329,6 @@ frontend_ui_paint:
 .Lup_palette_title: .asciz "Command palette"
 .Lup_search_title: .asciz "Search history"
 .Lup_sessions_title: .asciz "Sessions"
-.Lup_context_title: .asciz "Terminal actions"
 .Lup_palette_hint: .ascii "Enter select   Up/Down navigate   Esc close"
 .Lup_palette_hint_end:
 .Lup_search_hint: .ascii "   Enter next   Shift+Enter previous   Alt+C case   Esc close"

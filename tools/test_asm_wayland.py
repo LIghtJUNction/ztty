@@ -34,12 +34,16 @@ def parse_string(data,offset=0):
     return data[offset+4:end-1] if length else b'', (end+3)&~3
 
 class WireServer:
-    def __init__(self, sock, delay_configure=0):
+    def __init__(self, sock, delay_configure=0, scale=None, viewporter=None):
         self.sock=sock;self.lock=threading.Lock();self.running=True
         self.objects={1:'wl_display'}
         self.globals={1:('wl_compositor',4),2:('wl_shm',1),3:('wl_seat',5),
           4:('xdg_wm_base',1),5:('wl_data_device_manager',3),
           6:('zwp_primary_selection_device_manager_v1',1),7:('zwp_text_input_manager_v3',1)}
+        if scale is not None:self.globals[8]=('wp_fractional_scale_manager_v1',1)
+        if viewporter is True or (viewporter is None and scale is not None):
+            self.globals[9]=('wp_viewporter',1)
+        self.scale=scale;self.destination=None;self.damage=None;self.ime_rectangles=[]
         self.fds=[];self.buf=b'';self.images={};self.pools={};self.attached=0
         self.frame=0;self.ready=False;self.log=[];self.error=None;self.serial=10
         self.imserial=0;self.enabled=False;self.commits=0;self.acks=[]
@@ -83,6 +87,8 @@ class WireServer:
         self.serial+=1
         self.send(self.top,0,u(width,height,0))
         self.send(self.xdg,0,u(self.serial))
+    def preferred_scale(self,scale):
+        self.scale=scale;self.send(self.fractional,0,u(scale))
     def enter(self):
         self.serial+=1
         self.send(self.keyboard,1,u(self.serial,self.surface,0))
@@ -163,6 +169,16 @@ class WireServer:
             assert op==0
             self.objects[words[0]]='wl_surface'
             if not hasattr(self,'surface'):self.surface=words[0]
+        elif t=='wp_viewporter':
+            assert op==1 and len(words)==2 and words[1]==self.surface
+            self.viewport=words[0];self.objects[words[0]]='wp_viewport'
+        elif t=='wp_viewport':
+            assert op==2 and len(words)==2 and all(0<x<8193 for x in words)
+            self.destination=tuple(words)
+        elif t=='wp_fractional_scale_manager_v1':
+            assert op==1 and len(words)==2 and words[1]==self.surface
+            self.fractional=words[0];self.objects[words[0]]='wp_fractional_scale_v1'
+            self.preferred_scale(self.scale)
         elif t=='wl_seat':
             if op==1:
                 self.keyboard=words[0];self.objects[words[0]]='wl_keyboard'
@@ -203,7 +219,8 @@ class WireServer:
             elif op==2:self.enabled=False
             elif op==7:
                 self.imserial+=1;self.send(obj,5,u(self.imserial))
-            else:assert op in (3,4,5,6)
+            elif op==6:self.ime_rectangles.append(tuple(words))
+            else:assert op in (3,4,5)
         elif t=='wl_shm':
             assert op==0 and self.fds
             pool,size=words;fd=self.fds.pop(0)
@@ -237,7 +254,8 @@ class WireServer:
                     self.commits+=1
                     if self.hold_frames:self.pending_frames.append((self.attached,self.frame));self.frame=0
                     else:self.finish_frame(self.attached,self.frame);self.frame=0
-            else:assert op==9
+            elif op==9:self.damage=tuple(words)
+            else:raise AssertionError(('surface',op))
         elif t=='wl_buffer':
             assert op==0
             self.images.pop(obj)[0].close();self.delete(obj)
@@ -272,9 +290,9 @@ class WaylandTests(unittest.TestCase):
         if self.server:
             self.server.close()
             self.assertIsNone(self.server.error)
-    def open(self,delay=0):
+    def open(self,delay=0,scale=None,viewporter=None):
         client,server=socket.socketpair()
-        self.server=WireServer(server,delay)
+        self.server=WireServer(server,delay,scale,viewporter)
         self.server.thread.start()
         var(LIB,'wayland_inherited_fd',client.detach())
         self.assertGreaterEqual(LIB.wayland_open(None,None,b'ztty native test'),0)
@@ -348,6 +366,38 @@ class WaylandTests(unittest.TestCase):
         data,_=self.pump(.07)
         self.assertGreaterEqual(data.count(b'a'),2)
         server.key(30,0);self.pump();self.assertEqual(self.pump(.04)[0],b'')
+    def test_destroyed_buffer_release_before_delete_id(self):
+        server=self.open(scale=150)
+        self.assertEqual(LIB.wayland_render(),0);self.pump(.03)
+        retired=server.attached
+        deleted=[];delete=server.delete
+        def defer_delete(obj):
+            if obj==retired and not deleted:deleted.append(obj)
+            else:delete(obj)
+        server.delete=defer_delete
+        server.hold_frames=True
+        server.configure(980,1221);_,flags=self.pump(.02)
+        self.assertTrue(flags&2)
+        self.assertEqual(LIB.term_resize(var(LIB,'wayland_cols'),var(LIB,'wayland_rows')),0)
+        self.assertEqual(LIB.wayland_render(),0)
+        self.pump(.05,lambda:bool(deleted) and server.commits==2)
+        self.assertEqual(deleted,[retired])
+        replacement=server.attached
+        self.assertNotEqual(replacement,retired)
+        self.assertEqual(server.images[replacement][1:3],(1225,1526))
+        # Reproduce the real compositor's late release after the client has
+        # destroyed the old buffer and reused its local slot for a new buffer.
+        server.send(retired,0);self.pump(.02)
+        self.assertEqual(LIB.wayland_render(),0);self.pump(.02)
+        self.assertEqual(server.commits,2)
+        delete(retired);self.pump(.02)
+        server.hold_frames=False
+        for buffer,frame in server.pending_frames:server.finish_frame(buffer,frame)
+        server.pending_frames.clear();self.pump(.02)
+        self.assertEqual(LIB.wayland_render(),0);self.pump(.03)
+        self.assertEqual(server.commits,3)
+        self.assertEqual(server.attached,replacement)
+
     def test_resize_busy_buffers_and_close(self):
         server=self.open();server.hold_frames=True
         self.assertEqual(LIB.wayland_render(),0);self.pump(.02)
@@ -465,6 +515,89 @@ class WaylandTests(unittest.TestCase):
         var(LIB,'frontend_read_only',1)
         self.assertEqual(LIB.wayland_clipboard_get(0,2),-1)
         self.assertEqual(LIB.wayland_clipboard_set(0,payload,len(payload)),-1)
+
+
+    def test_fractional_protocols_physical_buffer_logical_pointer_and_ime(self):
+        LIB.frontend_ui_shutdown()
+        server=self.open(scale=150)
+        self.feed('Fractional glyphs: office é 中文\x1b[3;4H')
+        logical=(var(LIB,'wayland_surface_width'),var(LIB,'wayland_surface_height'))
+        metrics=tuple(var(LIB,n) for n in ('frontend_font_pixels','frontend_cell_width','frontend_cell_height','frontend_padding'))
+        self.assertEqual(var(LIB,'wayland_scale120'),150)
+        self.assertEqual(LIB.wayland_render(),0)
+        self.pump(.05,lambda:server.commits==1)
+        image,w,h,stride=server.images[server.attached]
+        self.assertEqual((w,h),tuple((x*150+60)//120 for x in logical))
+        self.assertEqual(stride,w*4)
+        self.assertEqual(server.destination,logical)
+        self.assertEqual(server.damage,(0,0,w,h))
+        self.assertEqual(var(LIB,'frontend_raster_pixels'),(metrics[0]*150+60)//120)
+        self.assertGreater(len(set(image[:])),16)
+        # Pointer and text-input-v3 use surface-local coordinates even though
+        # the attached buffer has 25 percent more pixels along each axis.
+        self.pump(.03)
+        cw,ch,pad=metrics[1:]
+        self.assertEqual(server.ime_rectangles[-1],(pad+3*cw,pad+2*ch,cw,ch))
+        var(LIB,'term_mouse_tracking',1000);var(LIB,'term_modes',33)
+        server.pointer_at(pad+3*cw+1,pad+2*ch+1);server.button(272)
+        self.assertEqual(self.pump()[0],b'\x1b[<0;4;3M')
+        self.assertEqual(tuple(var(LIB,n) for n in ('frontend_font_pixels','frontend_cell_width','frontend_cell_height','frontend_padding')),metrics)
+
+    def test_fractional_density_change_waits_for_frame_and_rounds_resize(self):
+        server=self.open(scale=150);server.hold_frames=True
+        self.feed('dynamic density')
+        metrics=tuple(var(LIB,n) for n in ('frontend_font_pixels','frontend_cell_width','frontend_cell_height'))
+        self.assertEqual(LIB.wayland_render(),0);self.pump(.03)
+        first=server.attached;old_size=server.images[first][1:3]
+        overlay=var(LIB,'frontend_overlay_generation')
+        server.preferred_scale(180);server.configure(801,455)
+        _,flags=self.pump(.03);self.assertTrue(flags&2)
+        self.assertEqual(var(LIB,'frontend_overlay_generation'),overlay+1)
+        self.assertEqual(LIB.term_resize(var(LIB,'wayland_cols'),var(LIB,'wayland_rows')),0)
+        self.assertEqual(LIB.wayland_render(),0);self.assertEqual(server.commits,1)
+        self.assertEqual(server.images[first][1:3],old_size)
+        server.hold_frames=False
+        for buffer,frame in server.pending_frames:server.finish_frame(buffer,frame)
+        _,flags=self.pump(.03);self.assertTrue(flags&1)
+        self.assertEqual(LIB.wayland_render(),0);self.pump(.03)
+        self.assertEqual(server.images[server.attached][1:3],(1202,683))
+        self.assertEqual(server.destination,(801,455))
+        self.assertEqual(server.damage,(0,0,1202,683))
+        self.assertEqual(var(LIB,'frontend_raster_pixels'),(metrics[0]*180+60)//120)
+        server.preferred_scale(120);_,flags=self.pump(.03)
+        self.assertTrue(flags&1);self.assertFalse(flags&2)
+        self.assertEqual(LIB.wayland_render(),0);self.pump(.03)
+        self.assertEqual(server.images[server.attached][1:3],(801,455))
+        self.assertEqual(server.destination,(801,455))
+        self.assertEqual(var(LIB,'frontend_raster_pixels'),metrics[0])
+        self.assertEqual(tuple(var(LIB,n) for n in ('frontend_font_pixels','frontend_cell_width','frontend_cell_height')),metrics)
+
+    def test_fractional_requires_both_protocols_otherwise_preserves_one_to_one(self):
+        for scale,viewporter in ((None,None),(150,False),(None,True)):
+            with self.subTest(scale=scale,viewporter=viewporter):
+                server=self.open(scale=scale,viewporter=viewporter)
+                self.assertEqual(var(LIB,'wayland_scale120'),120)
+                self.assertFalse(hasattr(server,'viewport'));self.assertFalse(hasattr(server,'fractional'))
+                self.assertEqual(LIB.wayland_render(),0);self.pump(.03)
+                self.assertEqual(server.images[server.attached][1:3],
+                                 (var(LIB,'wayland_surface_width'),var(LIB,'wayland_surface_height')))
+                self.assertIsNone(server.destination)
+                LIB.wayland_close();server.close();self.assertIsNone(server.error);self.server=None
+
+    def test_fractional_huge_preference_cannot_overflow_buffer_allocation(self):
+        server=self.open(scale=0xffffffff)
+        self.assertEqual(LIB.wayland_render(),-12)
+        self.assertFalse(server.images)
+        server.preferred_scale(120);self.pump(.03)
+        self.assertEqual(LIB.wayland_render(),0);self.pump(.03)
+        self.assertEqual(server.images[server.attached][1:3],
+                         (var(LIB,'wayland_surface_width'),var(LIB,'wayland_surface_height')))
+
+    def test_fractional_zero_preference_is_protocol_error(self):
+        server=self.open(scale=150);server.preferred_scale(0)
+        time.sleep(.005)
+        self.assertEqual(LIB.wayland_handle()&4,4)
+        self.assertEqual(var(LIB,'wayland_last_error'),-71)
 
     def test_malformed_event_length_closes_cleanly(self):
         server=self.open()

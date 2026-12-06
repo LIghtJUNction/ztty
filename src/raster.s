@@ -1,5 +1,5 @@
 # Shared font selection, cluster painting, and framebuffer composition.
-.include "font.inc"
+.include "sfnt/font.inc"
 .include "raster.inc"
 .section .text
 .globl frontend_font_config,frontend_init,frontend_paint,frontend_paint_model,frontend_resolve
@@ -579,6 +579,27 @@ frontend_resolve_text:
 
 # Fill clipped rectangle: edi=x,esi=y,edx=w,ecx=h,r8d=0xRRGGBB.
 .Lr_rect:
+    mov .Lr_surface(%rip),%r9
+    cmpl $120,.Lrd_scale(%rip)
+    je .Lrd_rect_pixels
+    mov %edi,.Lrd_rect(%rip)
+    mov %esi,.Lrd_rect+4(%rip)
+    mov %edx,.Lrd_rect+8(%rip)
+    mov %ecx,.Lrd_rect+12(%rip)
+    push %r8
+    mov %r9,%rdi
+    lea .Lrd_rect(%rip),%rsi
+    call frontend_device_rect
+    mov .Lr_surface(%rip),%rdi
+    lea .Lrd_surface(%rip),%rsi
+    call frontend_device_surface
+    mov %rax,%r9
+    mov .Lrd_rect(%rip),%edi
+    mov .Lrd_rect+4(%rip),%esi
+    mov .Lrd_rect+8(%rip),%edx
+    mov .Lrd_rect+12(%rip),%ecx
+    pop %r8
+.Lrd_rect_pixels:
     test %edx,%edx
     jle 9f
     test %ecx,%ecx
@@ -591,8 +612,7 @@ frontend_resolve_text:
     jns 2f
     add %esi,%ecx
     xor %esi,%esi
-2:  mov .Lr_surface(%rip),%r9
-    mov R_WIDTH(%r9),%eax
+2:  mov R_WIDTH(%r9),%eax
     sub %edi,%eax
     cmp %eax,%edx
     cmovg %eax,%edx
@@ -692,12 +712,25 @@ frontend_resolve_text:
     mov %rdi,%rbx
     or $0xff000000,%ecx
     mov %ecx,0(%rsp)
+    mov .Lr_surface(%rip),%r12
+    cmpl $120,.Lrd_scale(%rip)
+    je .Lrd_blit_pixels
+    mov %r12,%rdi
+    call frontend_device_point
+    mov %eax,4(%rsp)
+    mov %edx,8(%rsp)
+    mov %r12,%rdi
+    lea .Lrd_surface(%rip),%rsi
+    call frontend_device_surface
+    mov %rax,%r12
+    mov 4(%rsp),%esi
+    mov 8(%rsp),%edx
+.Lrd_blit_pixels:
     add 20(%rbx),%esi
     sub 24(%rbx),%edx
     mov %esi,4(%rsp)
     mov %edx,8(%rsp)
     movl $0,12(%rsp)
-    mov .Lr_surface(%rip),%r12
     mov (%rbx),%r13
     xor %r14d,%r14d
 1:  cmp 12(%rbx),%r14d
@@ -846,11 +879,14 @@ frontend_resolve_text:
     mov frontend_font_pixels(%rip),%edx
     mov .Lr_draw_attr(%rip),%ecx
     mov .Lr_draw_fg(%rip),%r8d
-    call font_raster_color
+    call frontend_raster_color
     test %rax,%rax
     js 1b
     mov %rax,%rdi
     mov 28(%rax),%eax
+    imul frontend_font_pixels(%rip),%eax
+    xor %edx,%edx
+    divl frontend_raster_pixels(%rip)
     mov %eax,.Lr_advance(%rip)
     mov .Lr_draw_x(%rip),%esi
     mov .Lr_draw_y(%rip),%edx
@@ -1267,3 +1303,5 @@ frontend_draw_text:
 .balign 8
 .globl frontend_wake_hook
 frontend_wake_hook: .quad 0
+
+.include "raster_scale.inc"

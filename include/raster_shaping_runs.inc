@@ -222,7 +222,7 @@
     mov frontend_font_pixels(%rip),%edx
     mov .Lrs_run_attr(%rip),%ecx
     mov .Lrs_run_fg(%rip),%r8d
-    call font_raster_color
+    call frontend_raster_color
     test %rax,%rax
     js 8f
     mov %rax,%rdi
@@ -441,7 +441,7 @@
     mov frontend_font_pixels(%rip),%edx
     mov .Lrs_run_attr(%rip),%ecx
     mov .Lrs_run_fg(%rip),%r8d
-    call font_raster_color
+    call frontend_raster_color
     test %rax,%rax
     js 2f
     mov %rax,%rdi

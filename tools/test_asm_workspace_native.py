@@ -580,7 +580,7 @@ while os.read(0,65536):pass
         subprocess.run(['ld','-nostdlib','-static','--build-id=none','--gc-sections',
                         '-z','noexecstack','-z','separate-code','-s',
                         '--wrap=session_workspace_tick',*[str(path) for path in objects],
-                        str(shim_object),'--whole-archive',*[str(source_root/'.asmr/lib'/('lib'+n+'.a')) for n in ('imagecodecs','compound-text','xkb-lite')],'--no-whole-archive','-o',str(gated)],check=True,capture_output=True)
+                        str(shim_object),'--whole-archive',*[str(source_root/'.asmr/lib'/('lib'+n+'.a')) for n in ('imagecodecs','compound-text','xkb-lite','sfnt','unicode')],'--no-whole-archive','-o',str(gated)],check=True,capture_output=True)
         fd=os.memfd_create('ztty-owned-close-gate',os.MFD_CLOEXEC)
         os.ftruncate(fd,4096)
         try:

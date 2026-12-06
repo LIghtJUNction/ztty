@@ -206,6 +206,61 @@ gfx_draw_rectangle:
     mov %r11,gp_top(%rip)
     mov %rax,gp_right(%rip)
     mov %rdx,gp_bottom(%rip)
+    # The terminal scene and its clipping remain logical. Native fractional
+    # density is applied only after placement/placeholder geometry is resolved.
+    mov frontend_device_rect@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz .Lgp_device_ready
+    mov gp_x(%rip),%eax
+    mov %eax,.Lgp_device_rect(%rip)
+    mov gp_y(%rip),%eax
+    mov %eax,.Lgp_device_rect+4(%rip)
+    mov gp_w(%rip),%rax
+    mov %rax,.Lgp_device_rect+8(%rip)
+    mov %r12,%rdi
+    lea .Lgp_device_rect(%rip),%rsi
+    call frontend_device_rect
+    movslq .Lgp_device_rect(%rip),%rax
+    mov %rax,gp_x(%rip)
+    movslq .Lgp_device_rect+4(%rip),%rax
+    mov %rax,gp_y(%rip)
+    mov .Lgp_device_rect+8(%rip),%rax
+    mov %rax,gp_w(%rip)
+    mov gp_left(%rip),%rax
+    mov %eax,.Lgp_device_rect(%rip)
+    mov gp_top(%rip),%rdx
+    mov %edx,.Lgp_device_rect+4(%rip)
+    neg %rax
+    add gp_right(%rip),%rax
+    mov %eax,.Lgp_device_rect+8(%rip)
+    neg %rdx
+    add gp_bottom(%rip),%rdx
+    mov %edx,.Lgp_device_rect+12(%rip)
+    mov %r12,%rdi
+    lea .Lgp_device_rect(%rip),%rsi
+    call frontend_device_rect
+    movslq .Lgp_device_rect(%rip),%rax
+    mov %rax,gp_left(%rip)
+    movslq .Lgp_device_rect+4(%rip),%rdx
+    mov %rdx,gp_top(%rip)
+    movslq .Lgp_device_rect+8(%rip),%rcx
+    add %rcx,%rax
+    mov %rax,gp_right(%rip)
+    movslq .Lgp_device_rect+12(%rip),%rcx
+    add %rcx,%rdx
+    mov %rdx,gp_bottom(%rip)
+    mov %r12,%rdi
+    lea .Lgp_device_surface(%rip),%rsi
+    call frontend_device_surface
+    mov %rax,%r12
+.Lgp_device_ready:
+    mov gp_right(%rip),%rax
+    mov gp_left(%rip),%r10
+    cmp %r10,%rax
+    jle .Ldraw_return
+    mov gp_bottom(%rip),%rdx
+    cmp gp_top(%rip),%rdx
+    jle .Ldraw_return
     mov %rax,%r13
     sub %r10,%r13
     mov %r13,gp_columns(%rip)
@@ -336,6 +391,7 @@ gfx_draw_rectangle:
     pop %rbx
     ret
 
+.weak frontend_device_rect,frontend_device_surface
 .section .data
 gp_sorted_revision: .quad -1
 gp_sorted_scene: .long -1
@@ -363,4 +419,6 @@ gp_clip_right: .skip 8
 gp_clip_bottom: .skip 8
 gp_order: .skip 8192
 gp_xmap: .skip 1048576
+.Lgp_device_rect: .skip 16
+.Lgp_device_surface: .skip 40
 .section .note.GNU-stack,"",@progbits

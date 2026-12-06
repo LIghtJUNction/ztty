@@ -68,6 +68,15 @@ frontend_draw_image: # surface,id,generation(-1 any),rect{x,y,w,h} -> paintedboo
     mov %eax,.Lfi_x(%rip)
     mov 4(%r14),%edx
     mov %edx,.Lfi_y(%rip)
+    mov %rbx,%rdi
+    lea .Lfi_x(%rip),%rsi
+    call frontend_device_rect
+    mov %rbx,%rdi
+    lea .Lfi_surface(%rip),%rsi
+    call frontend_device_surface
+    mov %rax,%rbx
+    mov .Lfi_x(%rip),%eax
+    mov .Lfi_y(%rip),%edx
     xor %ecx,%ecx
     test %eax,%eax
     cmovs %ecx,%eax
@@ -220,6 +229,7 @@ frontend_draw_image: # surface,id,generation(-1 any),rect{x,y,w,h} -> paintedboo
     ret
 .section .bss
 .balign 16
+.Lfi_surface: .skip 40
 .Lfi_xmap: .skip 16384*4
 .Lfi_x: .skip 4
 .Lfi_y: .skip 4

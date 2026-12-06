@@ -450,16 +450,14 @@ frontend_prepare:
     je .Lfrontend_wayland
     cmpl $1,backend_choice(%rip)
     je .Lfrontend_ok
-    mov display_name(%rip),%rax
-    test %rax,%rax
-    jz .Lfrontend_try_wayland
-    cmpb $0,(%rax)
-    jne .Lfrontend_ok
-.Lfrontend_try_wayland:
+    # Prefer the native compositor when both Wayland and XWayland are present.
     lea env_wayland_socket(%rip),%rdi
     call env_get
     test %rax,%rax
-    jnz .Lfrontend_wayland
+    jz .Lfrontend_try_wayland_display
+    cmpb $0,(%rax)
+    jne .Lfrontend_wayland
+.Lfrontend_try_wayland_display:
     lea env_wayland_display(%rip),%rdi
     call env_get
     test %rax,%rax
@@ -471,6 +469,8 @@ frontend_prepare:
     call env_get
     test %rax,%rax
     jz 1f
+    cmpb $0,(%rax)
+    je 1f
     mov %rax,%rdi
     call parse_uint
     cmp $0x7fffffff,%rax

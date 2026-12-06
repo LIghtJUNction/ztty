@@ -19,7 +19,13 @@ Or build from source on Linux x86-64 using ASMR 0.10.15 or a compatible newer re
     asmr build --release
     sh install.sh --from-binary build/ztty
 
-Start with ztty, or explicitly select the native Wayland backend with ztty --backend wayland.
+Start with `ztty`. In a Wayland session, the default `auto` backend uses native
+Wayland even when XWayland also provides `DISPLAY`. Use `--backend x11` or
+`--backend wayland` to select a backend explicitly.
+
+Right-click opens a compact menu beside the pointer: Copy, Paste, Find and
+Command palette, followed by registered plugin actions. The menu shows shortcut
+hints and supports arrow keys, Enter and Esc. Paste is disabled in read-only sessions.
 
 ## Architecture
 
@@ -27,6 +33,12 @@ The terminal uses Linux system calls and implements X11 and Wayland directly.
 The release ELF has no linked runtime libraries. Fonts, the compositor/display
 server and shell are supplied by the operating system. Optional native plugins
 run in isolated workers. Rendering currently uses the CPU.
+
+Wayland fractional scaling uses `fractional-scale-v1` together with `viewporter`.
+The framebuffer and glyph rasterization use the requested pixel density; window
+layout, pointer coordinates and input-method rectangles remain logical. If either
+protocol is absent, ztty uses a 1× framebuffer. The [runtime guide](docs/assembly.md#wayland-coordinates-and-scaling)
+describes the coordinate rules and current verification limits.
 
 The active project follows the ASMR layout:
 
@@ -46,6 +58,8 @@ Reusable assembly code is published separately:
 | [imagecodecs](https://github.com/asmrsh/imagecodecs) | DEFLATE, PNG and Sixel decoding |
 | [compound-text](https://github.com/asmrsh/compound-text) | X11 COMPOUND_TEXT to UTF-8 |
 | [xkb-lite](https://github.com/asmrsh/xkb-lite) | XKB keymaps and keysyms |
+| [sfnt](https://github.com/asmrsh/sfnt) | OpenType font loading and rasterization |
+| [unicode](https://github.com/asmrsh/unicode) | Unicode 17 layout properties, normalization queries and bidi ordering |
 
 These are pinned build-time static dependencies, not dynamically linked
 runtime requirements. Tests use independent reference libraries and C/Python

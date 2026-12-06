@@ -357,6 +357,21 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     or $0xff000000,%ecx
     mov %ecx,0(%rsp)
     mov %edx,4(%rsp)
+    mov .Lr_surface(%rip),%r12
+    cmpl $120,.Lrd_scale(%rip)
+    je .Lrd_shaped_pixels
+    mov %r8d,32(%rsp)
+    mov %r12,%rdi
+    call frontend_device_point
+    mov %eax,36(%rsp)
+    mov %edx,4(%rsp)
+    mov %r12,%rdi
+    lea .Lrd_surface(%rip),%rsi
+    call frontend_device_surface
+    mov %rax,%r12
+    mov 36(%rsp),%esi
+    mov 32(%rsp),%r8d
+.Lrd_shaped_pixels:
     movslq 20(%rbx),%rax
     mov %r8d,%ecx
     imul %rcx,%rax
@@ -373,7 +388,6 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     cmp $8192,%eax
     ja 9f
     mov %eax,12(%rsp)
-    mov .Lr_surface(%rip),%r12
     mov 8(%rsp),%ecx
     xor %edx,%edx
     test %ecx,%ecx

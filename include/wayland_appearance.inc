@@ -21,14 +21,10 @@
     call .Lw_request_emit
     test %rax,%rax
     js 9f
-    mov .Lw_width(%rip),%r12d
-    mov .Lw_height(%rip),%r13d
-    movl $24,.Lw_width(%rip)
-    movl $24,.Lw_height(%rip)
     lea .Lw_cursor_buffer(%rip),%rdi
+    mov $24,%esi
+    mov $24,%edx
     call .Lw_new_buffer
-    mov %r12d,.Lw_width(%rip)
-    mov %r13d,.Lw_height(%rip)
     test %rax,%rax
     js 9f
     mov .Lw_cursor_buffer(%rip),%rdi

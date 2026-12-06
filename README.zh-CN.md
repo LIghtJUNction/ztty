@@ -19,13 +19,24 @@
     asmr build --release
     sh install.sh --from-binary build/ztty
 
-运行 ztty 即可启动；使用 ztty --backend wayland 可明确选择原生 Wayland。
+运行 `ztty` 即可启动。默认 `auto` 后端在 Wayland 会话中优先使用原生
+Wayland，即使同时存在 XWayland 的 `DISPLAY`。可用 `--backend x11` 或
+`--backend wayland` 显式选择。
+
+在终端中右键会在指针旁打开紧凑菜单，依次提供复制、粘贴、查找和命令面板，
+随后列出已注册的插件动作。菜单显示快捷键提示，支持方向键、Enter 和 Esc；
+只读会话中禁用粘贴。
 
 ## 架构
 
 直接使用 Linux 系统调用并实现 X11、Wayland 协议。Release ELF 不链接任何
 运行时库；内核、显示服务、字体和 Shell 由系统提供。当前采用 CPU 渲染；
 可选原生插件在独立进程中运行。
+
+Wayland 分数缩放需要合成器同时提供 `fractional-scale-v1` 和 `viewporter`。
+帧缓冲和字形光栅化使用请求的像素密度；窗口布局、指针坐标和输入法矩形仍使用
+逻辑坐标。缺少任一协议时，ztty 使用 1× 帧缓冲。坐标规则与当前验证范围见
+[运行时文档](docs/assembly.md#wayland-coordinates-and-scaling)。
 
 项目采用 ASMR 标准布局，src/ 存放汇编实现，include/ 存放定义和生成表，
 scripts/ 存放构建脚本，tests/ 存放回归测试，tools/ 存放测试驱动。
@@ -36,6 +47,8 @@ asmr.toml 与 asmr.lock 负责声明和锁定依赖。
 | [imagecodecs](https://github.com/asmrsh/imagecodecs) | DEFLATE、PNG、Sixel 解码 |
 | [compound-text](https://github.com/asmrsh/compound-text) | X11 COMPOUND_TEXT 转 UTF-8 |
 | [xkb-lite](https://github.com/asmrsh/xkb-lite) | XKB 键盘映射与 keysym |
+| [sfnt](https://github.com/asmrsh/sfnt) | OpenType 字体读取与光栅化 |
+| [unicode](https://github.com/asmrsh/unicode) | Unicode 17 布局属性、规范化查询与双向文字排序 |
 
 以上为构建期静态依赖，不引入动态库运行时依赖。
 

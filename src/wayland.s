@@ -315,6 +315,7 @@ wayland_open:
     js .Lw_open_done
     movl $-1,wayland_fd(%rip)
     movl $1,wayland_wanted_events(%rip)
+    movl $120,wayland_scale120(%rip)
     movw $WT_DISPLAY,.Lw_types+2(%rip)
     mov wayland_inherited_fd(%rip),%edi
     test %edi,%edi
@@ -421,6 +422,11 @@ wayland_open:
     xor %esi,%esi
     mov $12,%edx
     call .Lw_request_emit
+    test %rax,%rax
+    js .Lw_open_fail
+    call .Lw_scale_create
+    test %rax,%rax
+    js .Lw_open_fail
     mov $WT_XDGSURFACE,%edi
     call .Lw_object
     mov %eax,.Lw_xdgsurface(%rip)
@@ -876,12 +882,16 @@ wayland_handle:
     je .Lw_surface_event
     cmp $WT_BUFFER,%eax
     je .Lw_buffer_event
+    cmp $WT_RETIRED_BUFFER,%eax
+    je .Lw_retired_buffer_event
     cmp $WT_FRAME,%eax
     je .Lw_frame_event
     cmp $WT_KEYBOARD,%eax
     je .Lw_keyboard_dispatch
     cmp $WT_POINTER,%eax
     je .Lw_pointer_dispatch
+    cmp $WT_FRACTIONAL_SCALE,%eax
+    je .Lw_fractional_event
     cmp $WT_BLUR_MANAGER,%eax
     jae .Lw_handle_protocol # KWin blur objects have no events.
     cmp $WT_DATA_DEVICE,%eax
@@ -957,6 +967,14 @@ wayland_handle:
     cmpl $0,.Lw_needs_render(%rip)
     je .Lw_event_next
     orl $WL_REDRAW,.Lw_flags(%rip)
+    jmp .Lw_event_next
+.Lw_retired_buffer_event:
+    # A release already queued by the compositor may follow local destruction.
+    # Keep the ID reserved until wl_display.delete_id acknowledges it.
+    test %ebp,%ebp
+    jnz .Lw_handle_protocol
+    cmp $8,%r13d
+    jne .Lw_handle_protocol
     jmp .Lw_event_next
 .Lw_buffer_event:
     mov (%r12),%eax
@@ -1049,16 +1067,28 @@ wayland_handle:
     pop %rbx
     ret
 
-# Create/mmap one independently released wl_shm buffer. rdi=empty64-byte slot.
+# Create/mmap one independently released wl_shm buffer.
+# rdi=empty64-byte slot, esi/edx=physical width/height (cursor has its own size).
 .Lw_new_buffer:
     push %rbx
     push %r12
     push %r13
     push %r14
     mov %rdi,%rbx
-    mov .Lw_width(%rip),%r12d
-    imul .Lw_height(%rip),%r12d
-    cmp $16777216,%r12d
+    test %esi,%esi
+    jle 8f
+    test %edx,%edx
+    jle 8f
+    cmp $16384,%esi
+    ja 8f
+    cmp $16384,%edx
+    ja 8f
+    mov %esi,16(%rbx)
+    mov %edx,20(%rbx)
+    mov %esi,%r12d
+    mov %edx,%eax
+    imul %rax,%r12
+    cmp $16777216,%r12
     ja 8f
     shl $2,%r12d
     mov .Lw_mapped_bytes(%rip),%eax
@@ -1096,10 +1126,6 @@ wayland_handle:
     mov %rax,(%rbx)
     mov %r12,8(%rbx)
     add %r12d,.Lw_mapped_bytes(%rip)
-    mov .Lw_width(%rip),%eax
-    mov %eax,16(%rbx)
-    mov .Lw_height(%rip),%eax
-    mov %eax,20(%rbx)
     mov $WT_POOL,%edi
     call .Lw_object
     test %rax,%rax
@@ -1164,6 +1190,8 @@ wayland_handle:
 1001: mov 24(%rbx),%edi
     test %edi,%edi
     jz 1f
+    lea .Lw_types(%rip),%rax
+    movw $WT_RETIRED_BUFFER,(%rax,%rdi,2)
     xor %esi,%esi
     mov $8,%edx
     call .Lw_request_emit
@@ -1189,16 +1217,19 @@ wayland_render:
     je 8f
     cmpl $0,.Lw_frame_pending(%rip)
     jne 7f
+    call .Lw_scale_size
+    test %rax,%rax
+    js 9f
     lea .Lw_buffers(%rip),%rbx
     xor %r12d,%r12d
 1:  cmpl $0,28(%rbx)
     jne 3f
     cmpq $0,(%rbx)
     je 4f
-    mov .Lw_width(%rip),%eax
+    mov wayland_buffer_width(%rip),%eax
     cmp 16(%rbx),%eax
     jne 2f
-    mov .Lw_height(%rip),%eax
+    mov wayland_buffer_height(%rip),%eax
     cmp 20(%rbx),%eax
     je 5f
 2:  mov %rbx,%rdi
@@ -1210,6 +1241,8 @@ wayland_render:
     jb 1b
     jmp 7f
 4:  mov %rbx,%rdi
+    mov wayland_buffer_width(%rip),%esi
+    mov wayland_buffer_height(%rip),%edx
     call .Lw_new_buffer
     test %rax,%rax
     js 9f
@@ -1234,11 +1267,13 @@ wayland_render:
     rep movsb
 501: mov (%rbx),%rax
     mov %rax,.Lw_paint_surface(%rip)
-    mov 16(%rbx),%eax
+    # UI/panes use a logical canvas; raster_scale resolves its opaque origins
+    # to actual shm pixels at the final draw boundary.
+    mov .Lw_width(%rip),%eax
     mov %eax,.Lw_paint_surface+8(%rip)
     shl $2,%eax
     mov %eax,.Lw_paint_surface+16(%rip)
-    mov 20(%rbx),%eax
+    mov .Lw_height(%rip),%eax
     mov %eax,.Lw_paint_surface+12(%rip)
     mov frontend_cell_width(%rip),%eax
     mov %eax,.Lw_paint_surface+20(%rip)
@@ -1248,10 +1283,17 @@ wayland_render:
     mov %eax,.Lw_paint_surface+28(%rip)
     mov %eax,.Lw_paint_surface+32(%rip)
     lea .Lw_paint_surface(%rip),%rdi
-    call frontend_paint
+    mov wayland_scale120(%rip),%esi
+    mov 16(%rbx),%edx
+    mov 20(%rbx),%ecx
+    lea (,%rdx,4),%r8d
+    call frontend_paint_scaled
     test %rax,%rax
     js 9f
     call .Lw_ime_cursor
+    call .Lw_viewport_size
+    test %rax,%rax
+    js 9f
     mov 24(%rbx),%eax
     mov %eax,.Lw_request+8(%rip)
     movl $0,.Lw_request+12(%rip)
@@ -1375,6 +1417,8 @@ wayland_close:
 .Lw_if_primary: .asciz "zwp_primary_selection_device_manager_v1"
 .Lw_if_text: .asciz "zwp_text_input_manager_v3"
 .Lw_if_blur: .asciz "org_kde_kwin_blur_manager"
+.Lw_if_viewporter: .asciz "wp_viewporter"
+.Lw_if_fractional: .asciz "wp_fractional_scale_manager_v1"
 .balign 8
 .Lw_interfaces:
     .quad .Lw_if_compositor
@@ -1401,6 +1445,12 @@ wayland_close:
     .quad .Lw_if_blur
     .long WT_BLUR_MANAGER,1
     .quad .Lw_blur_manager
+    .quad .Lw_if_viewporter
+    .long WT_VIEWPORTER,1
+    .quad .Lw_viewporter
+    .quad .Lw_if_fractional
+    .long WT_FRACTIONAL_MANAGER,1
+    .quad .Lw_fractional_manager
     .quad 0
 .section .data
 .balign 8
@@ -1437,6 +1487,14 @@ wayland_inherited_fd: .long -1
 wayland_input: .skip 4096
 .Lw_reset_begin:
 .Lw_last_buffer: .skip 8
+.globl wayland_scale120,wayland_buffer_width,wayland_buffer_height
+wayland_scale120: .skip 4
+wayland_buffer_width: .skip 4
+wayland_buffer_height: .skip 4
+.Lw_viewporter: .skip 4
+.Lw_viewport: .skip 4
+.Lw_fractional_manager: .skip 4
+.Lw_fractional_scale: .skip 4
 .Lw_generation: .skip 4
 .Lw_types: .skip WL_OBJECTS*2
 .Lw_compositor: .skip 4
@@ -1563,3 +1621,5 @@ wayland_activate:
 .globl wayland_surface_width,wayland_surface_height
 .set wayland_surface_width,.Lw_width
 .set wayland_surface_height,.Lw_height
+
+.include "wayland_scale.inc"

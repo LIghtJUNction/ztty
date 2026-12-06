@@ -1,6 +1,6 @@
 # Bounded standalone OpenType shaping. The terminal's Unicode segmentation is
 # shared with the model; font tables are read directly without a font library.
-.include "font.inc"
+.include "sfnt/font.inc"
 .include "shaping.inc"
 .equ SH_RECORD,64
 .equ SH_MAX_LOOKUPS,4096

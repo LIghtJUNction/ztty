@@ -26,10 +26,10 @@ class Bidi(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix="ztty-bidi-")
         library = pathlib.Path(cls.temp.name) / "bidi.so"
-        subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic", "-Wa,-I" + str(ROOT / "include"),
-                        str(ROOT / "src/bidi.s"), "-o", str(library)], check=True)
+        subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic", "-Wl,--whole-archive",
+                        str(ROOT / ".asmr/lib/libunicode.a"), "-Wl,--no-whole-archive", "-o", str(library)], check=True)
         cls.lib = C.CDLL(str(library))
-        cls.function = cls.lib.font_bidi
+        cls.function = cls.lib.unicode_bidi
         cls.function.argtypes = [C.POINTER(C.c_uint32), C.c_uint32, C.c_int32,
                                  C.POINTER(C.c_uint8), C.POINTER(C.c_uint32)]
         cls.function.restype = Result

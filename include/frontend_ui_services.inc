@@ -13,6 +13,8 @@ frontend_ui_shutdown:
     movl $0,frontend_ui_mode(%rip)
     movl $0,.Lu_status_len(%rip)
     movl $0,.Lu_swallow_mouse(%rip)
+    movl $0,.Lum_buttons(%rip)
+    movl $-1,.Lum_press(%rip)
     movl $0,.Lu_swallow_key(%rip)
     call .Lu_openers_reap
     pop %rbx
@@ -392,8 +394,16 @@ frontend_visible_text: # out,capacity -> byte length/-ENOSPC
 
 # Active overlays capture pointer events before workspace hit testing.
 frontend_ui_pointer:
+    cmpl $4,frontend_ui_mode(%rip)
+    je .Lum_pointer
+    cmpl $0,.Lum_buttons(%rip)
+    jne .Lum_pointer
     cmpl $0,frontend_ui_mode(%rip)
-    je 9f
+    jne 100f
+    mov %esi,.Lum_anchor_x(%rip)
+    mov %edx,.Lum_anchor_y(%rip)
+    jmp 9f
+100:
     push %rbx
     mov %edi,%ebx
     cmp $2,%edi
@@ -562,10 +572,17 @@ frontend_ui_model_pointer:
 51: movl $4,frontend_ui_mode(%rip)
     call .Lu_reset_query
     call .Lu_items_build
+    movl $-1,.Lu_selected(%rip)
+    movl $-1,.Lum_press(%rip)
+    movl $0,.Lu_panel_w(%rip)
+    movl $0,.Lu_panel_h(%rip)
+    movl $4,.Lum_buttons(%rip)
+    movl $0,.Lu_swallow_mouse(%rip)
     mov frontend_context_id(%rip),%rax
     mov %rax,.Lu_context(%rip)
+    mov frontend_owner_epoch(%rip),%rax
+    mov %rax,.Lum_epoch(%rip)
     call .Lu_dirty
-    movl $1,.Lu_swallow_mouse(%rip)
 8:  mov $1,%eax
     jmp 10f
 9:  xor %eax,%eax

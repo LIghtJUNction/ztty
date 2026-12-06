@@ -75,6 +75,168 @@ class NativeUI(unittest.TestCase):
         self.assertEqual(self.lib.frontend_paint(C.byref(surface)),0)
         return pixels,surface
 
+    def menu_bounds(self,pixels,surface):
+        pitch=surface.stride//4
+        border=[(i%pitch,i//pitch) for i,pixel in enumerate(pixels) if pixel==0xff3c4043]
+        self.assertTrue(border,"context menu border was not painted")
+        xs,ys=zip(*border)
+        return min(xs),min(ys),max(xs)+1,max(ys)+1
+
+    def open_menu(self,x=80,y=60,width=640,height=360,stride=None):
+        self.paint(width,height,stride)
+        self.assertEqual(self.lib.frontend_pointer(1,x,y,3,0),1)
+        pixels,surface=self.paint(width,height,stride)
+        self.assertEqual(self.lib.frontend_pointer(2,x,y,3,0),1)
+        self.assertEqual(var(self.lib,"frontend_ui_mode"),4)
+        return pixels,surface,self.menu_bounds(pixels,surface)
+
+    def menu_callbacks(self):
+        actions=[]
+        COPY=C.CFUNCTYPE(C.c_long)
+        PASTE=C.CFUNCTYPE(C.c_long,C.c_uint)
+        @COPY
+        def copy_():actions.append("copy");return 0
+        @PASTE
+        def paste_(which):actions.append(("paste",which));return 0
+        self.callbacks += [copy_,paste_]
+        C.c_void_p.in_dll(self.lib,"frontend_copy_hook").value=C.cast(copy_,C.c_void_p).value
+        C.c_void_p.in_dll(self.lib,"frontend_paste_hook").value=C.cast(paste_,C.c_void_p).value
+        return actions
+
+    def test_context_menu_is_compact_anchored_rounded_and_has_shortcuts(self):
+        baseline,_=self.paint(640,360)
+        pixels,surface,(left,top,right,bottom)=self.open_menu()
+        self.assertEqual((left,top),(84,64))
+        self.assertGreaterEqual(right-left,240)
+        self.assertLessEqual(right-left,480)
+        self.assertEqual(bottom-top,4*(var(self.lib,"frontend_cell_height")+14)+12)
+        self.assertEqual(pixels[top*640+left],baseline[top*640+left])
+        self.assertIn(0xff202124,pixels)
+        self.assertIn(0xff9aa0a6,pixels)
+        self.assertNotIn(0xff11151d,pixels)
+        self.assertNotIn(0xff35363a,pixels)
+
+    def test_context_menu_clamps_edges_small_windows_and_padded_stride(self):
+        for width,height,x,y,stride in ((350,260,349,259,370*4),
+                                      (120,76,119,75,136*4),
+                                      (96,48,-30,-20,112*4)):
+            with self.subTest(size=(width,height)):
+                self.lib.frontend_ui_shutdown()
+                pixels,surface,(left,top,right,bottom)=self.open_menu(x,y,width,height,stride)
+                self.assertGreaterEqual(left,4)
+                self.assertGreaterEqual(top,4)
+                self.assertLessEqual(right,width-4)
+                self.assertLessEqual(bottom,height-4)
+                for row in range(height):
+                    self.assertEqual(list(pixels)[row*(stride//4)+width:(row+1)*(stride//4)],
+                                     [0]*(stride//4-width))
+        actions=self.menu_callbacks()
+        self.key(0xff54)
+        self.key(0xff54)
+        self.paint(96,48,112*4)
+        self.assertEqual(self.key(0xff0d),(0,b""))
+        self.assertEqual(actions,[("paste",0)])
+
+    def test_context_menu_anchor_uses_window_coordinates_in_split_panes(self):
+        POINTER=C.CFUNCTYPE(C.c_long,C.c_uint,C.c_int,C.c_int,C.c_int,C.c_uint)
+        @POINTER
+        def pane(kind,x,y,button,mods):
+            var(self.lib,"frontend_pointer_x",x-80)
+            var(self.lib,"frontend_pointer_y",y-40)
+            return 0
+        self.callbacks.append(pane)
+        C.c_void_p.in_dll(self.lib,"frontend_pointer_hook").value=C.cast(pane,C.c_void_p).value
+        _,_,bounds=self.open_menu(150,100)
+        self.assertEqual(bounds[:2],(154,104))
+
+    def test_context_menu_hover_click_and_drag_cancel(self):
+        actions=self.menu_callbacks()
+        _,_,(left,top,right,bottom)=self.open_menu()
+        line=var(self.lib,"frontend_cell_height")+14
+        x=left+20;copy_y=top+6+line//2;paste_y=copy_y+line
+        self.assertEqual(self.lib.frontend_pointer(3,x,copy_y,0,0),1)
+        pixels,_=self.paint(640,360)
+        self.assertEqual(pixels[copy_y*640+left+8],0xff35363a)
+        self.assertEqual(self.lib.frontend_pointer(3,x,paste_y,0,0),1)
+        pixels,_=self.paint(640,360)
+        self.assertEqual(pixels[copy_y*640+left+8],0xff202124)
+        self.assertEqual(pixels[paste_y*640+left+8],0xff35363a)
+        self.assertEqual(self.lib.frontend_pointer(1,x,copy_y,1,0),1)
+        self.assertEqual(self.lib.frontend_pointer(3,right+10,bottom+10,1,0),1)
+        self.assertEqual(self.lib.frontend_pointer(2,right+10,bottom+10,1,0),1)
+        self.assertEqual(actions,[])
+        self.assertEqual(self.lib.frontend_pointer(1,x,copy_y,1,0),1)
+        self.assertEqual(self.lib.frontend_pointer(2,x,copy_y,3,0),1)
+        self.assertEqual(actions,[])
+        self.assertEqual(self.lib.frontend_pointer(2,x,copy_y,1,0),1)
+        self.assertEqual(actions,["copy"])
+        self.assertEqual(var(self.lib,"frontend_ui_mode"),0)
+
+    def test_context_menu_dismissal_owns_the_remaining_pointer_gesture(self):
+        self.open_menu()
+        events=[]
+        POINTER=C.CFUNCTYPE(C.c_long,C.c_uint,C.c_int,C.c_int,C.c_int,C.c_uint)
+        @POINTER
+        def application(kind,x,y,button,mods):
+            events.append((kind,button));return 0
+        self.callbacks.append(application)
+        C.c_void_p.in_dll(self.lib,"frontend_pointer_hook").value=C.cast(application,C.c_void_p).value
+        self.assertEqual(self.lib.frontend_pointer(1,1,1,1,0),1)
+        self.assertEqual(var(self.lib,"frontend_ui_mode"),0)
+        self.assertEqual(self.lib.frontend_pointer(3,20,20,1,0),1)
+        self.assertEqual(self.lib.frontend_pointer(2,20,20,1,0),1)
+        self.assertEqual(events,[])
+        self.lib.frontend_pointer(3,20,20,0,0)
+        self.assertEqual(events,[(3,0)])
+
+    def test_context_menu_owner_change_cancels_a_pressed_action(self):
+        actions=self.menu_callbacks()
+        _,_,(left,top,_,_)=self.open_menu()
+        y=top+6+(var(self.lib,"frontend_cell_height")+14)//2
+        self.lib.frontend_pointer(1,left+20,y,1,0)
+        C.c_uint64.in_dll(self.lib,"frontend_owner_epoch").value+=1
+        self.assertEqual(self.lib.frontend_pointer(2,left+20,y,1,0),1)
+        self.assertEqual(actions,[])
+        self.assertEqual(var(self.lib,"frontend_ui_mode"),0)
+
+    def test_context_menu_keyboard_and_ime_do_not_filter_or_reach_the_pty(self):
+        actions=self.menu_callbacks()
+        _,_,original=self.open_menu()
+        self.assertEqual(self.key(ord("q")),(0,b""))
+        self.assertEqual(self.lib.frontend_ui_text(b"cop",3),1)
+        pixels,surface=self.paint(640,360)
+        self.assertEqual(self.menu_bounds(pixels,surface),original)
+        self.assertEqual(self.key(ord("c"),mods=5),(0,b""))
+        self.assertEqual(self.key(ord("c"),mods=5,action=0),(0,b""))
+        self.assertEqual(actions,["copy"])
+        self.open_menu()
+        self.assertEqual(self.key(0xff54),(0,b""))
+        self.assertEqual(self.key(0xff0d),(0,b""))
+        self.assertEqual(actions,["copy","copy"])
+        self.open_menu()
+        self.assertEqual(self.key(0xff1b),(0,b""))
+        self.assertEqual(self.key(0xff1b,action=0),(0,b""))
+        self.assertEqual(self.key(ord("z")),(1,b"z"))
+
+    def test_context_menu_readonly_paste_is_disabled_for_pointer_and_keyboard(self):
+        actions=self.menu_callbacks()
+        var(self.lib,"frontend_read_only",1)
+        pixels,_,(left,top,_,_)=self.open_menu()
+        self.assertIn(0xff70757a,pixels)
+        line=var(self.lib,"frontend_cell_height")+14
+        y=top+6+line+line//2
+        self.assertEqual(self.lib.frontend_pointer(3,left+20,y,0,0),1)
+        self.assertEqual(self.lib.frontend_pointer(1,left+20,y,1,0),1)
+        self.assertEqual(self.lib.frontend_pointer(2,left+20,y,1,0),1)
+        self.assertEqual(self.key(ord("v"),mods=5),(0,b""))
+        self.assertEqual(actions,[])
+        self.assertEqual(var(self.lib,"frontend_ui_mode"),4)
+        self.key(0xff54)
+        self.key(0xff54)
+        self.key(0xff0d)
+        self.assertEqual(var(self.lib,"frontend_ui_mode"),1)
+        self.assertEqual(actions,[])
+
     def test_unicode_literal_search_soft_wrap_and_hard_boundaries(self):
         self.feed("\x1b[2J\x1b[HHello WORLD\r\nİSTANBUL\r\nStraße\r\nA\u0301中👩\u200d💻")
         self.assertEqual(self.search("hello world"),1)

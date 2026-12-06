@@ -1,6 +1,6 @@
 # Indic syllable classification and staged OpenType layout. Categories are
 # generated from Unicode17; all operations are on bounded transient records.
-.include "shaping_indic_data.inc"
+.include "unicode/shaping_indic_data.inc"
 .equ SI_RPHF,0x100
 .equ SI_PREF,0x200
 .equ SI_BLWF,0x400

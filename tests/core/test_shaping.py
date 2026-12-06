@@ -103,16 +103,16 @@ class Shaping(unittest.TestCase):
         cls.directory = pathlib.Path(cls.temporary.name)
         (cls.directory / "adapter.c").write_text(
             "void term_reply(const void*p,unsigned long n){}\nvoid term_present(void){}\n")
-        names = ("bidi", "font", "grapheme", "terminal", "text_protocol", "reflow",
+        names = ("grapheme", "terminal", "text_protocol", "reflow",
                  "checkpoint")
         shaper = ROOT / "src/shaping.s"
         if not shaper.exists():
             shaper = ROOT / "src/shaping.s.wip"
         output = cls.directory / "layout.so"
         subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic",
-                        "-Wa,-I" + str(ROOT / "include"), "-x", "assembler", str(shaper),
+                        "-Wa,-I" + str(ROOT / "include"), "-Wa,-I" + str(ROOT / ".asmr/include"), "-x", "assembler", str(shaper),
                         *(str(ROOT/"src" / (name + ".s")) for name in names),
-                        "-x", "none", str(ROOT / ".asmr/lib/libimagecodecs.a"), "-x", "c", str(cls.directory / "adapter.c"), "-o", str(output)],
+                        "-x", "none", str(ROOT / ".asmr/lib/libsfnt.a"), str(ROOT / ".asmr/lib/libunicode.a"), str(ROOT / ".asmr/lib/libimagecodecs.a"), "-x", "c", str(cls.directory / "adapter.c"), "-o", str(output)],
                        cwd=ROOT, check=True)
         cls.lib = C.CDLL(str(output))
         cls.lib.font_open.argtypes = [C.c_char_p, C.c_uint]

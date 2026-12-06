@@ -85,7 +85,15 @@ def main():
         check('font reset restores configured cell geometry')
         # Manual context menu is owned by the frontend; pointer gestures never enter the PTY.
         d.mouse(w,4,3,300,200);d.mouse(w,5,3,300,200)
-        d.wait(lambda:count(0x1b202b)>100);d.key(w,0xff1b);time.sleep(.04)
+        d.wait(lambda:count(0x202124)>100)
+        width,height,pixels=shot('context-menu')
+        border=[(i%width,i//width) for i,pixel in enumerate(pixels) if pixel==0x3c4043]
+        assert border,'context menu border is missing'
+        xs,ys=zip(*border)
+        check('context menu is compact and anchored at the click',
+              min(xs)>=300 and min(ys)>=200 and max(xs)<width and max(ys)<height
+              and max(xs)-min(xs)<480)
+        d.key(w,0xff1b);time.sleep(.04)
         check('context menu consumes the complete right-button gesture',read()==before)
         # Query raw native clipboard through the worker's OSC52 owner/epoch path.
         payload='clipboard raw · 中文\t\n'.encode();d.own_clipboard(payload)
@@ -109,6 +117,14 @@ def main():
             d.wait(lambda:d.x.XGetSelectionOwner(d.d,d.atoms['CLIPBOARD'])==w)
             value=d.copy_text(d.atoms['CLIPBOARD'])
             check('registered native plugin transforms visible text asynchronously into CLIPBOARD',value.startswith(b'plugin result\nsecond line') and read()==before,payload=value.decode())
+            d.own_clipboard(b'previous context value')
+            d.mouse(w,4,3,300,200);d.mouse(w,5,3,300,200)
+            d.wait(lambda:count(0x202124)>100)
+            for _ in range(5):d.key(w,0xff54)
+            d.key(w,0xff0d)
+            d.wait(lambda:d.x.XGetSelectionOwner(d.d,d.atoms['CLIPBOARD'])==w)
+            check('context menu retains registered plugin actions',
+                  d.copy_text(d.atoms['CLIPBOARD']).startswith(b'plugin result\nsecond line') and read()==before)
         # ZUI scene comes from this child's PTY; activation must return its JSON
         # through the worker, not write directly from the local snapshot.
         def scene(rev):

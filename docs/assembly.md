@@ -1,7 +1,8 @@
 # Linux assembly runtime
 
 Current Linux x86_64 source builds a native terminal in handwritten assembly.
-ASMR invokes GNU as and ld and resolves three statically linked assembly libraries from asmr.lock. The resulting
+ASMR invokes GNU as and ld and resolves five statically linked assembly libraries
+from `asmr.lock`. The resulting
 `build/ztty` has neither `PT_INTERP` nor `DT_NEEDED`: it does not link libc,
 Xlib, libwayland, FreeType, HarfBuzz, Fontconfig, libpng, zlib or a Rust runtime.
 `make build` and `make install` select this implementation on Linux x86_64.
@@ -88,15 +89,19 @@ Assembly CI runs on main pushes, pull requests and manual dispatch.
 
 ## Launch and sessions
 
-Choose the native backend available in the current desktop session. For X11,
-`DISPLAY` and `XAUTHORITY` select the server and authorization:
+The default `auto` backend selects native Wayland when a nonempty
+`WAYLAND_DISPLAY` or `WAYLAND_SOCKET` identifies a Wayland connection, including
+sessions that also export XWayland's `DISPLAY`. Use `--backend x11` or
+`--backend wayland` to select a backend explicitly. For X11, `DISPLAY` and
+`XAUTHORITY` select the server and authorization:
 
 ```sh
 ./build/ztty --backend x11 --name work -e /bin/bash &
 ```
 
 For native Wayland, use `--backend wayland` in that command;
-`WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` select the compositor connection.
+`WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` select the compositor socket, or
+`WAYLAND_SOCKET` supplies an inherited connection descriptor.
 Wait for the window and shell to be ready. Grouping requires an existing
 attached native target, so execute each command independently after its target
 pane appears:
@@ -246,6 +251,38 @@ The [launcher regressions](../tools/test_asm_launch_wait.py) cover delayed exit
 after EOF, detach, actual slot reuse and executable reload. The internal record
 layout is listed [below](#launcher-completion-abi).
 
+## Wayland coordinates and scaling
+
+Wayland window geometry and input stay in logical coordinates. When the
+compositor advertises both `wp_fractional_scale_manager_v1` and `wp_viewporter`,
+ztty uses the preferred scale in units of 1/120. Each framebuffer dimension is
+`round(logical_dimension * scale120 / 120)`: at 125% (`scale120 = 150`), a width of
+800 logical pixels uses 1,000 physical pixels. Glyphs are rasterized at the
+physical pixel size. Pane layout, terminal cell geometry, pointer hit testing
+and input-method rectangles remain in logical coordinates.
+
+The viewport maps that physical buffer onto the logical window. If either
+protocol is absent, ztty keeps a 1× framebuffer. The implementation is in
+[the Wayland scale adapter](../include/wayland_scale.inc) and
+[the raster scale adapter](../include/raster_scale.inc).
+
+The [wire-protocol tests](../tools/test_asm_wayland.py) check 125% negotiation,
+physical buffer dimensions, logical pointer/input-method coordinates, resizing
+and the 1× fallback. The [raster tests](../tools/test_asm_raster.py) compare exact
+pixels at the physical glyph size. The [native scale fixture](../tools/test_asm_wayland_scale_native.py)
+also passed against the running Hyprland compositor at 125%: a 979 × 1,221
+logical surface used a 1,224 × 1,526 physical buffer and 19-pixel glyphs for the
+15-pixel logical font. This fixture verifies the compositor process and reads
+its actual preferred-scale events. Weston 15.0.1 in the test environment does
+not advertise the fractional scale manager; its [native acceptance run](../tools/test_asm_wayland_native.py)
+covers the 1× fallback, clipboard, input and persistent workspaces.
+
+A resized buffer can receive an already queued release after the client sends
+its destroy request. ztty retains the retired object ID until the compositor's
+delete acknowledgement, accepts only a valid late release, and keeps replacement
+buffer state separate. The wire regression reproduces this ordering before
+rendering another frame.
+
 ## Text, fonts and input
 
 The terminal model accepts streaming UTF-8 across arbitrary read boundaries,
@@ -264,7 +301,9 @@ storage budget. These are storage limits, not a process-memory measurement.
 Style and color provenance are separate: reloading a theme updates default and
 palette colors while preserving literal RGB cells.
 
-Unicode 17 bidi ordering is implemented in assembly. OpenType shaping covers
+The `unicode` library provides Unicode 17 layout properties and bidi ordering;
+`sfnt` owns font reading and rasterization. ztty keeps grapheme segmentation,
+terminal cell widths and shaping policy. OpenType shaping covers
 GSUB lookup types 1–8, GPOS lookup types 1–9, contextual lookups, legacy kerning,
 Arabic joining and the tested Indic, Southeast Asian and Hangul shaping paths.
 The independent tests compare actual glyph IDs, clusters, advances and offsets
@@ -333,7 +372,19 @@ Malformed or oversized replacement data does not partially replace a live
 image. Encoded control data and decoded pixels have separate budgets.
 
 The native UI provides history search, command/session palettes, zoom,
-selection, shell-marker navigation, explicit link opening and context actions.
+selection, shell-marker navigation and explicit link opening. Right-click opens
+a compact menu beside the pointer, clamped to the window. Its common actions
+are Copy, Paste, Find and Command palette, followed by registered plugin items.
+Shortcut hints appear when their default bindings are active. Arrow keys and
+Enter select an action; Esc or a click outside closes the menu. Paste is disabled
+in read-only views. Menu keys and complete pointer gestures stay local, including
+the final button release after dismissal.
+
+The [native UI tests](../tools/test_asm_native_ui.py) cover menu pixels, hover and
+selection, window edges, small windows, read-only actions and gesture ownership.
+The [GUI fixture](../tools/test_asm_frontend_gui.py) exercises the menu in an actual
+X11 window, including complete pointer gestures and registered plugin actions.
+
 ZUI/1 APC scenes support rows, columns, text, progress, buttons and image
 references. The parser validates the entire bounded tree before publishing a
 revision. A button action includes scene/revision identity and is checked
@@ -405,13 +456,14 @@ process, PTY, queued-input and window boundaries separately.
 
 ## Architecture
 
-| Boundary | Main assembly modules | Owned state |
+| Boundary | Main assembly modules or static libraries | Owned state |
 | --- | --- | --- |
-| Terminal semantics | `terminal`, `text_protocol`, `grapheme`, `reflow`, `bidi` | Cells, logical lines, modes, Unicode and shell markers |
-| Font/layout | `font`, `shaping`, `raster`, `input`, `xkb` | Font snapshots, glyph runs, caches and input state |
-| Images and ZUI | `graphics*`, `png`, `inflate`, `sixel`, `ui` | Bounded scenes, image buffers and transactional revisions |
+| Terminal semantics | `terminal`, `text_protocol`, `grapheme`, `reflow` | Cells, logical lines, modes, grapheme/width rules and shell markers |
+| Font/layout | `shaping`, `raster`, `sfnt`, `unicode` | Font snapshots, glyph runs, caches and layout properties |
+| Keyboard | `input`, `xkb-lite` | Keymaps, keysyms and input state |
+| Images and ZUI | `graphics*`, `ui`, `imagecodecs` | Bounded scenes, image buffers and transactional revisions |
 | Persistent execution | `pty`, `session_worker`, `session_broker`, `session_*` | Children, PTYs, registry, leases and ordered queues |
-| Native view | `x11`, `wayland`, `frontend_*`, `session_workspace*` | Display connection, panes, surfaces and local overlays |
+| Native view | `x11`, `wayland`, `frontend_*`, `session_workspace*`, `compound-text` | Display connection, panes, surfaces, clipboard text and local overlays |
 | Automation/transport | `mcp_*`, `ssh_*`, `session_cli` | Framing, authentication, remote profiles and requests |
 | Handoff/extensions | `reload*`, `config_state`, `checkpoint`, `plugin_*` | Validated checkpoints and isolated optional workers |
 
@@ -470,6 +522,7 @@ its mapping independently of registry-slot reuse.
 | --- | --- |
 | Platform | Linux x86_64, SysV ABI; no ARM64/macOS/Windows assembly port |
 | Native display | Direct X11/XWayland and Wayland, software pixel rendering |
+| Wayland scaling | Fractional framebuffer density requires fractional-scale-v1 and viewporter together; otherwise 1× |
 | GPU | No EGL/OpenGL/Vulkan renderer in this implementation |
 | Fonts | TrueType, CFF1/CID, COLRv0/CPAL, CBDT PNG and sbix PNG/dupe; no CFF2, variation axes, COLRv1, TrueType hinting or sbix JPEG/TIFF |
 | X11 input method | Root-style XIM, tested with Fcitx5; no inline XIM preedit callbacks |
@@ -513,3 +566,24 @@ For current build performance, run:
 The release build checks the strict 1 MiB executable budget. The measurements
 do not establish a ranking against other terminal emulators or measure physical
 input latency.
+
+
+## Shared font and Unicode libraries
+
+The ASMR dependencies `sfnt` and `unicode` own font parsing/rasterization,
+Unicode layout property queries and bidi ordering. Their source, headers, data generation and library
+tests live in the [asmrsh organization](https://github.com/asmrsh).
+ztty consumes namespaced headers from `.asmr/include` and static archives from
+`.asmr/lib`, pinned by `asmr.lock`. It retains terminal cells, grapheme and
+cell-width rules, shaping policy, display protocols and session ownership.
+
+`sfnt` depends on `imagecodecs` for PNG-backed color glyphs. ASMR resolves this
+edge together with ztty's direct decoder dependency, and the terminal links one
+`imagecodecs` archive. These dependencies remain static and add no runtime
+library.
+
+`tests/core/test_bidi.py`, `tests/core/test_shaping.py` and the frontend tests
+exercise the same archives used by the executable. To regenerate layout data,
+use `unicode/tools/generate_unicode.py` in the Unicode library repository.
+Source extraction reduces code maintained in ztty; it does not claim a smaller
+executable from unchanged algorithms.

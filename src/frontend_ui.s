@@ -110,6 +110,7 @@ frontend_ui_close:
     movl $0,frontend_ui_mode(%rip)
     movl $0,frontend_preedit_len(%rip)
     movl $0,.Lu_mouse_down(%rip)
+    movl $-1,.Lum_press(%rip)
     call frontend_input_reset
     call .Lu_dirty
     pop %rbx
@@ -286,6 +287,8 @@ frontend_local_action:
     mov %r12d,(%rbx)
     mov %r13d,4(%rbx)
     mov %r14,8(%rbx)
+    movl $0,212(%rbx)
+    movq $0,216(%rbx)
     xor %ecx,%ecx
 1:  movzbl (%r15,%rcx),%eax
     cmp $191,%ecx
@@ -312,20 +315,14 @@ frontend_local_action:
     movl $0,.Lu_item_count(%rip)
     cmpl $3,frontend_ui_mode(%rip)
     je 5f
-    mov $1,%ebx
+    cmpl $4,frontend_ui_mode(%rip)
+    jne 0f
+    call .Lum_build
+    jmp 3f
+0:  mov $1,%ebx
 1:  cmp $ACTION_NONE,%ebx
     jae 3f
-    cmpl $4,frontend_ui_mode(%rip)
-    jne 11f
-    cmp $ACTION_COPY,%ebx
-    je 11f
-    cmp $ACTION_PASTE,%ebx
-    je 11f
-    cmp $ACTION_SEARCH,%ebx
-    je 11f
-    cmp $ACTION_PALETTE,%ebx
-    jne 2f
-11: cmp $ACTION_TAKE_CONTROL,%ebx
+    cmp $ACTION_TAKE_CONTROL,%ebx
     ja 12f
     cmpl $0,frontend_workspace(%rip)
     je 2f
@@ -419,6 +416,8 @@ frontend_ui_text: # UTF-8 commit -> bool consumed; no child input when active
     push %r13
     cmpl $0,frontend_ui_mode(%rip)
     je 9f
+    cmpl $4,frontend_ui_mode(%rip)
+    je 8f
     mov %rdi,%rbx
     mov %rsi,%r12
     mov .Lu_query_len(%rip),%eax
@@ -500,6 +499,8 @@ frontend_ui_key:
     je .Lu_key_page_up
     cmp $0xff56,%ebx
     je .Lu_key_page_down
+    cmpl $4,frontend_ui_mode(%rip)
+    je .Lu_key_menu
     test $4,%r13d
     jz 2f
     mov %ebx,%eax
@@ -558,6 +559,21 @@ frontend_ui_key:
     lea .Lu_key_bytes(%rip),%rdi
     mov %r15,%rsi
     call frontend_ui_text
+    jmp .Lu_key_yes
+.Lu_key_menu:
+    mov %ebx,%edi
+    mov %r13d,%esi
+    call .Lum_shortcut
+    test %eax,%eax
+    js .Lu_key_yes
+    cmp $1,%r14d
+    jne .Lu_key_yes
+    cmp $1,%eax
+    jne 1f
+    cmpl $0,frontend_read_only(%rip)
+    jne .Lu_key_yes
+1:  mov %eax,.Lu_selected(%rip)
+    call .Lu_activate
     jmp .Lu_key_yes
 .Lu_key_escape:
     call frontend_ui_close
@@ -655,14 +671,37 @@ frontend_ui_key:
     jb 4f
     xor %eax,%eax
 4:  mov %eax,.Lu_selected(%rip)
-    jmp .Lu_dirty
+    cmpl $4,frontend_ui_mode(%rip)
+    jne 5f
+    cmpl $0,frontend_read_only(%rip)
+    je 5f
+    cmp $1,%eax
+    jne 5f
+    xor %eax,%eax
+    test %edi,%edi
+    js 41f
+    mov $2,%eax
+41: mov %eax,.Lu_selected(%rip)
+5:  jmp .Lu_dirty
 9:  ret
 
 .Lu_activate:
     push %rbx
     push %r12
     push %r13
-    mov .Lu_selected(%rip),%eax
+    cmpl $4,frontend_ui_mode(%rip)
+    jne 0f
+    mov frontend_owner_epoch(%rip),%rax
+    cmp .Lum_epoch(%rip),%rax
+    jne 8f
+    mov frontend_context_id(%rip),%rax
+    cmp .Lu_context(%rip),%rax
+    jne 8f
+    cmpl $0,frontend_read_only(%rip)
+    je 0f
+    cmpl $1,.Lu_selected(%rip)
+    je 9f
+0:  mov .Lu_selected(%rip),%eax
     cmp .Lu_item_count(%rip),%eax
     jae 9f
     imul $U_ITEM,%rax,%rax
@@ -718,6 +757,8 @@ frontend_ui_key:
     jns 9f
     lea .Lu_session_failed(%rip),%rdi
     call frontend_ui_status
+    jmp 9f
+8:  call frontend_ui_close
 9:  pop %r13
     pop %r12
     pop %rbx
@@ -725,6 +766,7 @@ frontend_ui_key:
 
 .include "frontend_search.inc"
 .include "frontend_ui_services.inc"
+.include "frontend_ui_menu.inc"
 .include "frontend_ui_paint.inc"
 
 .section .data
@@ -775,6 +817,8 @@ frontend_search_ordinal: .quad 0
 # Returns1 and surface coordinates for the overlay caret, or0 for terminal.
 frontend_ui_ime_rect:
     cmpl $0,frontend_ui_mode(%rip)
+    je 9f
+    cmpl $4,frontend_ui_mode(%rip)
     je 9f
     push %rbx
     mov %rdi,%rbx

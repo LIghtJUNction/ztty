@@ -37,18 +37,18 @@ test_xkb_key:
     ret
 .section .note.GNU-stack,"",@progbits
 ''')
-    modules = ["font", "input", "common"] + CORE + GRAPHICS
+    modules = ["input", "common"] + CORE + GRAPHICS
     if frontend:
-        modules += ["raster", "wayland", "x11", "frontend_ui_state", "frontend_ui", "frontend_scene", "frontend_image", "ui", "mcp_json", "bidi", "shaping"]
+        modules += ["raster", "wayland", "x11", "frontend_ui_state", "frontend_ui", "frontend_scene", "frontend_image", "ui", "mcp_json", "shaping"]
     modules += list(extra)
     objects=[]
     for name in modules:
         source = Path(name) if "/" in name or name.endswith(".wip") else ROOT/"src"/(name+".s")
         obj=work/(source.stem+".o")
-        subprocess.run(["as", "--fatal-warnings", "-I.", "-Iinclude", str(source), "-o", str(obj)], cwd=ROOT, check=True, capture_output=True)
+        subprocess.run(["as", "--fatal-warnings", "-I.", "-Iinclude", "-I.asmr/include", str(source), "-o", str(obj)], cwd=ROOT, check=True, capture_output=True)
         objects.append(str(obj))
     output = work / "frontend.so"
-    subprocess.run([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-Wl,-Bsymbolic", *objects, str(adapter), str(bridge), "-Wl,--whole-archive", *[str(ROOT / ".asmr/lib" / ("lib"+n+".a")) for n in ("imagecodecs","compound-text","xkb-lite")], "-Wl,--no-whole-archive", "-o", str(output)], cwd=ROOT, check=True, capture_output=True)
+    subprocess.run([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-Wl,-Bsymbolic", *objects, str(adapter), str(bridge), "-Wl,--whole-archive", *[str(ROOT / ".asmr/lib" / ("lib"+n+".a")) for n in ("imagecodecs","compound-text","xkb-lite","sfnt","unicode")], "-Wl,--no-whole-archive", "-o", str(output)], cwd=ROOT, check=True, capture_output=True)
     lib=C.CDLL(str(output))
     lib.test_xkb_key.argtypes=[C.c_uint,C.c_void_p]
     lib.xkb_load.argtypes=[C.c_void_p,C.c_size_t]
