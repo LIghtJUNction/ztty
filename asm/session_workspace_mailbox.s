@@ -582,12 +582,24 @@ session_workspace_mailbox_poll:
     je .Lwm_poll_invalid
     test %eax,%eax
     je .Lwm_poll_invalid
+    mov session_view_state+V_HISTORY(%rip),%eax
+    mov %eax,.Lwm_transfer_history(%rip)
+    mov session_view_state+V_ANCHOR(%rip),%rax
+    mov %rax,.Lwm_transfer_anchor(%rip)
     mov session_workspace_model+W_FOCUS(%rip),%edi
     mov $3,%esi
     call session_workspace_drop
     test %eax,%eax
     js .Lwm_poll_invalid
-    jmp .Lwm_poll_empty
+    call json_begin
+    wm_text .Lwm_transfer_reply
+    mov .Lwm_transfer_history(%rip),%edi
+    call json_u64
+    wm_text .Lwm_anchor_reply
+    mov .Lwm_transfer_anchor(%rip),%rdi
+    call json_u64
+    wm_text .Lwm_object_end
+    jmp .Lwm_poll_reply
 .Lwm_poll_info:
     call session_workspace_save
     mov active_backend(%rip),%r11
@@ -681,6 +693,9 @@ session_workspace_layout_mode:
 .Lwm_down: .asciz "down"
 .Lwm_ok: .asciz "{\"ok\":true,\"result\":"
 .Lwm_done: .asciz "{\"ok\":true,\"result\":{\"completed\":true}}"
+.Lwm_transfer_reply: .asciz "{\"ok\":true,\"result\":{\"completed\":true,\"history\":"
+.Lwm_anchor_reply: .asciz ",\"anchor\":"
+.Lwm_object_end: .asciz "}}"
 .Lwm_error: .asciz "{\"ok\":false,\"error\":\"workspace operation failed validation, ownership or native view availability\"}"
 .section .bss
 .balign 8
@@ -688,4 +703,6 @@ session_workspace_request_root: .skip 8
 .Lwm_op_node: .skip 8
 .Lwm_stat: .skip 144
 .Lwm_result_slot: .skip 8
+.Lwm_transfer_history: .skip 8
+.Lwm_transfer_anchor: .skip 8
 .section .note.GNU-stack,"",@progbits

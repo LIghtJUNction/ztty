@@ -1,0 +1,8 @@
+{
+  "ok": true,
+  "version": "libxkbcommon 1.13.2",
+  "keysyms": 1119172,
+  "directions": 2,
+  "mismatches": 0,
+  "sha256": "9ed390357e79423581bebe3fcf9f62217445d0cefcf600c8d5cc3eac6df642fb"
+}

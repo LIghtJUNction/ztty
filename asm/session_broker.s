@@ -50,12 +50,6 @@ session_start_server:
     syscall
     test %rax,%rax
     js 7f
-    mov $50,%eax
-    mov %ebx,%edi
-    mov $128,%esi
-    syscall
-    test %rax,%rax
-    js 7f
     mov $57,%eax
     syscall
     test %rax,%rax
@@ -79,6 +73,15 @@ session_start_server:
 
 .Lsb_daemon:
     mov %ebx,session_listener(%rip)
+    # Unix stream peer credentials are captured by listen(). The long-lived
+    # broker must call it after fork so SO_PEERCRED names R_PID, not a launcher
+    # that may already have exited. bind() still reserves the address first.
+    mov $50,%eax
+    mov %ebx,%edi
+    mov $128,%esi
+    syscall
+    test %rax,%rax
+    js .Lsb_daemon_fail
     mov $112,%eax
     syscall
     # A cold broker may be forked by MCP's request worker. It must not retain
@@ -944,6 +947,11 @@ session_info_json:
     call session_request
     test %eax,%eax
     js .Lsb_worker_error
+    mov %rbx,%rdi
+    mov S_ID(%rbx),%rsi
+    call session_wait_child_exit
+    test %eax,%eax
+    js .Lsb_worker_error
     call .Lsb_ok
     jtext .Lclosed
     jmp .Lsb_success_end
@@ -960,6 +968,21 @@ session_info_json:
     call session_wake
     jmp .Lsb_info
 .Lsb_view:
+    req .Lkey_completion
+    test %rax,%rax
+    je 1f
+    mov %rax,%rdi
+    call json_bool
+    test %edx,%edx
+    jz .Lsb_invalid
+    test %eax,%eax
+    jz 1f
+    mov %rbx,%rdi
+    mov $SESSION_CMD_COMPLETION,%esi
+    call session_request
+    test %eax,%eax
+    js .Lsb_worker_error
+1:
     call .Lsb_ok
     jtext .Lview_prefix
     mov session_registry(%rip),%rax
@@ -982,6 +1005,17 @@ session_info_json:
     jtext .Lview_attached
     mov S_ATTACH(%rbx),%edi
     call json_true
+    jtext .Lview_worker
+    mov S_WORKER(%rbx),%edi
+    call json_u64
+    jtext .Lview_completion
+    mov S_COMPLETION_FD(%rbx),%edi
+    cmp $3,%edi
+    jl 2f
+    call json_u64
+    jmp 3f
+2:  jtext .Lnull
+3:
     mov $125,%edi
     call json_byte
     jmp .Lsb_success_end
@@ -1072,6 +1106,7 @@ session_info_json:
 .Lsb_zero_mask: .quad 0
 .Llocal: .asciz "local"
 .Lkey_token: .asciz "_token"
+.Lkey_completion: .asciz "_completion"
 .Lkey_op: .asciz "op"
 .Lkey_actor: .asciz "_actor"
 .Lkey_origin: .asciz "_origin"
@@ -1148,6 +1183,8 @@ session_info_json:
 .Lview_id: .asciz ",\"id\":"
 .Lview_display: .asciz ",\"view_display\":"
 .Lview_attached: .asciz ",\"attached\":"
+.Lview_worker: .asciz ",\"worker_pid\":"
+.Lview_completion: .asciz ",\"completion_fd\":"
 .Lempty_commands: .asciz "{\"commands\":[]}"
 .Lnull: .asciz "null"
 .Lerr_json: .asciz "invalid JSON request"

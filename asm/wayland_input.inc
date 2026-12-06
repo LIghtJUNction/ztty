@@ -434,6 +434,10 @@
     movl $1,.Lw_select_drag(%rip)
     jmp 33f
 34: movl $0,.Lw_select_drag(%rip)
+    # PRIMARY is an optional compositor protocol. A local selection still
+    # works when it is absent; only an explicit paste request can fail.
+    cmpl $0,.Lw_primary_device(%rip)
+    je 33f
     mov $1,%edi
     call .Lw_copy
 33: orl $WL_REDRAW,.Lw_flags(%rip)

@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Offline Linux installer regression tests using real native executable fixtures.
 
-Run: python3 tests/install_test.py
+Run: python3 tests/install_test.py --binary build/ztty
 All downloads, homes, launchers, and package roots are temporary. No user
 installation is read or modified, and no window or network request is created.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
+import shlex
 import shutil
 import stat
 import subprocess
@@ -60,6 +62,9 @@ int main(int argc, char **argv) {
 
 @unittest.skipUnless(platform.system() == "Linux", "Linux installer regression")
 class InstallerTests(unittest.TestCase):
+    assembly_binary = ROOT / 'build/ztty'
+    assembly_required = False
+
     @classmethod
     def setUpClass(cls):
         cls.fixtures = tempfile.TemporaryDirectory(prefix="ztty-native-fixtures-")
@@ -116,12 +121,13 @@ class InstallerTests(unittest.TestCase):
         self.env = {
             key: value for key, value in os.environ.items()
             if not key.startswith("ZTTY_") and key not in {
-                "HOME", "DESTDIR", "XDG_DATA_HOME", "PREFIX", "BINARY",
+                "HOME", "DESTDIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "PREFIX", "BINARY",
                 "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES",
             }
         }
         self.env.update({
             "HOME": str(self.home), "PATH": str(self.mock_bin) + os.pathsep + os.environ["PATH"],
+            "XDG_CONFIG_HOME": str(self.home / '.config'),
             "TMPDIR": str(self.download_tmp), "MOCK_ASSETS": str(self.assets),
             "MOCK_CURL_LOG": str(self.curl_log),
         })
@@ -170,6 +176,23 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), self.new.read_bytes())
         self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o755)
 
+    def assembly(self):
+        binary = self.assembly_binary
+        if platform.machine() not in ('x86_64', 'amd64'):
+            if self.assembly_required:
+                self.fail('The explicitly requested assembly acceptance requires Linux x86_64')
+            self.skipTest('assembly runtime targets Linux x86_64')
+        if not binary.is_file():
+            if self.assembly_required:
+                self.fail(f'The explicitly requested assembly binary is missing: {binary}')
+            self.skipTest(f'No assembly artifact at {binary}; pass --binary to require its acceptance')
+        self.assertEqual(binary.read_bytes()[:4], b'\x7fELF')
+        result = subprocess.run([str(binary), '--version'], env=self.env,
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, r'^ztty [0-9]+\.[0-9]+\.[0-9]+-asm \(Linux x86_64, no linked libraries\)\n$')
+        return binary, result.stdout
+
     def test_verified_latest_download_and_desktop_entry(self):
         self.run_install()
         self.assert_installed()
@@ -194,6 +217,18 @@ class InstallerTests(unittest.TestCase):
         self.assert_installed()
         self.assertTrue(all("/download/v0.2.1/" in line
                             for line in self.curl_log.read_text().splitlines()))
+
+    def test_downloads_do_not_accept_local_assembly_version_format(self):
+        self.put_old()
+        for version in ('latest', 'v0.7.0'):
+            with self.subTest(version=version):
+                result = self.run_install(
+                    success=False, ZTTY_VERSION=version,
+                    ZTTY_FIXTURE_VERSION='ztty 0.7.0-asm (Linux x86_64, no linked libraries)',
+                )
+                self.assertIn('invalid ztty version', result.stderr)
+                self.assertEqual(self.target.read_bytes(), self.old.read_bytes())
+                self.assertFalse((self.binary_dir / 'ztty.previous').exists())
 
     def test_checksum_failure_preserves_installed_files_without_execution(self):
         self.put_old()
@@ -270,11 +305,78 @@ class InstallerTests(unittest.TestCase):
             {"ZTTY_FIXTURE_FAIL": "1"},
             {"ZTTY_FIXTURE_VERSION": "another-program 0.2.1"},
             {"ZTTY_FIXTURE_VERSION": "ztty 0.2.1\nextra output"},
+            {"ZTTY_FIXTURE_VERSION": "ztty 0.7.0-asm"},
+            {"ZTTY_FIXTURE_VERSION": "ztty 0.7.0-asm (Linux aarch64, no linked libraries)"},
+            {"ZTTY_FIXTURE_VERSION": "ztty 0.7.0-asm (Linux x86_64, no linked libraries) extra"},
         ]:
             with self.subTest(environment=env):
                 self.run_install("--from-binary", self.new, success=False, **env)
                 self.assertEqual(self.target.read_bytes(), self.old.read_bytes())
                 self.assertFalse((self.binary_dir / "ztty.previous").exists())
+
+    def test_actual_assembly_destdir_install_and_startup(self):
+        binary, version = self.assembly()
+        prefix = self.root / 'final assembly prefix 空 格'
+        staging = self.root / 'assembly package root'
+        self.run_install('--from-binary', binary, DESTDIR=staging,
+                         ZTTY_INSTALL_DIR=prefix / 'bin',
+                         ZTTY_DESKTOP_DIR=prefix / 'share/applications')
+        staged_prefix = staging / str(prefix).lstrip('/')
+        target = staged_prefix / 'bin/ztty'
+        desktop = staged_prefix / 'share/applications/ztty.desktop'
+        self.assertEqual(target.read_bytes(), binary.read_bytes())
+        self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o755)
+        self.assertEqual(stat.S_IMODE(desktop.stat().st_mode), 0o644)
+        self.assertIn(f'Exec="{prefix}/bin/ztty"\n', desktop.read_text())
+        self.assertNotIn(str(staging), desktop.read_text())
+        self.assertFalse(prefix.exists(), 'DESTDIR must not write the final installation path')
+        self.assertFalse(self.curl_log.exists())
+        result = subprocess.run([str(target), '--version'], env=self.env,
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual((result.returncode, result.stdout), (0, version), result.stderr)
+        result = subprocess.run([str(target), '--headless', '-e', '/bin/sh', '-c',
+                                 'printf "installed assembly\\n"; exit 7'],
+                                env=self.env, input=b'', capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(result.stdout, b'installed assembly\r\n')
+        self.assertEqual(result.stderr, b'')
+        self.assertEqual(list(staging.rglob('.ztty-*')), [])
+
+    def test_actual_assembly_desktop_launch_after_staging(self):
+        binary, _ = self.assembly()
+        if not shutil.which('gio') or not shutil.which('desktop-file-validate'):
+            if self.assembly_required:
+                self.fail('Explicit assembly desktop acceptance requires gio and desktop-file-validate')
+            self.skipTest('gio and desktop-file-validate are required for desktop acceptance')
+        prefix = self.root / 'desktop assembly prefix 空 格'
+        staging = self.root / 'desktop package root'
+        self.run_install('--from-binary', binary, DESTDIR=staging,
+                         ZTTY_INSTALL_DIR=prefix / 'bin',
+                         ZTTY_DESKTOP_DIR=prefix / 'share/applications')
+        staged_prefix = staging / str(prefix).lstrip('/')
+        desktop = staged_prefix / 'share/applications/ztty.desktop'
+        subprocess.run(['desktop-file-validate', str(desktop)], check=True, capture_output=True)
+        self.assertFalse(prefix.exists())
+        # Deploy the package into another owned temporary path. Its desktop
+        # command now resolves exactly as it would after package extraction.
+        shutil.copytree(staged_prefix, prefix)
+        marker = self.root / 'assembly-desktop-parent'
+        shell = self.root / 'owned-shell'
+        shell.write_text('#!/bin/sh\nreadlink /proc/"$PPID"/exe > ' + shlex.quote(str(marker)) + '\n')
+        shell.chmod(0o755)
+        shutil.copy2(self.old, self.mock_bin / 'ztty')
+        environment = {key: value for key, value in self.env.items()
+                       if key not in ('DISPLAY', 'WAYLAND_DISPLAY', 'WAYLAND_SOCKET')}
+        environment.update(SHELL=str(shell), XDG_CONFIG_HOME=str(self.root / 'empty-config'))
+        result = subprocess.run(['gio', 'launch', str(prefix / 'share/applications/ztty.desktop')],
+                                env=environment, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        deadline = time.monotonic() + 3
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertTrue(marker.exists(), result.stdout + result.stderr)
+        self.assertEqual(marker.read_text().strip(), str(prefix / 'bin/ztty'))
+        self.assertFalse(self.curl_log.exists())
 
     def test_same_source_target_is_rejected(self):
         self.put_old()
@@ -396,6 +498,17 @@ class InstallerTests(unittest.TestCase):
 
 
     def cargo_build_fixture(self, *, exit_code=0, executable=True):
+        # The legacy Cargo artifact path is selected on non-assembly targets.
+        # Keep the installer itself on this real Linux host for executable tests.
+        real_uname = shutil.which('uname')
+        self.assertIsNotNone(real_uname)
+        selector = self.mock_bin / 'uname'
+        selector.write_text(
+            '#!' + sys.executable + '\nimport os,sys\n'
+            'if sys.argv[1:]==["-sm"]:print("Linux aarch64")\n'
+            f'else:os.execv({real_uname!r},[{real_uname!r},*sys.argv[1:]])\n',
+        )
+        selector.chmod(0o755)
         binary = self.root / "shared target" / "native-triple" / "release" / "ztty"
         binary.parent.mkdir(parents=True)
         shutil.copyfile(self.new, binary)
@@ -421,6 +534,31 @@ class InstallerTests(unittest.TestCase):
         )
         mock.chmod(0o755)
         return calls
+
+    def test_make_install_selects_assembly_build_and_actual_artifact(self):
+        binary, version = self.assembly()
+        build_dir = self.root / 'private assembly output'
+        calls = self.root / 'asmr.calls'
+        builder = self.mock_bin / 'asmr'
+        builder.write_text(
+            '#!' + sys.executable + '\nimport json,os,shutil,sys\nfrom pathlib import Path\n'
+            'assert sys.argv[1:]==["build","--release"]\n'
+            f'Path({str(calls)!r}).write_text(json.dumps(sys.argv[1:]))\n'
+            'out=Path(os.environ["ZTTY_BUILD_DIR"]);out.mkdir(parents=True)\n'
+            f'shutil.copy2({str(binary)!r},out/"ztty")\n',
+        )
+        builder.chmod(0o755)
+        result = subprocess.run(['make', 'install', f'ASMR={builder}'], cwd=ROOT,
+                                env=self.env | {'ZTTY_BUILD_DIR': str(build_dir)},
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(calls.read_text()), ['build', '--release'])
+        self.assertEqual(self.target.read_bytes(), binary.read_bytes())
+        self.assertIn(f'Exec="{self.target}"\n', self.desktop.read_text())
+        installed = subprocess.run([str(self.target), '--version'], env=self.env,
+                                   capture_output=True, text=True, timeout=5)
+        self.assertEqual((installed.returncode, installed.stdout), (0, version), installed.stderr)
+        self.assertFalse(self.curl_log.exists())
 
     def test_make_install_uses_cargo_artifact_outside_the_workspace(self):
         calls = self.cargo_build_fixture()
@@ -487,4 +625,12 @@ class InstallerTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--binary', type=Path,
+                        help='actual assembly executable to install (default: build/ztty)')
+    args, remaining = parser.parse_known_args()
+    InstallerTests.assembly_binary = (args.binary or ROOT / 'build/ztty').resolve()
+    InstallerTests.assembly_required = args.binary is not None
+    if InstallerTests.assembly_required and not InstallerTests.assembly_binary.is_file():
+        parser.error(f'assembly executable does not exist: {InstallerTests.assembly_binary}')
+    unittest.main(argv=[sys.argv[0], *remaining], verbosity=2)

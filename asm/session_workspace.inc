@@ -32,6 +32,9 @@
 .equ P_URI,288
 .equ P_CREATED,544
 .equ P_SAVED_EPOCH,552
+.equ P_OWNER_EPOCH,560
+# Handoff-only auxiliary field: one owned child-window PID per record slot.
+.equ P_REAP_PID,568
 .equ P_SIZE,640
 .equ WORKSPACE_PANES,64
 .equ WORKSPACE_TABS,32

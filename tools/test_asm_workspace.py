@@ -54,6 +54,8 @@ _start:
  je 17f
  cmp $8,%eax
  je 18f
+ cmp $9,%eax
+ je 19f
  call workspace_tree_reset
  xor %eax,%eax
  jmp 3f
@@ -74,6 +76,8 @@ _start:
  jmp 3f
 18: xorl $1,session_workspace_model+12(%rip)
  xor %eax,%eax
+ jmp 3f
+19: call workspace_tree_direction
 3:
  mov %eax,result(%rip)
  lea result(%rip),%rsi
@@ -278,6 +282,15 @@ class WorkspaceTreeTests(unittest.TestCase):
         self.check_operations([(1,i,1) for i in range(32)]+[(1,32,1),(1,0,2),(3,99),(2,99),
                                (0,)]+[(1,i,2) for i in range(64)]+[(1,64,2),(1,63,3),(7,1600,900,0)]+
                                [(2,i) for i in range(64)])
+
+    def test_direction_uses_geometry_and_does_not_wrap_at_an_edge(self):
+        operations=[(1,0,1),(1,1,2),(3,0),(1,2,3),(7,800,600,0),(3,0),
+                    (9,1),(9,3),(9,0),(9,2),(9,2),(9,0)]
+        expected=[0,1,0,2,2,0,1,2,2,0,0,0]
+        wire=b''.join(struct.pack('<6i',*(tuple(op)+(0,)*(6-len(op)))) for op in operations)
+        result=subprocess.run([str(self.binary)],input=wire,capture_output=True,timeout=5,check=True)
+        actual=[struct.unpack_from('<i',result.stdout,i*(STATE_SIZE+4)+12)[0] for i in range(len(operations))]
+        self.assertEqual(actual,expected)
 
     def test_random_operations_match_independent_reference(self):
         rng = random.Random(20261206)

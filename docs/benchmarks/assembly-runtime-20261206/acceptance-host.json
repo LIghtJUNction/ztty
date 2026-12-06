@@ -1,0 +1,2302 @@
+{
+  "schema": 1,
+  "started": "2026-12-06T05:02:00+00:00",
+  "ok": true,
+  "capabilities": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "python": "3.14.10",
+    "tools": {
+      "as": true,
+      "ld": true,
+      "cc": true,
+      "make": true,
+      "gio": true,
+      "desktop-file-validate": true,
+      "Xvfb": true,
+      "xauth": true,
+      "weston": true,
+      "ssh": true,
+      "ssh-keygen": true,
+      "sshd": true,
+      "cargo": true,
+      "rustc": true,
+      "asmr": true,
+      "fcitx5": true,
+      "fcitx5-remote": true,
+      "dbus-daemon": true
+    },
+    "oracles": {
+      "Pillow": "13.0.0",
+      "fonttools": "4.69.1",
+      "harfbuzz": {
+        "available": true,
+        "selection": "system",
+        "basename": "libharfbuzz.so.0",
+        "version": "15.2.0"
+      },
+      "xkbcommon": {
+        "available": true,
+        "selection": "system",
+        "basename": "libxkbcommon.so.0",
+        "version": null
+      }
+    },
+    "unix_socket": {
+      "available": true
+    }
+  },
+  "binary": {
+    "path": "build/ztty",
+    "bytes": 686320,
+    "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+  },
+  "source_sha256": {
+    "Cargo.lock": "77468b622d296ea5b075a91a755490eabe3348acdd4bf345e9c8ba365727b104",
+    "Cargo.toml": "e0fd121d37cfa337a9fc9e9de0200bca16e74e635bfe6822fb0cac86ac4d8a35",
+    "Makefile": "a8dbf507b64c7678833eecadda33637d0911183d6735a2c0f71f41fbc01b9c6b",
+    "asm/actions.inc": "28d75abba0251f7626ca03ca47097f3772775a035c068063c844e96782e2b8f9",
+    "asm/bidi.s": "d528e0afc8d0c6fd69c20be51a349b04ff2af3ef014dc16f1d6485ed2f2fc2ff",
+    "asm/build.sh": "e6fe076d123a5a516a2a5b989fba39a61316c11140b437cfc21f7c84e1d108bb",
+    "asm/checkpoint.s": "cfc1e454477143978669ab362d470057753dadc8e9ba087c1bcff248c4e32f00",
+    "asm/clipboard_protocol.s": "20a9d818e824b716e6c9d9d5d0a33080e7454bee353647630de540c39398c402",
+    "asm/common.s": "9cba68d72adeafd1534ebd4f86f1ecc8dce7dab9edbe91474c0d97e5fac090f2",
+    "asm/compose.inc": "96a1c0a40919f53352f0d7d502b0cb2cea7f1934ea9b1488278826b4da1d988d",
+    "asm/compound_text.s": "95de96ed5e096982d3878a3e18aadd33773c91bc66dd34277dfb867918565e66",
+    "asm/compound_text_data.inc": "ea10bd5093c8629504cbc8559e7d9d447ce955d193a6c23d049d0274aba68e9d",
+    "asm/config.inc": "d5e6d1ee186c379323e84e0af317823a710fcb2077f9e8be3a82d983f94fca06",
+    "asm/config.s": "421bd3fa6c64b523ca4005f8404b50e0f61a898004f97f2a7d45bd4ed50a348c",
+    "asm/config_actions.s": "ae81c747aa0c3ed2123710ce9e5345e228ac480ea13c6166567892ad3989f447",
+    "asm/config_bindings.s": "019dff25572173791f9b8ec7477fb7c0af7d5c0cfaa7c6823d79bc61ab8954ed",
+    "asm/config_io.s": "e7eef62c6cc22089b05ba58a08b06d0603513e60aaa77f4c9632a7382c8a84da",
+    "asm/config_state.s": "12c83c327741f24686d35cdf4d23100b286838b7cc0ce98efc3de08719a55f00",
+    "asm/font.inc": "8e7f0f80918d45cd84632c06ec71ad70e036bf6a4e99a7421a05572e31ff23bb",
+    "asm/font.s": "6c796d3364b2a1fd5bde03e558ff91e3a3fd10bdb35345286db14b0d933be067",
+    "asm/font_bitmap.inc": "afe3a9c866af64a28241a4727feb5d2dec11593a2cfc88486a9f3d321d2876d8",
+    "asm/font_cff.inc": "9882bf6e8b01d59b6139622769ae96916689dc76a768a038348f17f6a977ec96",
+    "asm/frontend_image.s": "8008a1cf1101fc06ba8047e40b611ad1f39f2c0e547a20f5ed46761a6c3d7d9b",
+    "asm/frontend_scene.s": "61214d7aad641db7ab65b93a55431b4431061d67b8118c33f4b0792e720c8ad8",
+    "asm/frontend_search.inc": "95cc369e4d9c0f2721490e7ec7d8f96635d721555cf931c7799fac2c0590d353",
+    "asm/frontend_ui.s": "c6e2d23acaa799f475e32e5e960d4849f0a9965e4ebbbee1dfcc03264d8f1bec",
+    "asm/frontend_ui_labels.inc": "c1e8af77bf2d3fda3397cb6e99f35086a0f9a9414bf4bb9e2cae40bdc6b01935",
+    "asm/frontend_ui_paint.inc": "7c0fc608c752ca0395a10862e5c361f7fd453e5fa015b4ac6843482fceea90fa",
+    "asm/frontend_ui_services.inc": "7f61e6505f9198bc299546a077dc9b8c3e87e47dfcbd7b4b04dce77ebe90764a",
+    "asm/frontend_ui_state.s": "d26f87895499f5921ab211a251b04c239ad990dee634d5c88975ac8ca7e48f6b",
+    "asm/grapheme.s": "7f5112fb6c70c355ab97de9fec03bc829f1c7440102f78efd594577a8150dd73",
+    "asm/graphics.inc": "12b07d9f7e740c84c08353c89ea5f2dd71a45ea734524911be2a1c588387877c",
+    "asm/graphics.s": "c29ab8379e14610874bc3de656e0d312032cf0a313bceda43e61ea03efc82ee4",
+    "asm/graphics_animation.s": "510851a12356e956f74be5459633430a41f04eee75d183152fa82a25c9498285",
+    "asm/graphics_checkpoint.s": "49371ce3636bfa20b1683e4c4263f59a330b700fef2a011b495aa3262f7fe656",
+    "asm/graphics_diacritics.inc": "fc751ad9f6eb9f2e747ab3046ead41fae76cef69d39a0d16a0f4dee59d8029a2",
+    "asm/graphics_event.s": "ed76de2247ef96cf2d58eff4938d69a80a63616f276984ffd588f8c789c93c67",
+    "asm/graphics_inspect.s": "4341c025ce29e453e8c4609f92aca8e77a02b9fb2aabac0481a045a1617793db",
+    "asm/graphics_io.s": "98016418242fe6649d5b6d08fdff74f87bd24d108642056c4503a0c23b2ef8b6",
+    "asm/graphics_paint.s": "54361537cc05292dbce4c2b19f2fed3999579eda68f426381f5efd81c2ea526a",
+    "asm/graphics_placeholder.s": "c69647c7becac5342e634f96fc5a2b5b04ffa5da2394f2c3f3a9a27d75f538d8",
+    "asm/graphics_query.s": "33d483f65b154a00ff932987a276e8e0d5dca6dd70d32e1eeffb0c57b6bfa4ad",
+    "asm/graphics_scene.s": "bcaf8f035ea6fd47433b672e7a1c26e0be20c503275249cf45ffaa1238992823",
+    "asm/graphics_sixel.s": "681ecaf7f27accd2fdf0852b3ca8bcb33c4385275f35238085821112104e2825",
+    "asm/inflate.s": "ba0acabbb77092da236d98bbb4dc2e63b2ccf19472115e9a6e684508e1bf0a5b",
+    "asm/input.s": "040afb3dfc17451a65e16793629dda819eaa64d008c1309e8ccc2588813f81cc",
+    "asm/keysyms.inc": "641b8281f17bdb65e65245764af3e5173a0a82064d1bf9bd655660132838713e",
+    "asm/keysyms_case.inc": "30ee48b513b2715b18a458a856240b08544d6824776a645adb7e5d5a42350cf8",
+    "asm/main.s": "d17625ba7749f60a4c9c2c2bc63853a4cbadb9c788e1c296c981b55bb24c8be0",
+    "asm/mcp.inc": "568c694509e66a9f41c5dd12ee2dbb70cd4e0f0083b50b52f83c249e3983b06a",
+    "asm/mcp_cli.s": "564904ab8fa0d82465455e29993daad0ccc05d7877c3cb877d927cb8aa96faeb",
+    "asm/mcp_http.inc": "eaa09b1377328d812606da43c1913625e79753323e07dafaf6e09c30009e89b5",
+    "asm/mcp_http.s": "42fd2980d1f297e495fd1851ad657c2d5f00f7942d3c4d30e6d1edef111c104a",
+    "asm/mcp_http_io.s": "0740ea9cee3d62005336f2a4bbbdb0f48555a0cb7573485b888492ab94901714",
+    "asm/mcp_http_request.s": "b22c7fe53224a89e6d253701f1944cca6843ae8302c946e3a1a1f63277a50d67",
+    "asm/mcp_ids.s": "91aaa7b9bad62021680694589572d402944d235deeab145101a2f357e188ee89",
+    "asm/mcp_json.inc": "86bed14a9a69aabaf562ca83a1a8a3126789903a49861b648e9054943c71b7ab",
+    "asm/mcp_json.s": "cedaa35c1211e143e9cfe9fba12971c18968ccfb3bbdaeccad81828d972e8327",
+    "asm/mcp_protocol.s": "c0768479ae9e6d558d575bd0d2f56edd49027345e7ab4ca0624844bbf5566b8f",
+    "asm/mcp_schema.s": "e5d3fedf7ca389ef8ec0c3924dba80d25412a27dcc3ccf2a0b1636a40cab5dd0",
+    "asm/mcp_stdio.s": "efd0dbd1bd8307153a3ff77d1a95ce75ee479f2b146af934b3fc09d46100704e",
+    "asm/plugin/worker.s": "63f5874a036fe49dc80339934ff1236f91cbbdbc3c1be6ce0e079315de511fe4",
+    "asm/plugin_blob.s": "88e1538b9df3a488d272de8385bdb16dac0ed9b622177055528d23cfb5583a11",
+    "asm/plugin_cli.s": "0e3e52ab33f10d4c4d709e77a0cbce57fad16da02c2e7ec56673cb4037ed5893",
+    "asm/plugin_host.s": "9b22384a00e97a762a7fd6383d3ae78872a2e3b30ef5955c51c1b9fda86c72e3",
+    "asm/plugin_loader.s": "ba658aa7cfc303ca66c110f402dbc53ae19d3b2289dc10e34388ef74b06468ea",
+    "asm/png.s": "767553bba90a945ad0f4e192cd1875877b4b8d1b9fb406de44c4dbc73f648165",
+    "asm/pty.s": "4342354e996122bf1c49fc076b431d5fa11744af7ab25472e1fff677c572d2fa",
+    "asm/raster.inc": "53c0f38e4833ec730bbf7c5d8f8e2199adf02a6ab1690923f7cb3082e2bd0d0c",
+    "asm/raster.s": "0fca4273303676fda3b7303744203e77f0a0bbeca9ec027e7e43797c52a30f35",
+    "asm/raster_services.inc": "d63ef543023d3583e91a71298d2e54abbe9e82fb6c172c18ca7f37c600380d83",
+    "asm/raster_shaping.inc": "96ea6b8ed87d4d331d793d093a042ec5261324dd8a33b52bae19f34502427e4a",
+    "asm/raster_shaping_runs.inc": "5f4171a405bfe8573b860e0b6a02f4f580d2b2d33ceba15ff911be07289a7455",
+    "asm/reflow.s": "5c9c5009c6ed85654e2fd06391b25d916f35e29849652537b7af122574192c59",
+    "asm/reload.inc": "e9b566c6f6687c8eb19cd17859051eb5eef293ba4e783d05b1813090fa654fe7",
+    "asm/reload.s": "8e3562c67afc8e5465958db15257bcc7cfd5471ffe43c9d27e683f4bfb707b38",
+    "asm/reload_io.s": "d9ef91c22d1fcde2dad6139b27c1ef75a82289df4fd6eef278f13a43d779ec62",
+    "asm/reload_snapshot.s": "2ac943dcf0d145d195165417c49ff5ac3e643bcdc8e72f54b8ec1a224536735e",
+    "asm/reload_view.s": "0ea2f287f50fbd44c47eba16221adda683dfdfbbdc0c8801e7ec6a208b93e6d4",
+    "asm/search_lowercase.inc": "56554c8134bd26176de9370c0a390e39b0dcd2ffa81615480204d096e35d69fc",
+    "asm/session.inc": "38beea9a4e2ebac205d33a56ebc5b42abc0d4bec883deb102fde9b8b5cedbb43",
+    "asm/session_attach.s": "a4b29e11f33468d0112d062cabd1808b09368d5f128e94e189e11c1da810fdb4",
+    "asm/session_broker.s": "38641e65bb6bd20c9f79920d0b98f72e00fc0eb6fc5dd907562880db48646998",
+    "asm/session_cli.s": "c0425fa9d2109b539ed24998b52e75ff70c04e2814f4aa9bf8ba57a5f443b61f",
+    "asm/session_clipboard.inc": "f82ad7c52431865cda204d40d6af211de0ae02ca782e878be2ad211fb7b8287e",
+    "asm/session_clipboard.s": "68f0d88c5f65b551e4676f28945976fa9bda488ebe9badeb52374880e9a43df8",
+    "asm/session_completion.inc": "6470f8d798ef0cf17b1ec394a1268c453892f08f7aaccccbd38aa9c796e9cb73",
+    "asm/session_completion.s": "51036b30944d22c6c7ca3e9ef3feddb0ce6fe55a8c928b63bf04e306fe569894",
+    "asm/session_create.s": "db8434f041e52205a0d7189d328a414751d5875376405cfc2c4346d5edf1d28a",
+    "asm/session_environment.s": "5bca1a6820c144c4e656f1445e044ee112646bba6e393a7e504863e7e3e49d7d",
+    "asm/session_input.s": "fd7410d5c21e6ddce5c9e8ae6b13676911cd8c24e94a747ebada0b66053d3c53",
+    "asm/session_io.s": "24c715cba3db4b28a445fb0a9e43b46b5a0b6df1072afcd852de902857b54cc0",
+    "asm/session_launch_wait.s": "af5b5622567c6ad9f42e86364c7d872d746fc5c31e7385128e43779ff278283c",
+    "asm/session_lifecycle.s": "f276f4f16bed53a8f682e403c5f75bd7a284b2739a424a2da566c4edddb38bf2",
+    "asm/session_metadata.s": "549a91983964a3712c826687fe83ac43a075db0c7e61df286c8bdc4655e34007",
+    "asm/session_read.s": "1bb71acfef946d485ea3e332b85922cda24a733c01e6f6bd8ee98260fe11f60b",
+    "asm/session_terminal_frame.s": "e77b928cf828ba19ca30d298b26e034175bb156df8a49027e2e155eb3d530dd6",
+    "asm/session_theme.s": "b976037521b50fe0ef1a85b374fb0d8401ae340c17bd181d2292de5b2a6757ad",
+    "asm/session_ui.s": "bbd63568a7eb5eaa5af36e2611fecdf05f0a6bb15cfe42e8df1847399e722f8f",
+    "asm/session_view.inc": "3215eecb25c44e988f4045d807003b5843bd9f8ca3e6c18db89d56a60bb0a14f",
+    "asm/session_view.s": "f74dbe5df1d1b499a0f9cda99770c6d8ce5792571be8f0cc97f14da12b0a1c64",
+    "asm/session_view_connect.s": "fdac688948091e5ede68e4457cb67e71137647256d3949efa3879632e481dfae",
+    "asm/session_view_io.s": "5ff16d52c96bf6fc1d50cd11ed69512d7e50b065d87f2c2942225456274fa62d",
+    "asm/session_vt.s": "61faff698f58c485104e612f4e840a86ff1cd840994f47229153ca7a2f7b7608",
+    "asm/session_watch.s": "be0e4f39e9687224a5bfae10662a33bc851873d20ec218be5fc177a3c221e24e",
+    "asm/session_worker.s": "04245dcf4e4499d49c115546a2993b81075ecfdb6e7d55666a1778221ec6340b",
+    "asm/session_workspace.inc": "6bf99bdcf5f9e17352ff1ab38fc47a8f4ea0bc760e99df95668c44bce62a3686",
+    "asm/session_workspace.s": "42e2159bda2f907ca9c925a29740c771b20b6a7b4acae8237407e3567deb006f",
+    "asm/session_workspace_children.s": "83cefa487638dbc0f69b8c37d3aad6e3a38772d62b54905cad24350466c6ab75",
+    "asm/session_workspace_cli.s": "bd627a4579e1d87a4a13b3862ce6afb7c68b400d1e2a61907886d57860061526",
+    "asm/session_workspace_lifecycle.s": "4c3e38e51f56f5f3024b9e04f81dfb8fa6a9a094a33a64b3635cb80794d188e2",
+    "asm/session_workspace_mailbox.s": "66a16200033dfc3e1b068c55051d8e3b4cdcf002b4e148b62e1b27c07373d1a7",
+    "asm/session_workspace_providers.s": "cfb1cd97c3d2d65f5d9ad4b047e410a0123c83e11c8e3383aceb3605f2ecb7b1",
+    "asm/session_workspace_restore.s": "081a8b5d7022ac4f7b54f3481047de69ea585a9ff29e273e6b21e97ceec90fb4",
+    "asm/session_workspace_snapshot.s": "7c07e3c6145c3f4f49ba6bcc5842016b3baa3f5075b58ebe4f94a8b6b13f8c17",
+    "asm/session_workspace_state.s": "cde06445df350a302adc63cf3056424c41478ae71ddf863b758110354b5696b2",
+    "asm/session_workspace_tree.s": "951cffc900e4c3de2316f653f8e7612b36a79e73cfbfbf084af9523c0900a835",
+    "asm/session_write.s": "8eb76d87de19d82727ba12f59fdc61b24ddc6cc2c60e4d0a2386db34c6744074",
+    "asm/shaping.inc": "c03eed6b0a6f407bc60e6d952f15997c0c50828975cc5d4f774956512e045623",
+    "asm/shaping.s": "a24ed0772c882a98fc232fe1d7108ba28bc3f3bbd9225db51ad70ecdb4283c8e",
+    "asm/shaping_gpos.inc": "c85b94b0d1e36865281f15b5935ab57dd9bfe69050d565015e97e4de3420bde7",
+    "asm/shaping_gsub.inc": "48ba30c42674c21ef9a1839920fc316ea6ebeb2ea0803f1eea4fb1922ecc0dfd",
+    "asm/shaping_hangul.inc": "546ea029b8c343d875b234844d3a6a267761fe6349da31dac8733b1bf81a0176",
+    "asm/shaping_indic.inc": "1a5b6a49e69f74841d8702d55c5ffd66497b8ab8e46d859f31a51ddf8b5d0289",
+    "asm/shaping_indic_data.inc": "87217ea2c31dd6f4490973492a85ccad49139f64729cdd8ed561654b5ca52c5c",
+    "asm/shaping_kern.inc": "34b557e9a2a5ee3fa2e8c4cb763480752fa5750571d654518b8714623c009c37",
+    "asm/shaping_layout.inc": "67a16f0c76879e7c337c3013c527012a35a4389294eab3bb4bb7c35a7fff48a1",
+    "asm/shaping_pipeline.inc": "cd838749f02a0ae9b5a547a281f0ba64dc20e320af5bca7074db7891ec59378b",
+    "asm/shaping_scripts.inc": "5482b0300e9b0d1423fa173efb86a4aa4109fe0a3aa0fd6fbcefb14835571945",
+    "asm/shaping_seasia.inc": "64418621c8e2ba9fc3b8de51b375b114201a826228af1237c1bd0fbe65fc95e8",
+    "asm/shaping_unicode.inc": "e36833b6cdc78ca3e4c8765a97d9c760f19a020c92f3de44fc3732dc41ab3eb2",
+    "asm/shell_cli.s": "756022845edc8767297ae74d05093939970d07efb78f4422a2d228a8ee9f8f2c",
+    "asm/sixel.s": "3b1ec3d3ee38e2509179f5c7831743f168771d137cfc75121efac7f48749ec77",
+    "asm/ssh.inc": "85dbd3a67b76f6769dfa1d447ca53c5234d6b9a81366d172ac16d3d6a88ea001",
+    "asm/ssh_cli.s": "e20f2d95579cea8c9592dfae9781f06ee7dd91107a3e8fe18e9674e7ea733540",
+    "asm/ssh_profile.s": "ab2034f900ceb117c939d47f96c83a496b6db29793937b5c7423e3f1cb143160",
+    "asm/terminal.inc": "7eb071a2e26ce0ec067da70393c967465a5f285a0050399852edc3485eda6957",
+    "asm/terminal.s": "05ed7633c5556b7bcf4567118a1748dc5b5baeea872b5f78c7437d2012964208",
+    "asm/tests/generate_shaping_unicode.py": "19fb33bc3ec9ad1bafde583ac7ff2e7dce1a5ec6a060857a484d976ecaf59f5b",
+    "asm/tests/generate_unicode.py": "a06c5c755bbc9e4fe042544a54349f98718ff7b2558218977170e49f42f1b7b2",
+    "asm/tests/grapheme_break.txt": "9f51feaf3f79270ab38e5148f28777cd0dd845ce5a9fda6a7fd55c0e7252ecb7",
+    "asm/tests/test_bidi.py": "32391a395b7ac72832362550aca84e0969c1b9894d29ef48de147bd9bd4ddb59",
+    "asm/tests/test_model.py": "1164fd2ce60d2517a1f62d510fd948c09e9230a77019048cdba0a587e9abcd05",
+    "asm/tests/test_shaping.py": "89e2fcb61949724ce2250b1418cd437d2387f78cc5b6dd837eb1f17962c0d59e",
+    "asm/text_protocol.s": "b7347df33d600dab382cdc6de3ccd457f1fae32ffb1024a704f6af6e2d7151af",
+    "asm/theme.s": "8b4ead2604cf58a797c3baa76cce4a875f8f3c82202d71520f723489b5b9944e",
+    "asm/ui.inc": "3f9bb73087b083d05384918ba83df4ba6606c3deb96302ad9e9c337d51079a29",
+    "asm/ui.s": "6fa5a856fc34f7b5bfe21703efca3384b81ab089e0b163e9e120bb42997c641e",
+    "asm/unicode_data.inc": "e54ed0ac8e5852d1581cc822ed1f435542aee4d278333b7f35443faf6d4b8812",
+    "asm/wayland.inc": "18da9c4ddb6ba015496534b9add55b7f978d4163c94a932706487a8509a56f17",
+    "asm/wayland.s": "a2bd020edfe17229f771b2475163992df0b7aebc67fed8c0116fb573283d95ce",
+    "asm/wayland_appearance.inc": "72a727ad2bb592f49d5e73ec9996fa6d20945ca105406b1180f4fbc816e4e64f",
+    "asm/wayland_clipboard_api.inc": "54e19d5eb1bb78475086eec341ae0fa83f4de7b26c72ebe9d588885714965b84",
+    "asm/wayland_input.inc": "3794cc18374c537094b4c4a36fa6b12488279188d8a17e269c48fcd897cd9d37",
+    "asm/wayland_services.inc": "011fc1066d1d89b6ebea1a8ec8c253382ea853ee0f0c2ee06ef8a3fee76eaa0f",
+    "asm/x11.inc": "a3512f4aa5a714053314c666fd4e71d1c611b5d9500467d59b69003df95a0053",
+    "asm/x11.s": "b7063fe863c798456016631e551722c2219295d99a2888ffe1e114cd6abaa93f",
+    "asm/x11_appearance.inc": "2f6b4018baf9ef413dc1fb8f0a000c7756c4b4f4a177ff313244073edc5a8c6f",
+    "asm/x11_clipboard_api.inc": "6120c3f380cedb1a5b499e11015ee8bba6633ae1e00d13e7101489f2247e09a0",
+    "asm/x11_raster.inc": "d0549cca6465251430054fd395d5cf14bcbc096639cb14e8429849378203281a",
+    "asm/x11_xim.inc": "b02fa03febd168528cdae8fe44bc42fa6182d434c18470fc69cb204ea2da4144",
+    "asm/x11_xkb.inc": "c57ed684a7f1a48f9f68303504dd48b4e52b7cd71dea99ae41793d0f50d20897",
+    "asm/xkb.s": "2df19a3c6042159a80fd2417695590b43fdcccc4c752dadf4c768e2d1ed33425",
+    "asmr.toml": "ad4d04a6f52e3ede04b7fb50d0ddda32dde8d7e4bacb72a01de9eb32444ea06d",
+    "install.sh": "8fcbdfecbd00d05bec85cb2fbd7fca61dabe342766d45f6893f13e1ce8d01e12",
+    "rust-toolchain.toml": "2005a6440b4cf56de43085410f26315d73dece6d34a6d32920669f65f33062c4",
+    "shell/ztty.bash": "b67a54158f43329ae4d7b5f1f90946415a67aa75d557b1c5a148bf533815514f",
+    "shell/ztty.fish": "7ed1b9a4b84e278b58ed396c70e21612ba4182b128c5109d5cbf860bbfe9193b",
+    "shell/ztty.nu": "edf23776b13e0f1dcd532952486a326c2f916bce8e59e9a182c15f4a51e16896",
+    "shell/ztty.zsh": "199012940a843ceeafa677eaf40a2e7f2aec288e0c7ffd93e5f4bbc979caac96",
+    "tests/build_text_plugins.py": "b7bafdd0155c22b1ed9cdf2a62593a176083fe2235f5dc003a6332c9b015e1e4",
+    "tests/install_test.py": "dd8b5382890d1ec46241e949498bf9f3806ea8004a02642eadfa29cd169deefe",
+    "tests/mcp_raw_output.py": "efc28f6f0e0da9fcb58eb6307a98ff252483e72789d96a6670613fb8c44b6975",
+    "tests/mcp_security.py": "f9bf0e3f545497429b5a2e5bcc210f905e0884fd41f0279bf1b1462f511a6d82",
+    "tests/mcp_sessions.py": "67f816de02385fc483dd2e665079703f102dea479c54d5bcfafceaa437264bee",
+    "tests/mcp_sse.py": "79b82afb8605dbb5857cfa776065a1408962ea12ffa87749ba0e05080ebc16cf",
+    "tests/mcp_transport.py": "6b9ea9c13b04ac2bcce36b6168f428e7f8f3628a0df05f2ecf85c0073678873a",
+    "tests/mcp_wait.py": "e0ddb7e511779784ff106e34f8fe2af76be76007f1a9aef91bfe6332c4714f1c",
+    "tests/plugin_cli.py": "b23c4be83c90e7ef6d5c05fc76f2c94bfb0fd06a0d792eab0385c3b2412df024",
+    "tests/run_test.sh": "f84a9784b7bb6679d924dc4d22c91007f7620c6101c20b564bb4c7b66b33cc16",
+    "tests/ssh_mux.py": "6e1e56b5687944805b31aa0010aefa085191399b4e33b7f4846bae4c478b8401",
+    "tools/asm_font_fixtures.py": "fef113defd34bd9d57cea4670642f2f4dece31ed8b1c3e79d93a6628f6082d43",
+    "tools/asm_frontend_test_support.py": "786d8b53b13a0e176a686ea98001d66d7bb70258d6edcdc364ae56a4803b9d42",
+    "tools/asm_native_test_support.py": "f83fe10822496816d1a90ae2e253a42e719c06391016e369c54d63ed7b1df36d",
+    "tools/generate_asm_compound_text.py": "f89d2faa5af93a7fb491419a5197934adc43a65a254e956eb96e29d0773504f7",
+    "tools/generate_asm_keysym_case.py": "48227421914b7558ad560f293ffd80e280dee578b734d97cd1c8e86c94d0d687",
+    "tools/generate_asm_lowercase.py": "6fb16ce29589a435acfc4d79ea06b96039b6c5e00fb0fb4491c4ec2340dc7e46",
+    "tools/test_asm.py": "d1e1fea38df47b70f191a7dacdfae05ea0dca6653b9319c89cbb08e24ac861da",
+    "tools/test_asm_all.py": "d7ad23c531b79af1e1e3851d705b7beae72a9ebff43158800a1f48846de190f3",
+    "tools/test_asm_attach.py": "78175461f10ca34b5b82962fd3771812c9278e120d6354ff663cbc70dd7f2a94",
+    "tools/test_asm_compound_text.py": "4b05ce4bf760bca1531eea74b3ce47bc9db260c04e467d2092a8252de733a8ef",
+    "tools/test_asm_config.py": "77a1e50aa23cd451cc4660b4afc1b3c9a8d2f1b1c9acf7b967f522a9a638d90c",
+    "tools/test_asm_config_state.py": "dd97f5a28fbe78d6f5ca1530ea8bc03bccc123b2618c38efd155001506f3610c",
+    "tools/test_asm_frontend.py": "db100738b2d20d3ad1d15bb91a5b041c9c6fd881ded9f414ba39d2be87fea486",
+    "tools/test_asm_frontend_gui.py": "7d34bd131f95e3351d08867a6d47f114f6c5f6ddec407e892fd9eb29ae7048a2",
+    "tools/test_asm_graphics.py": "634be4632a72873042ac6670676657cbc7a273db54d672b177d4df440e0fc388",
+    "tools/test_asm_gui.py": "3ddf254af4f5206ea2edc8437d2888d9de21ed6a6f101c44d325da83e8799570",
+    "tools/test_asm_images.py": "9b0f3a80facf1c84d7f4e5033d602e6c47cbdcf6739cd14a8e31ef9fc5fb3183",
+    "tools/test_asm_launch_wait.py": "461a1cc4fe5415bed62bf9946af306dc664be9815f7eca04560893c775a12c98",
+    "tools/test_asm_native_ui.py": "8da829a5ad8a3ac3e980f9a60fed486d0df8ed20a001f9df6b45cdabf708e7ed",
+    "tools/test_asm_plugin_loader.py": "a0f23fd73329bc51ccd9e7b9b1cd1c2d414ded34c85164f89168f336f7a0602a",
+    "tools/test_asm_raster.py": "de833a304c17ebc644c7611082e388097e6aa901526db88b106412cb60a2c752",
+    "tools/test_asm_reload.py": "55a742d4974d9fe92f40d6a1cd3d07dcccbd4ed82fb109afccc156c06f10f36a",
+    "tools/test_asm_sessions.py": "dfc7e41b675600e18ac01fb9f16779ded79fdbf6f76df30ebee694350f876623",
+    "tools/test_asm_ssh.py": "fc544a19a3380d8fcab6812c963326ca50b5be7c401b82c3ab1727f8bd434071",
+    "tools/test_asm_ssh_profiles.py": "ce1aeedc66771ac5ddc89cac068b54a57d480d71f3b3a10275f6fcecee9d6081",
+    "tools/test_asm_terminal_io.py": "e0a4f692bdd243f9c927c079b584587f47383f1edacdb9d6bc4ed98b8696ed34",
+    "tools/test_asm_ui.py": "63985df797d3639a912c50593c06da8e4ee64125a27167130b9a4d52d20d18f2",
+    "tools/test_asm_wayland.py": "29acada8db492d42b223abda4bf7cd94f9f69d41d04122471e8fc2670f7a8dab",
+    "tools/test_asm_wayland_native.py": "7313c830adb9c07e9bb8a266f98d76b86e10b94031fe646c773b2ecd894742f8",
+    "tools/test_asm_workspace.py": "945719fad1d23c679eff1edd3c38767c58a429c6075e8c2aa584778f4c603462",
+    "tools/test_asm_workspace_native.py": "9de3156584dbc678073b03a84fdcacadaa936cd587184d25f6dbd48eaef3db04",
+    "tools/test_asm_workspace_snapshot.py": "cf292e68dff67a83435a82e58da28b1ca03bc2b03391881525f6357128e85a30",
+    "tools/test_asm_xim.py": "513687402d551d804498ca7da848cf6c10f650b50788a3cabdc09b897e655d52"
+  },
+  "unregistered_test_files": [],
+  "suites": [
+    {
+      "name": "cli-pty-elf",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:00+00:00",
+      "script_sha256": "d1e1fea38df47b70f191a7dacdfae05ea0dca6653b9319c89cbb08e24ac861da",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/cli-pty-elf.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.571,
+      "log_bytes": 6788,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 62,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "installer",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/install_test.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:01+00:00",
+      "script_sha256": "dd8b5382890d1ec46241e949498bf9f3806ea8004a02642eadfa29cd169deefe",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/installer.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 2,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 2.545,
+      "log_bytes": 3435,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 24,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "terminal-model",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/asm/tests/test_model.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:03+00:00",
+      "script_sha256": "1164fd2ce60d2517a1f62d510fd948c09e9230a77019048cdba0a587e9abcd05",
+      "binary_before": null,
+      "log": "logs/terminal-model.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.298,
+      "log_bytes": 4645,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 43,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "bidi",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/asm/tests/test_bidi.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:04+00:00",
+      "script_sha256": "32391a395b7ac72832362550aca84e0969c1b9894d29ef48de147bd9bd4ddb59",
+      "binary_before": null,
+      "log": "logs/bidi.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.067,
+      "log_bytes": 612,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 4,
+      "skipped_checks": 2,
+      "skip_details": [
+        "test_full_character_conformance (__main__.Bidi.test_full_character_conformance) ... skipped 'pass --ucd DIRECTORY for full Unicode conformance'",
+        "test_full_class_conformance (__main__.Bidi.test_full_class_conformance) ... skipped 'pass --ucd DIRECTORY for full Unicode conformance'"
+      ],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 2
+    },
+    {
+      "name": "shaping",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/asm/tests/test_shaping.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:04+00:00",
+      "script_sha256": "89e2fcb61949724ce2250b1418cd437d2387f78cc5b6dd837eb1f17962c0d59e",
+      "binary_before": null,
+      "log": "logs/shaping.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 1.858,
+      "log_bytes": 1847,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 17,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "image-decoders",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_images.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:06+00:00",
+      "script_sha256": "9b0f3a80facf1c84d7f4e5033d602e6c47cbdcf6739cd14a8e31ef9fc5fb3183",
+      "binary_before": null,
+      "log": "logs/image-decoders.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.442,
+      "log_bytes": 1726,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 15,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "graphics",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_graphics.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:06+00:00",
+      "script_sha256": "634be4632a72873042ac6670676657cbc7a273db54d672b177d4df440e0fc388",
+      "binary_before": null,
+      "log": "logs/graphics.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.691,
+      "log_bytes": 2962,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 21,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "terminal-ui-protocol",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_ui.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:07+00:00",
+      "script_sha256": "63985df797d3639a912c50593c06da8e4ee64125a27167130b9a4d52d20d18f2",
+      "binary_before": null,
+      "log": "logs/terminal-ui-protocol.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.148,
+      "log_bytes": 1154,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 8,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "font-keyboard",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_frontend.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:07+00:00",
+      "script_sha256": "db100738b2d20d3ad1d15bb91a5b041c9c6fd881ded9f414ba39d2be87fea486",
+      "binary_before": null,
+      "log": "logs/font-keyboard.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.687,
+      "log_bytes": 2295,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 17,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "compound-text",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_compound_text.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:08+00:00",
+      "script_sha256": "4b05ce4bf760bca1531eea74b3ce47bc9db260c04e467d2092a8252de733a8ef",
+      "binary_before": null,
+      "log": "logs/compound-text.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.283,
+      "log_bytes": 1666,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 13,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "shaped-raster",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_raster.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:08+00:00",
+      "script_sha256": "de833a304c17ebc644c7611082e388097e6aa901526db88b106412cb60a2c752",
+      "binary_before": null,
+      "log": "logs/shaped-raster.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.606,
+      "log_bytes": 1048,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 7,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "native-ui-logic",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_native_ui.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:09+00:00",
+      "script_sha256": "8da829a5ad8a3ac3e980f9a60fed486d0df8ed20a001f9df6b45cdabf708e7ed",
+      "binary_before": null,
+      "log": "logs/native-ui-logic.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 3.629,
+      "log_bytes": 1819,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 14,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "wayland-wire",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_wayland.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:12+00:00",
+      "script_sha256": "29acada8db492d42b223abda4bf7cd94f9f69d41d04122471e8fc2670f7a8dab",
+      "binary_before": null,
+      "log": "logs/wayland-wire.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 3.342,
+      "log_bytes": 1677,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 12,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "configuration",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_config.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:16+00:00",
+      "script_sha256": "77a1e50aa23cd451cc4660b4afc1b3c9a8d2f1b1c9acf7b967f522a9a638d90c",
+      "binary_before": null,
+      "log": "logs/configuration.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.112,
+      "log_bytes": 1130,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 8,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "configuration-checkpoint",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_config_state.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:16+00:00",
+      "script_sha256": "dd97f5a28fbe78d6f5ca1530ea8bc03bccc123b2618c38efd155001506f3610c",
+      "binary_before": null,
+      "log": "logs/configuration-checkpoint.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.135,
+      "log_bytes": 418,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 2,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "terminal-io",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_terminal_io.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:16+00:00",
+      "script_sha256": "e0a4f692bdd243f9c927c079b584587f47383f1edacdb9d6bc4ed98b8696ed34",
+      "binary_before": null,
+      "log": "logs/terminal-io.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.226,
+      "log_bytes": 1215,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 9,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "workspace-tree",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_workspace.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:16+00:00",
+      "script_sha256": "945719fad1d23c679eff1edd3c38767c58a429c6075e8c2aa584778f4c603462",
+      "binary_before": null,
+      "log": "logs/workspace-tree.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.148,
+      "log_bytes": 668,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 4,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "workspace-snapshot",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_workspace_snapshot.py",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:16+00:00",
+      "script_sha256": "cf292e68dff67a83435a82e58da28b1ca03bc2b03391881525f6357128e85a30",
+      "binary_before": null,
+      "log": "logs/workspace-snapshot.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.179,
+      "log_bytes": 1279,
+      "discarded_log_bytes": 0,
+      "binary_after": null,
+      "status": "passed",
+      "unittest_groups": 10,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "plugin-loader",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_plugin_loader.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "-v"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:16+00:00",
+      "script_sha256": "a0f23fd73329bc51ccd9e7b9b1cd1c2d414ded34c85164f89168f336f7a0602a",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/plugin-loader.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.759,
+      "log_bytes": 738,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 5,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "ssh-command",
+      "category": "core",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_ssh.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:17+00:00",
+      "script_sha256": "fc544a19a3380d8fcab6812c963326ca50b5be7c401b82c3ab1727f8bd434071",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/ssh-command.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.268,
+      "log_bytes": 918,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 6,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "sessions-tcp",
+      "category": "tcp",
+      "transport": "tcp",
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_sessions.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:17+00:00",
+      "script_sha256": "dfc7e41b675600e18ac01fb9f16779ded79fdbf6f76df30ebee694350f876623",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/sessions-tcp.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 3,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.643,
+      "log_bytes": 1443,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 10,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "attach-tcp",
+      "category": "tcp",
+      "transport": "tcp",
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_attach.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:18+00:00",
+      "script_sha256": "78175461f10ca34b5b82962fd3771812c9278e120d6354ff663cbc70dd7f2a94",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/attach-tcp.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 2,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 1.558,
+      "log_bytes": 1080,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 7,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "reload-tcp",
+      "category": "tcp",
+      "transport": "tcp",
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_reload.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--report",
+        "$EVIDENCE/reload-tcp.json"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:20+00:00",
+      "script_sha256": "55a742d4974d9fe92f40d6a1cd3d07dcccbd4ed82fb109afccc156c06f10f36a",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/reload-tcp.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 3,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.738,
+      "log_bytes": 783,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 5,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/reload-tcp.json",
+      "details_sha256": "0fd7cdb863463d1221672187e9f3c33d0d712570d7e7475d016e16dfce093549",
+      "reported_checks": 5
+    },
+    {
+      "name": "ssh-profiles-tcp",
+      "category": "tcp",
+      "transport": "tcp",
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_ssh_profiles.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:20+00:00",
+      "script_sha256": "ce1aeedc66771ac5ddc89cac068b54a57d480d71f3b3a10275f6fcecee9d6081",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/ssh-profiles-tcp.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 3,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.19,
+      "log_bytes": 479,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 3,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "mcp-transport-tcp",
+      "category": "tcp",
+      "transport": "tcp",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_transport.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:21+00:00",
+      "script_sha256": "6b9ea9c13b04ac2bcce36b6168f428e7f8f3628a0df05f2ecf85c0073678873a",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-transport-tcp.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 1,
+        "terminated": [
+          {
+            "pid": 3244123,
+            "start": 9421580
+          }
+        ],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.187,
+      "log_bytes": 165,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "mcp-sessions-tcp",
+      "category": "tcp",
+      "transport": "tcp",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_sessions.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:21+00:00",
+      "script_sha256": "67f816de02385fc483dd2e665079703f102dea479c54d5bcfafceaa437264bee",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-sessions-tcp.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 1,
+        "terminated": [
+          {
+            "pid": 3244183,
+            "start": 9421601
+          }
+        ],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 1.208,
+      "log_bytes": 5079,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "mcp-security-tcp",
+      "category": "tcp",
+      "transport": "tcp",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_security.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:22+00:00",
+      "script_sha256": "f9bf0e3f545497429b5a2e5bcc210f905e0884fd41f0279bf1b1462f511a6d82",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-security-tcp.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 1,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.132,
+      "log_bytes": 207,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "mcp-raw-output-tcp",
+      "category": "tcp",
+      "transport": "tcp",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_raw_output.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--output",
+        "$EVIDENCE/mcp-raw_output-tcp.json"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:22+00:00",
+      "script_sha256": "efc28f6f0e0da9fcb58eb6307a98ff252483e72789d96a6670613fb8c44b6975",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-raw-output-tcp.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 1,
+        "terminated": [
+          {
+            "pid": 3245049,
+            "start": 9421734
+          }
+        ],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 1.447,
+      "log_bytes": 141,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/mcp-raw_output-tcp.json",
+      "details_sha256": "f8e38f0a8f7bed4ba05377b56d3a4ab0584c5c70427de803270a05f0951a8957",
+      "reported_checks": 4
+    },
+    {
+      "name": "mcp-wait-tcp",
+      "category": "tcp",
+      "transport": "tcp",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_wait.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--output",
+        "$EVIDENCE/mcp-wait-tcp.json"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:24+00:00",
+      "script_sha256": "e0ddb7e511779784ff106e34f8fe2af76be76007f1a9aef91bfe6332c4714f1c",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-wait-tcp.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 36,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 15.608,
+      "log_bytes": 5470,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/mcp-wait-tcp.json",
+      "details_sha256": "524ea54b6f8d463250abe6872975775a96326b83028f011e4d9ed4e2e5368513",
+      "reported_checks": 13
+    },
+    {
+      "name": "mcp-sse-tcp",
+      "category": "tcp",
+      "transport": "tcp",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_sse.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--output",
+        "$EVIDENCE/mcp-sse-tcp.json"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:39+00:00",
+      "script_sha256": "79b82afb8605dbb5857cfa776065a1408962ea12ffa87749ba0e05080ebc16cf",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-sse-tcp.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 4,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 5.81,
+      "log_bytes": 2328,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/mcp-sse-tcp.json",
+      "details_sha256": "b0b53e9800588c0d3b4a6a7c2ccbd7705428067e29a53b4a72e82a4394cc566a",
+      "reported_checks": 7
+    },
+    {
+      "name": "sessions-unix",
+      "category": "unix",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_sessions.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--unix"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:45+00:00",
+      "script_sha256": "dfc7e41b675600e18ac01fb9f16779ded79fdbf6f76df30ebee694350f876623",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/sessions-unix.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 3,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.657,
+      "log_bytes": 1503,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 10,
+      "skipped_checks": 1,
+      "skip_details": [
+        "test_private_tcp_transport_rejects_wrong_secret (__main__.BrokerTests.test_private_tcp_transport_rejects_wrong_secret) ... skipped 'Unix broker uses kernel peer credentials'"
+      ],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 1
+    },
+    {
+      "name": "attach-unix",
+      "category": "unix",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_attach.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--unix"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:46+00:00",
+      "script_sha256": "78175461f10ca34b5b82962fd3771812c9278e120d6354ff663cbc70dd7f2a94",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/attach-unix.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 2,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 1.587,
+      "log_bytes": 1080,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 7,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "reload-unix",
+      "category": "unix",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_reload.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--unix",
+        "--report",
+        "$EVIDENCE/reload-unix.json"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:47+00:00",
+      "script_sha256": "55a742d4974d9fe92f40d6a1cd3d07dcccbd4ed82fb109afccc156c06f10f36a",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/reload-unix.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 2,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.758,
+      "log_bytes": 783,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 5,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/reload-unix.json",
+      "details_sha256": "5b6a60225d21e83f14a21bbd0f404bf16924e1be89fd6989d6467a646bfc5a3a",
+      "reported_checks": 5
+    },
+    {
+      "name": "ssh-profiles-unix",
+      "category": "unix",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_ssh_profiles.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--unix"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:02:48+00:00",
+      "script_sha256": "ce1aeedc66771ac5ddc89cac068b54a57d480d71f3b3a10275f6fcecee9d6081",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/ssh-profiles-unix.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 3,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.166,
+      "log_bytes": 479,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 3,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "mcp-transport-unix",
+      "category": "unix",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_transport.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:48+00:00",
+      "script_sha256": "6b9ea9c13b04ac2bcce36b6168f428e7f8f3628a0df05f2ecf85c0073678873a",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-transport-unix.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 1,
+        "terminated": [
+          {
+            "pid": 3249115,
+            "start": 9424340
+          }
+        ],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.15,
+      "log_bytes": 165,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "mcp-sessions-unix",
+      "category": "unix",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_sessions.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:48+00:00",
+      "script_sha256": "67f816de02385fc483dd2e665079703f102dea479c54d5bcfafceaa437264bee",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-sessions-unix.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 1,
+        "terminated": [
+          {
+            "pid": 3249175,
+            "start": 9424356
+          }
+        ],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.963,
+      "log_bytes": 5079,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "mcp-security-unix",
+      "category": "unix",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_security.py",
+        "--binary",
+        "$WORKSPACE/build/ztty"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:49+00:00",
+      "script_sha256": "f9bf0e3f545497429b5a2e5bcc210f905e0884fd41f0279bf1b1462f511a6d82",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-security-unix.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 1,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 0.16,
+      "log_bytes": 207,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "mcp-raw-output-unix",
+      "category": "unix",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_raw_output.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--output",
+        "$EVIDENCE/mcp-raw_output-unix.json"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:49+00:00",
+      "script_sha256": "efc28f6f0e0da9fcb58eb6307a98ff252483e72789d96a6670613fb8c44b6975",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-raw-output-unix.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 1,
+        "terminated": [
+          {
+            "pid": 3250201,
+            "start": 9424470
+          }
+        ],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 1.304,
+      "log_bytes": 142,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/mcp-raw_output-unix.json",
+      "details_sha256": "f8e38f0a8f7bed4ba05377b56d3a4ab0584c5c70427de803270a05f0951a8957",
+      "reported_checks": 4
+    },
+    {
+      "name": "mcp-wait-unix",
+      "category": "unix",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_wait.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--output",
+        "$EVIDENCE/mcp-wait-unix.json"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:02:51+00:00",
+      "script_sha256": "e0ddb7e511779784ff106e34f8fe2af76be76007f1a9aef91bfe6332c4714f1c",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-wait-unix.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 36,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 15.54,
+      "log_bytes": 5467,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/mcp-wait-unix.json",
+      "details_sha256": "c77b95b46188339103c89f1851016bd5c61e9c0068ef27fb2c54d60d8485c6e8",
+      "reported_checks": 13
+    },
+    {
+      "name": "mcp-sse-unix",
+      "category": "unix",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/mcp_sse.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--output",
+        "$EVIDENCE/mcp-sse-unix.json"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:03:06+00:00",
+      "script_sha256": "79b82afb8605dbb5857cfa776065a1408962ea12ffa87749ba0e05080ebc16cf",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/mcp-sse-unix.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 4,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 5.82,
+      "log_bytes": 2327,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/mcp-sse-unix.json",
+      "details_sha256": "94e3c9e12fbf0c5366ec9edb3bfdf6faf9801436343df80db06d375d1945fab5",
+      "reported_checks": 7
+    },
+    {
+      "name": "plugin-cli",
+      "category": "plugins",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/plugin_cli.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--example",
+        "$PLUGIN_FIXTURES/example.so",
+        "--fixtures",
+        "$PLUGIN_FIXTURES",
+        "--output",
+        "$EVIDENCE/plugin-cli.json"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:03:12+00:00",
+      "script_sha256": "b23c4be83c90e7ef6d5c05fc76f2c94bfb0fd06a0d792eab0385c3b2412df024",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/plugin-cli.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 7.351,
+      "log_bytes": 134,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/plugin-cli.json",
+      "details_sha256": "3d43a81bd8c6ff33325cf936a6282181352db9ed87f3d1c8bc66fa211bb3307b",
+      "reported_checks": 22
+    },
+    {
+      "name": "x11-gui",
+      "category": "native",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_gui.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--xvfb",
+        "$XVFB",
+        "--output",
+        "$EVIDENCE/gui.png",
+        "--require-unix"
+      ],
+      "timeout_seconds": 240,
+      "started": "2026-12-06T05:03:19+00:00",
+      "script_sha256": "3ddf254af4f5206ea2edc8437d2888d9de21ed6a6f101c44d325da83e8799570",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/x11-gui.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 1,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 13.988,
+      "log_bytes": 798,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "workspace-native",
+      "category": "native",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_workspace_native.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--xvfb",
+        "$XVFB",
+        "-v",
+        "--require-unix"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:03:33+00:00",
+      "script_sha256": "9de3156584dbc678073b03a84fdcacadaa936cd587184d25f6dbd48eaef3db04",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/workspace-native.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 2,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 13.488,
+      "log_bytes": 2014,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 12,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "grouped-launcher-native",
+      "category": "native",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_launch_wait.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--xvfb",
+        "$XVFB",
+        "--require-unix"
+      ],
+      "timeout_seconds": 180,
+      "started": "2026-12-06T05:03:47+00:00",
+      "script_sha256": "461a1cc4fe5415bed62bf9946af306dc664be9815f7eca04560893c775a12c98",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/grouped-launcher-native.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 2,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 11.702,
+      "log_bytes": 759,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": 5,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0
+    },
+    {
+      "name": "frontend-native",
+      "category": "native",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_frontend_gui.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--xvfb",
+        "$XVFB",
+        "--output",
+        "$EVIDENCE/frontend-gui",
+        "--require-unix",
+        "--plugin",
+        "$PLUGIN_FIXTURES/example.so",
+        "--require-plugin"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:03:59+00:00",
+      "script_sha256": "7d34bd131f95e3351d08867a6d47f114f6c5f6ddec407e892fd9eb29ae7048a2",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/frontend-native.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 4.531,
+      "log_bytes": 1063,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/frontend-gui/report.json",
+      "details_sha256": "d295e54e96ca4ffae26bacdee63f460a67b936cc06cffdae15a132ed2f119485",
+      "reported_checks": 16
+    },
+    {
+      "name": "xim-native",
+      "category": "native",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_xim.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--xvfb",
+        "$XVFB",
+        "--output",
+        "$EVIDENCE/xim-native",
+        "--fcitx",
+        "/usr/bin/fcitx5",
+        "--require-unix"
+      ],
+      "timeout_seconds": 300,
+      "started": "2026-12-06T05:04:03+00:00",
+      "script_sha256": "513687402d551d804498ca7da848cf6c10f650b50788a3cabdc09b897e655d52",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/xim-native.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 9.06,
+      "log_bytes": 850,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/xim-native/report.json",
+      "details_sha256": "603a7abbe51fcc9f6280c0e37c900d9a12f769182694f8dfa88640212da26b65",
+      "reported_checks": 9
+    },
+    {
+      "name": "wayland-compositor",
+      "category": "native",
+      "transport": null,
+      "command": [
+        "python3",
+        "$WORKSPACE/tools/test_asm_wayland_native.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--weston",
+        "$WESTON",
+        "--xvfb",
+        "$XVFB",
+        "--output",
+        "$EVIDENCE/wayland-native"
+      ],
+      "timeout_seconds": 240,
+      "started": "2026-12-06T05:04:12+00:00",
+      "script_sha256": "7313c830adb9c07e9bb8a266f98d76b86e10b94031fe646c773b2ecd894742f8",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/wayland-compositor.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 0,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 7.034,
+      "log_bytes": 862,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/wayland-native/report.json",
+      "details_sha256": "92586fddd158ebd526621def348e535c5902eb166906a49489666c3adc4ac8e2",
+      "reported_checks": 12
+    },
+    {
+      "name": "ssh-real",
+      "category": "ssh",
+      "transport": "unix",
+      "command": [
+        "python3",
+        "$WORKSPACE/tests/ssh_mux.py",
+        "--binary",
+        "$WORKSPACE/build/ztty",
+        "--output",
+        "$EVIDENCE/ssh-real.json"
+      ],
+      "timeout_seconds": 420,
+      "started": "2026-12-06T05:04:19+00:00",
+      "script_sha256": "6e1e56b5687944805b31aa0010aefa085191399b4e33b7f4846bae4c478b8401",
+      "binary_before": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "log": "logs/ssh-real.log",
+      "exit_code": 0,
+      "cleanup": {
+        "reaped": 9,
+        "terminated": [],
+        "killed": [],
+        "remaining": []
+      },
+      "duration_seconds": 4.245,
+      "log_bytes": 3761,
+      "discarded_log_bytes": 0,
+      "binary_after": {
+        "path": "build/ztty",
+        "bytes": 686320,
+        "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+      },
+      "status": "passed",
+      "unittest_groups": null,
+      "skipped_checks": 0,
+      "skip_details": [],
+      "expected_skip_details": [],
+      "unexpected_skip_details": [],
+      "allowed_skips": 0,
+      "details": "artifacts/asm/release-verified-host/ssh-real.json",
+      "details_sha256": "c09c7201e003c9be8a24d49b1f77e4fa03ea9236445409d982863e89a8e9440f",
+      "reported_checks": 18
+    }
+  ],
+  "preflight_errors": [],
+  "commit": "5cddb9da4819d17ce9022d30a0a37d11d1240532",
+  "subreaper": true,
+  "summary": {
+    "passed": 48,
+    "failed": 0,
+    "timeout": 0,
+    "blocked": 0,
+    "skipped": 0,
+    "unittest_groups": 368,
+    "skipped_checks": 3
+  },
+  "source_changes_during_run": [],
+  "binary_after": {
+    "path": "build/ztty",
+    "bytes": 686320,
+    "sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705"
+  },
+  "binary_consistent": true,
+  "source_consistent": true,
+  "finished": "2026-12-06T05:04:24+00:00"
+}

@@ -39,7 +39,7 @@ test_xkb_key:
 ''')
     modules = ["font", "input", "xkb", "common"] + CORE + GRAPHICS
     if frontend:
-        modules += ["raster", "wayland", "x11", "frontend_ui_state", "frontend_ui", "frontend_scene", "frontend_image", "ui", "mcp_json", "bidi", "shaping"]
+        modules += ["raster", "wayland", "x11", "frontend_ui_state", "frontend_ui", "frontend_scene", "frontend_image", "ui", "mcp_json", "bidi", "shaping", "compound_text"]
     modules += list(extra)
     objects=[]
     for name in modules:
@@ -101,7 +101,12 @@ class XkbReference:
     class Names(C.Structure):
         _fields_=[(x,C.c_char_p) for x in ("rules","model","layout","variant","options")]
     def __init__(self,layout="us",variant=None,options=None):
-        self.lib=C.CDLL(ctypes.util.find_library("xkbcommon") or "libxkbcommon.so.0")
+        self.lib=C.CDLL(os.environ.get("ZTTY_TEST_XKBCOMMON") or ctypes.util.find_library("xkbcommon") or "libxkbcommon.so.0")
+        self.lib.xkb_keysym_to_upper.argtypes=[C.c_uint]
+        self.lib.xkb_keysym_to_upper.restype=C.c_uint
+        if (self.lib.xkb_keysym_to_upper(0xdf)!=0x1001e9e or
+                self.lib.xkb_keysym_to_upper(0x100017f)!=0x53):
+            raise RuntimeError("The exact XKB oracle requires released libxkbcommon 1.13.2 case mappings; set ZTTY_TEST_XKBCOMMON to the test-only library path")
         for name,args,result in [
           ("xkb_context_new",[C.c_int],C.c_void_p),
           ("xkb_keymap_new_from_names",[C.c_void_p,C.c_void_p,C.c_int],C.c_void_p),

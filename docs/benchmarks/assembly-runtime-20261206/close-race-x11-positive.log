@@ -1,0 +1,6 @@
+test_12_close_between_workspace_tick_and_session_check_is_clean (__main__.NativeWorkspaceTests.test_12_close_between_workspace_tick_and_session_check_is_clean) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.704s
+
+OK

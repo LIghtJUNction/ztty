@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from contextlib import ExitStack
 import ctypes
+import ctypes.util
 import datetime as dt
 import hashlib
 import importlib.metadata
@@ -36,6 +37,7 @@ UCD_HASHES = {
     "BidiCharacterTest.txt": "a3e6e905ab5afbe318a96df5401d0372a04cd73ef139ab5e3cf0ae241c255488",
 }
 LOG_LIMIT = 16 * 1024 * 1024
+GUI_UNIX_DENIED_SKIP = "SKIP: native Unix socket creation is denied by this environment; TCP protocol suite continues"
 
 
 @dataclass
@@ -76,17 +78,50 @@ def artifact(path):
 def source_hashes():
     paths = set((ROOT / "asm").glob("*.s")) | set((ROOT / "asm").glob("*.inc"))
     paths |= set((ROOT / "asm/tests").glob("*.py")) | set((ROOT / "tools").glob("test_asm*.py"))
+    paths |= set((ROOT / "tools").glob("asm_*.py")) | set((ROOT / "tools").glob("generate_asm*.py"))
+    paths |= set((ROOT / "shell").glob("ztty.*"))
     paths |= {ROOT / name for name in ("asm/build.sh", "asmr.toml", "rust-toolchain.toml",
+              "asm/plugin/worker.s", "Cargo.lock", "Cargo.toml", "Makefile", "install.sh", "tests/install_test.py",
               "tests/run_test.sh", "tests/plugin_cli.py", "tests/build_text_plugins.py",
               "tests/ssh_mux.py", "tools/asm_frontend_test_support.py", "asm/tests/grapheme_break.txt")}
     paths |= set((ROOT / "tests").glob("mcp_*.py"))
     return {str(p.relative_to(ROOT)): digest(p) for p in sorted(paths) if p.is_file()}
 
 
+def library_oracle(name, version_symbol, selected=None):
+    """Describe the loaded test oracle without recording a private path."""
+    requested = selected or ctypes.util.find_library(name)
+    result = {"available": False, "selection": "explicit" if selected else "system"}
+    if not requested:
+        return result
+    result["basename"] = Path(requested).name
+    if selected:
+        path = Path(selected)
+        if not path.is_file():
+            result["error"] = "selected oracle file is missing"
+            return result
+        result.update(bytes=path.stat().st_size, sha256=digest(path))
+    try:
+        library = ctypes.CDLL(requested)
+        result["available"] = True
+        version = getattr(library, version_symbol, None)
+        if version is not None:
+            version.argtypes = []
+            version.restype = ctypes.c_char_p
+            value = version()
+            result["version"] = value.decode("ascii", errors="replace") if value else None
+        else:
+            result["version"] = None
+    except OSError:
+        result["error"] = "oracle shared library could not be loaded"
+    return result
+
+
 def capabilities():
     answer = {"system": platform.system(), "machine": platform.machine(),
               "python": platform.python_version(), "tools": {}, "oracles": {}}
-    for tool in ("as", "ld", "cc", "Xvfb", "xauth", "weston", "ssh", "ssh-keygen", "sshd", "cargo", "rustc", "asmr"):
+    for tool in ("as", "ld", "cc", "make", "gio", "desktop-file-validate", "Xvfb", "xauth", "weston", "ssh", "ssh-keygen", "sshd", "cargo", "rustc", "asmr",
+                 "fcitx5", "fcitx5-remote", "dbus-daemon"):
         path = shutil.which(tool)
         if not path and tool == "sshd" and Path("/usr/sbin/sshd").is_file():
             path = "/usr/sbin/sshd"
@@ -96,6 +131,9 @@ def capabilities():
             answer["oracles"][package] = importlib.metadata.version(package)
         except importlib.metadata.PackageNotFoundError:
             answer["oracles"][package] = None
+    answer["oracles"]["harfbuzz"] = library_oracle("harfbuzz", "hb_version_string")
+    answer["oracles"]["xkbcommon"] = library_oracle("xkbcommon", "xkb_version_string",
+                                                 os.environ.get("ZTTY_TEST_XKBCOMMON"))
     try:
         with socket.socket(socket.AF_UNIX) as probe:
             probe.bind("\0ztty-test-runner-probe-" + secrets.token_hex(10))
@@ -109,6 +147,7 @@ def suites(args, output):
     binary = str(args.binary.resolve())
     basic = [
         Suite("cli-pty-elf", "tools/test_asm.py", ["--binary", binary]),
+        Suite("installer", "tests/install_test.py", ["--binary", binary], requirements=("cc", "make", "gio", "desktop-file-validate")),
         Suite("terminal-model", "asm/tests/test_model.py", ["-v"]),
         Suite("bidi", "asm/tests/test_bidi.py", (["--ucd", str(args.unicode_dir)] if args.unicode_dir else []) + ["-v"],
               allowed_skips=0 if args.unicode_dir else 2),
@@ -116,7 +155,8 @@ def suites(args, output):
         Suite("image-decoders", "tools/test_asm_images.py", ["-v"]),
         Suite("graphics", "tools/test_asm_graphics.py", ["-v"]),
         Suite("terminal-ui-protocol", "tools/test_asm_ui.py", ["-v"]),
-        Suite("font-keyboard", "tools/test_asm_frontend.py", ["-v"]),
+        Suite("font-keyboard", "tools/test_asm_frontend.py", ["-v"], requirements=("xkbcommon",)),
+        Suite("compound-text", "tools/test_asm_compound_text.py", ["-v"]),
         Suite("shaped-raster", "tools/test_asm_raster.py", ["-v"]),
         Suite("native-ui-logic", "tools/test_asm_native_ui.py", ["-v"]),
         Suite("wayland-wire", "tools/test_asm_wayland.py", ["-v"]),
@@ -169,10 +209,15 @@ def suites(args, output):
         gui += ["--require-unix"]
         workspace += ["--require-unix"]
     frontend = ["--binary", binary, "--xvfb", xvfb, "--output", str(output / "frontend-gui")]
+    xim = ["--binary", binary, "--xvfb", xvfb, "--output", str(output / "xim-native")]
+    if args.fcitx:
+        xim += ["--fcitx", args.fcitx]
     if args.font_path:
         frontend += ["--font-path", args.font_path]
+        xim += ["--font-path", args.font_path]
     if args.unix:
         frontend += ["--require-unix"]
+        xim += ["--require-unix"]
     if plugin_enabled:
         frontend += ["--plugin", str(plugin_dir / "example.so"), "--require-plugin"]
     wayland = ["--binary", binary, "--weston", args.weston or shutil.which("weston") or "weston",
@@ -184,9 +229,15 @@ def suites(args, output):
               enabled=args.native, disabled_reason="enable --native", requirements=("Xvfb", "xauth")),
         Suite("workspace-native", "tools/test_asm_workspace_native.py", workspace, timeout=300,
               category="native", enabled=args.native, disabled_reason="enable --native", requirements=("Xvfb", "xauth")),
+        Suite("grouped-launcher-native", "tools/test_asm_launch_wait.py", [x for x in workspace if x != "-v"], timeout=180,
+              category="native", enabled=args.native, disabled_reason="enable --native", requirements=("Xvfb", "xauth")),
         Suite("frontend-native", "tools/test_asm_frontend_gui.py", frontend, timeout=300,
               category="native", enabled=args.native, disabled_reason="enable --native", requirements=("Xvfb", "xauth"),
               result=output / "frontend-gui/report.json"),
+        Suite("xim-native", "tools/test_asm_xim.py", xim, timeout=300, category="native",
+              enabled=args.native, disabled_reason="enable --native",
+              requirements=("Xvfb", "xauth") + (("fcitx5", "fcitx5-remote", "dbus-daemon", "unix") if args.fcitx else ()),
+              result=output / "xim-native/report.json"),
         Suite("wayland-compositor", "tools/test_asm_wayland_native.py",
               wayland,
               timeout=240, category="native", enabled=args.wayland_native,
@@ -278,7 +329,18 @@ def command_display(command, args, output):
     return rendered
 
 
-def run_suite(suite, args, output, timeout):
+def expected_skip_details(suite, args, caps, lines):
+    """One named GUI transport omission, independently proven by this run."""
+    unix = caps.get("unix_socket", {})
+    if (suite.name == "x11-gui" and suite.script == "tools/test_asm_gui.py"
+            and not args.unix and "--require-unix" not in suite.arguments
+            and unix.get("available") is False and unix.get("errno") in (1, 13)
+            and lines.count(GUI_UNIX_DENIED_SKIP) == 1):
+        return [GUI_UNIX_DENIED_SKIP]
+    return []
+
+
+def run_suite(suite, args, output, timeout, caps):
     command = [sys.executable, str(ROOT / suite.script), *suite.arguments]
     uses_binary = "--binary" in suite.arguments
     row = {"name": suite.name, "category": suite.category, "transport": suite.transport,
@@ -365,8 +427,12 @@ def run_suite(suite, args, output, timeout):
     row["skipped_checks"] = sum(map(int, skipped))
     row["skip_details"] = [line.strip() for line in content.splitlines()
                            if "... skipped " in line or line.startswith("SKIP:")]
+    explicit_skips = [line for line in content.splitlines() if line.startswith("SKIP:")]
+    row["expected_skip_details"] = expected_skip_details(suite, args, caps, explicit_skips)
+    row["unexpected_skip_details"] = [line for line in explicit_skips
+                                      if line not in row["expected_skip_details"]]
     row["allowed_skips"] = suite.allowed_skips
-    if args.strict and (row["skipped_checks"] > suite.allowed_skips or any(x.startswith("SKIP:") for x in row["skip_details"])):
+    if args.strict and (row["skipped_checks"] > suite.allowed_skips or row["unexpected_skip_details"]):
         row["status"] = "failed"
         row["error"] = "required checks were skipped"
     if row["cleanup"]["remaining"]:
@@ -408,6 +474,9 @@ def main():
     parser.add_argument("--unicode-dir", type=Path, help="Unicode17 BidiTest.txt and BidiCharacterTest.txt")
     parser.add_argument("--xvfb")
     parser.add_argument("--weston")
+    parser.add_argument("--fcitx", help="require the real Fcitx5 pinyin engine in the isolated native XIM gate")
+    parser.add_argument("--xkbcommon-library", type=Path,
+                        help="test-only libxkbcommon oracle with released 1.13.2 case mappings")
     parser.add_argument("--font-path")
     parser.add_argument("--strict", action="store_true", help="fail on unexpected skipped checks")
     parser.add_argument("--suite", action="append", help="select a named suite; repeat to select several")
@@ -415,6 +484,10 @@ def main():
     parser.add_argument("--max-seconds", type=int, default=2400)
     parser.add_argument("--timeout-scale", type=float, default=1)
     args = parser.parse_args()
+    if args.fcitx and not args.native:
+        parser.error("--fcitx requires --native so the requested IM engine is actually tested")
+    if args.xkbcommon_library:
+        os.environ["ZTTY_TEST_XKBCOMMON"] = str(args.xkbcommon_library.resolve())
     if not 1 <= args.max_seconds <= 7200 or not .1 <= args.timeout_scale <= 10:
         parser.error("time bounds require max-seconds1..7200 and timeout-scale0.1..10")
     output = args.output.resolve()
@@ -487,6 +560,10 @@ def main():
                     present = Path(args.xvfb).is_file() or bool(shutil.which(args.xvfb))
                 elif requirement == "weston" and args.weston:
                     present = Path(args.weston).is_file() or bool(shutil.which(args.weston))
+                elif requirement == "fcitx5" and args.fcitx:
+                    present = Path(args.fcitx).is_file() or bool(shutil.which(args.fcitx))
+                elif requirement == "xkbcommon":
+                    present = caps["oracles"]["xkbcommon"]["available"]
                 else:
                     present = caps["tools"].get(requirement)
                 if not present:
@@ -501,7 +578,7 @@ def main():
             else:
                 print(f"[{number}/{len(catalog)}] {suite.name}", flush=True)
                 try:
-                    row = run_suite(suite, args, output, min(suite.timeout * args.timeout_scale, remaining))
+                    row = run_suite(suite, args, output, min(suite.timeout * args.timeout_scale, remaining), caps)
                 except (OSError, subprocess.SubprocessError) as error:
                     row.update(status="failed", error=str(error).replace(str(ROOT), "$WORKSPACE"))
                 except KeyboardInterrupt:

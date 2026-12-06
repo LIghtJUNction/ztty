@@ -1,0 +1,152 @@
+{
+  "ok": true,
+  "binary_sha256": "0b959a1f0b7b011fcc41fb8623512b076c4d56c009eb63020b10d168f697906f",
+  "checks": [
+    {
+      "transport": [
+        0,
+        0
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        0,
+        1
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        0,
+        2
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        1,
+        0
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        2,
+        0
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        2,
+        1
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        0,
+        0
+      ],
+      "encoding": "COMPOUND_TEXT",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        0,
+        0
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": true,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        35,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    }
+  ]
+}

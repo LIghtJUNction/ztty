@@ -384,6 +384,15 @@ rl_probe: # sealed image FD, sealed checkpoint FD or -1 ->0/-EINVAL
     mov session_registry_fd(%rip),%edi
     xor %esi,%esi
     call rl_fd_flag
+    mov session_worker_slot(%rip),%rax
+    test %rax,%rax
+    jz 2f
+    mov S_COMPLETION_FD(%rax),%edi
+    cmp $3,%edi
+    jl 2f
+    xor %esi,%esi
+    call rl_fd_flag
+2:
     mov session_workspace_fd(%rip),%edi
     cmp $3,%edi
     jl 1f

@@ -1,0 +1,354 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "example-load-and-unload",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 1.6895230000955053,
+      "input_bytes": 0,
+      "output_bytes": 103,
+      "output_sha256": "906660fdea0b413f7124a423e542e8bded1aff2dfe002ce8e8c1b7f1f8527c6b",
+      "stderr": "",
+      "lifecycle": [],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "example-unicode-relative-indent",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 1.4498310047201812,
+      "input_bytes": 33,
+      "output_bytes": 21,
+      "output_sha256": "feed48ff8f016171068dbdfb2c264a2304c5ebd9fb537dce087d67f32f7790da",
+      "stderr": "",
+      "lifecycle": [],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "instance-lifecycle",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 1.6887120000319555,
+      "input_bytes": 5,
+      "output_bytes": 5,
+      "output_sha256": "a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475",
+      "stderr": "",
+      "lifecycle": [
+        "create 9357",
+        "transform",
+        "destroy"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "one-mib-roundtrip",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 12.64785500097787,
+      "input_bytes": 1048576,
+      "output_bytes": 1048576,
+      "output_sha256": "15d414601da8558309434ed89fe9bf86cef3d99f864a26b225c04b49f3653a7a",
+      "stderr": "",
+      "lifecycle": [
+        "create 9359",
+        "transform",
+        "destroy"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "oversized-input-before-load",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 2.051654999377206,
+      "input_bytes": 1048577,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension input exceeds 1 MiB\n",
+      "lifecycle": [],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "invalid-input-before-load",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 0.4554389961413108,
+      "input_bytes": 1,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension input must be UTF-8\n",
+      "lifecycle": [],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "empty-output",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 1.4059360037208535,
+      "input_bytes": 5,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "",
+      "lifecycle": [
+        "create 9363",
+        "transform",
+        "destroy"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "invalid-result-count",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 1.7012899988912977,
+      "input_bytes": 13,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension output exceeds 1 MiB\n",
+      "lifecycle": [
+        "create 9365",
+        "transform",
+        "destroy"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "invalid-output-utf8",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 1.5295570046873763,
+      "input_bytes": 12,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension returned invalid UTF-8\n",
+      "lifecycle": [
+        "create 9367",
+        "transform",
+        "destroy"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "caught-plugin-panic",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 1.4292699997895397,
+      "input_bytes": 5,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension failed: Panicked\n",
+      "lifecycle": [
+        "create 9369",
+        "transform",
+        "destroy"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "native-plugin-crash",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 1.4703900014865212,
+      "input_bytes": 5,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension exited abnormally\n",
+      "lifecycle": [
+        "create 9371",
+        "transform"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "wall-clock-timeout",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 2003.2514039994567,
+      "input_bytes": 7,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension timed out\n",
+      "lifecycle": [
+        "create 9373",
+        "transform"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "cpu-limit",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 1006.9687029972556,
+      "input_bytes": 3,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension exited abnormally\n",
+      "lifecycle": [
+        "create 9375",
+        "transform"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "child-timeout-process-group",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 2010.9289800020633,
+      "input_bytes": 13,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension timed out\n",
+      "lifecycle": [
+        "create 9377",
+        "transform",
+        "child 9378"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 1
+    },
+    {
+      "name": "leaked-channel-process-group",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 2011.4183000041521,
+      "input_bytes": 14,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension timed out\n",
+      "lifecycle": [
+        "create 9380",
+        "transform",
+        "child 9381",
+        "destroy"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 1
+    },
+    {
+      "name": "closed-channel-process-group",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 2.58203900011722,
+      "input_bytes": 20,
+      "output_bytes": 5,
+      "output_sha256": "ddc9e669194254cef019a29d3619a2c16592e5d52e1a81e98b01bd52319149a3",
+      "stderr": "",
+      "lifecycle": [
+        "create 9383",
+        "transform",
+        "child 9384",
+        "destroy"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 1
+    },
+    {
+      "name": "unsolicited-stdout-rejected",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 1.8263739984831773,
+      "input_bytes": 11,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: invalid extension response\n",
+      "lifecycle": [
+        "create 9386",
+        "transform",
+        "destroy"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "interface-version-mismatch",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 1.424953996320255,
+      "input_bytes": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: extension interface rejected\n",
+      "lifecycle": [],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "noncooperative-library-rejected",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 1.716952996503096,
+      "input_bytes": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: cannot load extension\n",
+      "lifecycle": [],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "missing-library",
+      "ok": true,
+      "exit_code": 1,
+      "duration_ms": 0.45019200479146093,
+      "input_bytes": 0,
+      "output_bytes": 0,
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "ztty: cannot load extension\n",
+      "lifecycle": [],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "resource-and-descriptor-limits",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 1.4411680022021756,
+      "input_bytes": 6,
+      "output_bytes": 1329,
+      "output_sha256": "ece2a4dffd0c5295a035e2cf28b626e285044efaf65ee712098f97cf483fbd58",
+      "stderr": "",
+      "lifecycle": [
+        "create 9393",
+        "transform",
+        "destroy"
+      ],
+      "worker_reaped": true,
+      "descendants_reaped": 0
+    },
+    {
+      "name": "parent-death-terminates-worker",
+      "ok": true,
+      "worker_reaped": true
+    }
+  ],
+  "cleanup_errors": [],
+  "binary": "$WORKSPACE/build/ztty",
+  "binary_sha256": "0b959a1f0b7b011fcc41fb8623512b076c4d56c009eb63020b10d168f697906f",
+  "example_sha256": "fa1ae6d8218403e5a3acdf59b24980fa16d4f108bbf28f8d7c6ea9bec72b6291",
+  "library_sha256": {
+    "valid": "5e6a1ae710579de9990106b4e216e837b8bd013da29ba5d4419fec34eb00041e",
+    "wrong-interface": "476bc139ec3ea76eb5934bce006ab273ac24b3d82c28df1a2b9ceff9ba8d91ce",
+    "pinned": "603664b7dd39227249dbbf253112a5935f39d09bba9e8871c0b7700f0357d066"
+  },
+  "source_commit": "5cddb9da4819d17ce9022d30a0a37d11d1240532",
+  "source_sha256": {
+    "src/plugin_host.rs": "73b9bc9ad09c8cbb1de4c952cf2984334ec7f8f14b94c00bd4c898bb234ad950",
+    "crates/ztty-plugin-api/src/lib.rs": "edf7482a3af57c379f6f3e9bc7ddcf2326ac030da858fb4fbbbddab78552371e",
+    "tests/fixtures/text-plugin/src/lib.rs": "7e6f6967d2e24bca80b77967b0b2867074c567f39867047a5d68328cf47a378b",
+    "tests/plugin_cli.py": "b23c4be83c90e7ef6d5c05fc76f2c94bfb0fd06a0d792eab0385c3b2412df024"
+  }
+}

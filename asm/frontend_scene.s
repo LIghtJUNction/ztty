@@ -5,6 +5,14 @@
 .section .text
 .globl frontend_scene_paint,frontend_scene_pointer,frontend_scene_key
 .globl frontend_scene_blur,frontend_scene_invalidate
+.globl frontend_scene_has_focus
+
+frontend_scene_has_focus:
+    cmpl $0,.Lz_focus(%rip)
+    je 1f
+    jmp .Lz_current
+1:  xor %eax,%eax
+    ret
 
 frontend_scene_blur:
     movl $0,.Lz_focus(%rip)
@@ -837,7 +845,7 @@ frontend_scene_key:
     mov %ebx,.Lz_swallow_key(%rip)
     call .Lz_current
     test %eax,%eax
-    jz 7f
+    jz 6f
     cmpl $0,frontend_read_only(%rip)
     jne 7f
     test %r13d,%r13d
@@ -904,6 +912,12 @@ frontend_scene_key:
     mov %eax,.Lz_focus(%rip)
     call .Lz_dirty
     jmp 8f
+6:  # A removed/replaced scene no longer owns a new physical key. Retain
+    # release ownership above only for a key whose press was actually used.
+    movl $0,.Lz_swallow_key(%rip)
+    call frontend_scene_blur
+    call .Lz_dirty
+    jmp 9f
 7:  call frontend_scene_blur
     call .Lz_dirty
 8:  mov $1,%eax

@@ -197,19 +197,20 @@ session_view_signals_read:
     jmp 1b
 4:  mov session_view_state+V_WATCHPID(%rip),%edi
     test %edi,%edi
-    jle 1b
+    jle 41f
     mov $61,%eax
     lea .Lvi_wait_status(%rip),%rsi
     mov $1,%edx
     xor %r10d,%r10d
     syscall
     test %eax,%eax
-    jle 1b
+    jle 41f
     movl $0,session_view_state+V_WATCHPID(%rip)
     movl $1,session_view_state+V_DIRTY(%rip)
     # A normal watcher exit means that the session identity was retired.
     # Plugins supervise and reap their own workers. Never consume another
     # subsystem's wait status with waitpid(-1) from this event loop.
+41: call session_workspace_reap_windows
     jmp 1b
 5:  pop %rbx
     ret

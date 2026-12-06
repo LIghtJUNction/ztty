@@ -1,180 +1,141 @@
 # ztty
 
-## Linux 汇编源码预览
+[English](README.md) · [文档](docs/README.md) · [下载](https://github.com/LIghtJUNction/ztty/releases)
 
-仓库新增 Linux x86_64 的手写汇编运行路径，使用
-[ASMR](https://github.com/asmrsh/asmr) 和 GNU binutils 构建，直接调用 Linux
-系统调用与 X11 协议，可在 X11/XWayland 中开窗，不链接任何运行库。
+ztty 是支持持久会话、标签页、分屏和 MCP 的原生终端。当前 **Linux x86_64
+运行时由手写汇编实现**，使用 ASMR 和 GNU binutils 构建，直接调用 Linux
+系统调用、X11 和 Wayland 协议。终端可执行文件不链接任何库。
+
+源码构建版本为 **0.7.0-asm**。macOS、Windows 及较早安装包保留原有 Rust
+实现；已发布的 **0.6.6** 归档仍然是原有版本。
+
+## 构建与运行
+
+安装 [ASMR](https://github.com/asmrsh/asmr)、GNU binutils 和系统字体。
+验证使用的 ASMR 版本为 **0.10.15**。汇编版构建不需要 Cargo 包、C 编译器、
+子模块或联网解析依赖。
 
 ```sh
+git clone https://github.com/LIghtJUNction/ztty.git
+cd ztty
 asmr build --release
-asmr test
+sh install.sh --from-binary ./build/ztty
 ./build/ztty --geometry 100x28 -e /bin/bash
 ```
 
-这是功能范围明确的源码预览。终端核心、PTY 与窗口路径都有独立测试；完整能力、
-构建方式和性能测量见[汇编运行路径](docs/assembly.md)。原有 Cargo 构建和正式发布
-继续使用现有跨平台运行时，完整功能迁移与真实桌面验收通过后再调整默认入口。
+Linux x86_64 上的 `make build`、`make install` 默认选择汇编版。安装器将指定
+文件放入 `~/.local/bin`。系统仍需提供内核、显示服务、字体文件和子进程 Shell。
+可选的 SSH 功能调用系统 OpenSSH；显式启用的原生插件在独立进程中运行，
+可以有自己的依赖。
 
-[English](README.md) · [文档](docs/README.md) · [下载](https://github.com/LIghtJUNction/ztty/releases)
+如果原有 Rust 会话仍在运行，新程序可使用独立的会话地址：
+`ZTTY_SOCKET="@ztty-asm-$(id -u)" ./build/ztty -e /bin/bash`。
+其 CLI 和 MCP 客户端使用相同变量，详见
+[会话兼容说明](docs/assembly.md#launch-and-sessions)。
 
-ztty 是面向 Linux、macOS 和 Windows 的原生终端，核心用不依赖标准库的
-Rust 编写。Linux 上，同一个运行中的会话可以通过窗口、命令行或 MCP 客户端使用。
+## 已实现的能力
 
-现有运行时已发布 **0.6.6**。二进制及对应变更记录见
-[下载页](https://github.com/LIghtJUNction/ztty/releases/tag/v0.6.6)。
+- 流式 UTF-8、VT 状态、真彩色、扩展字符簇，以及主屏幕与历史的缩放重排。
+- Unicode 17 双向文字、OpenType 排版、轮廓字体和颜色 emoji。
+- 直接连接 X11/XWayland、Wayland，两种后端使用同一软件渲染器。
+- 标签页、分屏中的独立 PTY，可分离视图与明确的输入控制权。
+- Kitty 键盘协议、鼠标报告、括号粘贴、文字选择和异步剪贴板传输。
+- X11 XIM 输入法、UTF-8/COMPOUND_TEXT 提交和 Wayland text-input-v3。
+- Kitty 图片、Sixel、PNG/zlib 解码、动画和有界图片场景。
+- 历史搜索、命令与会话面板、Shell 标记、字体缩放和配置热重载。
+- ZUI/1 原生场景，以及显式选择的[文本插件](docs/text-plugins.zh-CN.md)。
+- stdio、HTTP/SSE MCP，持久 SSH 会话，以及经过校验的程序热替换。
 
-## Linux 安装
+[汇编运行时说明](docs/assembly.md)列出架构、资源上限和测试范围。渲染由 CPU
+完成，窗口保留像素缓存。`renderer=auto` 和 `renderer=software` 使用同一实现；
+`renderer=gpu` 明确报错。本次汇编版的目标平台为 Linux x86_64。
 
-Arch Linux 使用 `yay -S ztty`。下载已发布的 x86_64 或 ARM64 预编译版：
+## 会话与工作区
 
-```sh
-curl -fsSLO https://github.com/LIghtJUNction/ztty/releases/latest/download/install.sh
-sh install.sh
-ztty
-```
-
-安装器校验归档后安装到 `~/.local/bin`。
-在 Wayland 桌面上，X11 后端通过 XWayland 运行。当前源码默认使用 `--backend auto`，
-其初始回退与会话兼容规则见[后端选择](docs/configuration.md#native-wayland-experimental)。
-
-## 从源码构建
-
-需要 Rust **1.100.0**、C 编译器和等宽字体。当前 Linux 源码的系统依赖：
-
-```sh
-# Arch Linux
-sudo pacman -S --needed base-devel pkgconf libx11 libxft libxrender \
-  fontconfig freetype2 harfbuzz libglvnd ttf-dejavu
-
-# Debian / Ubuntu
-sudo apt install build-essential pkg-config libx11-dev libxft-dev libxrender-dev \
-  libfontconfig1-dev libfreetype-dev libharfbuzz-dev libegl1-mesa-dev \
-  libgles2-mesa-dev fonts-dejavu-core
-```
+使用当前桌面支持的后端启动一个原生窗口：
 
 ```sh
-git clone --recurse-submodules https://github.com/LIghtJUNction/ztty.git
-cd ztty
-cargo build --locked --release
-./target/release/ztty --font 'monospace:size=12' --geometry 100x28
-./target/release/ztty --cwd /path/to/project -e /bin/bash
-sh install.sh --from-binary ./target/release/ztty
+ztty --backend x11 --name work -e /bin/bash &
 ```
 
-已有克隆请先运行 `git submodule update --init --recursive`，再进行构建。
+原生 Wayland 窗口使用 `--backend wayland`。等待窗口和 Shell 就绪后，再添加
+其他会话。下面的命令各自独立执行，每次都先确认目标面板已经显示：
 
-Linux/macOS 使用 `SHELL`，缺省为 `/bin/sh`；Windows 使用 `COMSPEC`，
-缺省为 `cmd.exe`。用 `-e` 指定其他程序。安装更新后，已有共享进程仍运行原来的代码；
-[共享进程升级与热替换](docs/sessions.md#upgrading-a-running-broker)说明如何更新及路由新会话。
-macOS 和 Windows 的原生构建、打包入口见[发布说明](docs/releasing.md)。
+| 已就绪的目标 | 命令 |
+| --- | --- |
+| `work` | `ztty --tab work --name logs -e /bin/bash &` |
+| `work` | `ztty --split-right work --name build -e /bin/bash &` |
+| 新打开的 `build` 面板 | `ztty --split-down build --name tests -e /bin/bash &` |
 
-## 核心能力
+在另一个 Shell 中查看会话：
 
-- VT 控制序列、真彩色、鼠标报告、括号粘贴和 Kitty 增强键盘协议。
-- 完整字符簇存储、历史重排，以及跨自动换行的文字复制。
-- Kitty 图片和 Sixel；Linux 增加动画、Unicode 占位符和相对位置。
-- Linux X11 Kitty 文件、共享内存传输，以及有界的 OSC 52 剪贴板访问。
-- Linux 共享会话；X11 标签页、分屏、历史搜索和命令面板。
-- Linux X11 GPU 文字整形、Xft 回退、配置热重载和 XIM 输入法恢复。
-- 可选的 [Shell 集成](shell/README.md)和[可信文本扩展](docs/text-plugins.zh-CN.md)。
+```sh
+ztty list
+```
 
-Linux X11 默认使用 `renderer = auto`：可用时选择硬件 EGL，否则使用 Xft。
-[配置指南](docs/configuration.md)和[协议说明](docs/protocols.md)列出支持的模式与范围。
+附着命令每次选择一个执行。在已有终端中附着时，先按 Ctrl+] 分离，再执行
+其他命令：
 
-## Linux X11 常用操作
+```sh
+ztty attach work
+```
 
-| 操作 | 快捷键 |
+`ztty attach --observe work` 打开观察视图，`ztty mux attach work` 则在当前终端
+内附着会话。
+
+每个工作进程持有真实 PTY、子进程、终端模型和有序输入队列。视图通过不可变
+会话身份与附着令牌访问这些状态。同一原生窗口中的面板共用显示连接、字体缓存
+和保留帧缓冲；隐藏的面板继续读取子进程输出。
+
+MCP 创建的会话和显式分离的会话可以在视图断开后继续运行。普通非持久子进程
+保留关闭窗口时的结束策略。观察视图可以搜索、复制，不会自动取得输入权。
+关闭会话会等待子进程被实际回收。在已有终端中附着时，Ctrl+] 用于分离。
+
+在原生窗口中执行新建标签页或分屏操作时，会使用来源会话保存的启动环境和
+最新上报的工作目录；没有可用目录上报时，使用启动目录，再启动新的 Shell。
+`--tab`、`--split-*` 启动命令等待原附着结束，返回已完成子进程的退出码；
+显式分离或转移面板时，等待以状态 0 结束。会话槽位复用及兼容的程序热替换
+不会覆盖原退出结果。
+
+| 操作 | 默认快捷键 |
 | --- | --- |
 | 复制 / 粘贴 | Ctrl+Shift+C / V |
-| 插入换行 | Shift+Enter |
-| 在捕获鼠标的 TUI 中选择文字 | Shift+拖拽 |
-| 搜索历史 / 打开命令面板 | Ctrl+Shift+F / P |
-| 切换会话 | Ctrl+Shift+S |
-| 新建标签页 / 向右分屏 | Ctrl+Shift+T / E |
+| 在捕获鼠标的应用中选择文字 | Shift+拖拽 |
+| 搜索 / 命令面板 / 会话面板 | Ctrl+Shift+F / P / S |
+| 新建标签页 / 向右分屏 / 向下分屏 | Ctrl+Shift+T / E / O |
 | 下一个 / 上一个标签页 | Ctrl+Tab / Ctrl+Shift+Tab |
 | 放大 / 缩小 / 恢复字体 | Ctrl+Plus / Minus / 0 |
 | 浏览历史 | Shift+PageUp / PageDown 或滚轮 |
-| 打开链接 | Ctrl+点击 |
+| 分离 / 显式接管输入 | Ctrl+Shift+D / G |
 | 重载配置 | Ctrl+Shift+R |
 
-双击选词，三击选行。同一字符内短拖也能复制该字符。按住左键拖选时可用滚轮跨屏选择，松开左键会复制。浏览历史时，点击 **Back to live ↓** 回到最新输出。
-[日常操作](docs/daily-workflow.md)、[工作区](docs/workspaces.md)和
-[输入兼容性](docs/input-compatibility.md)说明自定义绑定、小键盘和其他操作。
-
-`Ctrl+Shift+V` 粘贴文本；`Ctrl+V` 默认交给前台应用，Codex CLI 0.170.0 用它
-添加剪贴板图片附件。从 ztty 0.5.1 开始，终端文本粘贴会拒绝只有图片的剪贴板，
-避免把图片变成字符。详见[图片粘贴与格式检查](docs/input-compatibility.md#clipboard-images-and-application-paste)。
-
-前台应用启用括号粘贴时，Shift+Enter 插入一个换行。使用 Kitty 全键报告的应用
-自行处理 Shift+Enter。其他应用收到 LF，可能把它当作回车。多行文本粘贴会保留缩进
-和空行，并将 CRLF 和 CR 统一为 LF。
-
-## 共享会话与 MCP（Linux）
-
-Linux X11 与原生 Wayland 窗口共用同一个会话进程；每个会话保留自己的
-PTY、屏幕和历史。X11 窗口还共用显示连接与字体缓存。
+## MCP 与 SSH
 
 ```sh
-ztty --name work -e /bin/bash &
-ztty attach                     # 列出会话
-ztty attach work                # 打开窗口或将已有窗口置前
-ztty attach --observe work      # 只读观察
-ztty mcp                        # stdio MCP
+ztty mcp
 ztty mcp --transport http --host 127.0.0.1 --port 8732
-```
 
-MCP 支持创建会话、读取输出、输入、调整尺寸、关闭 PTY 和管理输入控制权。
-MCP 创建的会话在连接断开后保留，关闭附加视图也会保留它的 PTY。
-HTTP 监听非回环地址时需要令牌。
-客户端配置、会话身份校验、JSON/SSE 响应与命令输出读取见[会话指南](docs/sessions.md)；
-ssmcp 等工具的接入见[观察模式](docs/ssmcp-observer.md)。
-
-## SSH 终端多路复用（Linux）
-
-ztty 0.6.1 在远端共享进程中持有 shell 和 PTY。关闭窗口或断开 SSH 后，
-任务继续运行；重新连接恢复屏幕与有界滚屏历史。两端安装 ztty 后即可使用：
-
-```sh
-ztty ssh dev main                         # 使用 ~/.ssh/config 中的别名
+# 持久远端会话需要两台 Linux 机器都安装 ztty。
+ztty ssh dev main
 ztty ssh ssh://alice@host:2222 build
 ztty ssh --list dev
-ztty ssh --observe dev build              # 只读，不改变写入者的终端尺寸
-ztty ssh --terminal dev main              # 在当前终端中附着
-ztty ssh --close dev build                # 明确结束远端会话
+ztty ssh --observe dev build
+ztty ssh --terminal dev main
+ztty ssh --close dev build
 ```
 
-Ctrl+] 分离。在 SSH 窗口中按 Ctrl+Shift+T 或分屏快捷键，会在同一主机上创建
-独立的远端会话。多个面板复用同一条已认证的 OpenSSH 连接，密钥、SSH 配置与
-主机密钥校验仍由系统 SSH 处理。一个会话只有一个输入控制者，`--takeover` 可显式接管。
+MCP 提供会话创建、读取、输入、尺寸调整、关闭和输入权管理。原始字节读取与
+语义屏幕读取分别提供，避免工具为了读取文字而复制全部原始输出。
+HTTP 监听非回环地址时需要令牌。公共工具参数见[会话协议](docs/sessions.md)。
 
-[SSH 会话指南](docs/ssh-sessions.md)说明端口、密钥和配置文件、标签页与分屏、
-远端命令、本地无窗口使用及当前文本视图的支持范围。
+SSH 使用独立参数传递，主机密钥和认证由 OpenSSH 处理。私有 ControlMaster
+目录允许多个面板复用连接。重连访问原有远端工作进程，不会重新执行原始命令；
+新建关联面板复用连接配置，创建独立会话。更多用法见[SSH 指南](docs/ssh-sessions.md)。
 
-## 替换运行中的程序
+## 配置与程序热替换
 
-由 ztty 0.5.1 或后续版本启动的 Linux X11/XWayland 或无窗口共享进程支持程序热替换。
-在要更新的会话内运行：
-
-```sh
-ztty reload
-ztty reload --binary /absolute/path/to/ztty
-```
-
-`ZTTY_SOCKET` 决定目标共享进程。不指定 `--binary` 时，目标就是本次调用的 CLI
-自身的可执行文件；命令不会下载更新。替换保留共享进程 PID、原 shell 和命令的 PTY、
-会话身份、输入队列与输出位置、终端屏幕和滚屏历史，以及 X11 标签页和分屏。
-窗口会重建，可能短暂消失。活动原生 Wayland 视图会阻止替换；已 detach 的原生
-会话保留后端来源，可在替换后重新附着。macOS 和 Windows 暂不支持此操作。
-
-已发布的 0.5.0 旧共享进程会安全拒绝，即使用新 CLI 请求也不能原地迁移。
-保留旧窗口直到工作结束，用新源码构建的共享进程开始新工作；后续可在该进程内热替换。
-[热替换指南](docs/sessions.md#reload-the-running-broker)说明验证过程、临时拒绝条件、
-显示恢复和首次过渡步骤。Ctrl+Shift+R 仍然只重载配置。
-
-## 外观
-
-Linux 默认配置为 `~/.config/ztty/ztty.conf`，也可用 `--config PATH` 指定文件。
+默认配置为 `~/.config/ztty/ztty.conf`，也支持 `$XDG_CONFIG_HOME`。
+`--config PATH` 可指定其他文件。
 
 ```ini
 font = monospace:size=11
@@ -182,93 +143,78 @@ window-padding = 16
 background = #161a23
 foreground = #e1e7f0
 background-opacity = 92
-renderer = auto
+renderer = software
 ```
 
-Linux X11 会在原窗口中应用有效配置。[配置指南](docs/configuration.md)
-包含各平台路径、颜色、光标、快捷键和渲染器选项。
-
-## 平台范围
-
-| 平台 | 当前源码 |
-| --- | --- |
-| Linux X11/XWayland | GPU 或 Xft；共享会话、标签页、分屏、Attach、MCP |
-| Linux 原生 Wayland | Auto 回退或显式选择 EGL/GLES；共享会话、Attach/MCP、剪贴板与 text-input 输入法 |
-| macOS | 原生 AppKit/CoreText 窗口与 Darwin PTY；本地会话 |
-| Windows | 原生 Win32/GDI 与 ConPTY；本地标签页和分屏 |
-
-macOS 无需 X11，Windows 无需 WSL。Windows 支持字体与工作区快捷键；
-macOS 复制粘贴使用 Command+C/V 或 Ctrl+Shift+C/V。
-共享会话、Attach 与 MCP 当前属于 Linux 功能。
-各平台实际测试范围见[验收说明](docs/protocols.md#acceptance-coverage)。
-
-试用实验性原生 Wayland 后端：
+有效文件变更原子应用，错误配置保留当前状态，命令行字体和插件覆盖项继续生效。
+Shell 集成需要主动启用：`ztty shell bash`、`ztty shell zsh`、`ztty shell fish`
+或 `ztty shell nu` 输出对应脚本。详见[Shell 集成](shell/README.md)。
 
 ```sh
-cargo build --locked --release --features wayland
-./target/release/ztty --backend wayland --name work
+ztty reload --binary /absolute/path/to/new/ztty
 ```
 
-官方 Linux 包的构建会启用 Wayland 支持。当前源码默认 Auto，先完整初始化
-X11/XWayland，再在兼容条件下考虑原生 Wayland 初始回退。
-Wayland 会拒绝标签页、分屏和工作区容器。[Wayland 配置](docs/configuration.md#native-wayland-experimental)
-说明额外依赖，以及尚未实机验证的物理 GPU、桌面输入法与显示缩放。
+兼容的汇编运行时可以替换会话进程、PTY 工作进程和原生视图的程序映像，同时
+保留 PID、子进程、PTY、输入队列、终端状态、工作区与配置。显示连接和窗口会
+重建。目标 ELF 与完整状态在交接前经过校验。运行中的旧 Rust 会话需要保留到
+工作结束，不支持直接把 Rust 内存转换成汇编状态。布局快照引用仍然存在的会话，
+不用于在重启机器后重新创建进程。
+[热替换说明](docs/assembly.md#mcp-ssh-and-executable-reload)列出兼容边界。
 
-## 性能与开发
+活动中的 OSC 52 剪贴板事务需要先完成，再执行热替换。成功交接时，尚未接收
+完整的 OSC 52 字符串会被丢弃。
 
-[本轮运行时报告](docs/benchmarks/runtime-iteration-20261120/report.zh-CN.md)记录启动 `%`、
-INCR 粘贴、Auto、查询后 reload、最终原生验收和实际安装。固定 Xvfb GPU 路径下，
-按需分配软件回退 pixmap 每窗口节省约 3.66 MiB 的 X server 资源；这不代表整进程
-RSS 或硬件显存的同等降幅。大段粘贴进入 ZLE 后的编辑耗时仍然存在。
+## 测试与性能
 
-输入发送完毕或明确取消后，当前源码释放容量超过 64 KiB 的输入缓冲，
-较小的缓冲继续复用。[输入缓冲回归记录](docs/benchmarks/input-buffer-memory-20261120/report.zh-CN.md)
-中，一次 8 MiB 输入清空后保留的容量由 8 MiB 降为 0。这是队列的分配容量；
-本次改动尚未测量整进程 RSS/PSS 或吞吐变化。
+```sh
+asmr test
+./tests/run_test.sh --help
+```
 
-<!-- terminal-benchmark:start -->
-[2026-11-20 性能与热替换报告](docs/benchmarks/performance-reload-2026-11-20.md)
-提供固定源码、可执行文件哈希、全部原始样本和验收范围。与保留的旧版对照，
-软件渲染的 ASCII/彩色输出吞吐：单窗口从 171.7 提高到 257.5 MiB/s，
-10 窗口从 158.5 提高到 229.2 MiB/s；独立 Unicode 滚屏测试的三轮成对增益
-中位数为 53.4%。报告也保留无窗口 ASCII 路径的小幅负向结果。
+先准备[开发测试依赖](docs/assembly.md#build-and-test)，包括带拼音引擎的
+Fcitx5。将 `ZTTY_TEST_UCD17` 设为包含固定 Unicode 17 `BidiTest.txt` 和
+`BidiCharacterTest.txt` 的目录，再运行完整原生验收：
 
-三应用比较使用私有 Xvfb，统一强制软件 OpenGL；ztty 实际驱动为 llvmpipe。
-10 个窗口保持打开，每次只测一个输出生产者。它测量 PTY/DSR 逻辑处理，
-不能代表物理帧率或真实 GPU 桌面排名。
+```sh
+./tests/run_test.sh --binary build/ztty --strict --unix --native \
+  --wayland-native --ssh --build-plugin-fixtures \
+  --fcitx /usr/bin/fcitx5 --unicode-dir "$ZTTY_TEST_UCD17" \
+  --output artifacts/asm/acceptance
+```
 
-| 10 窗口共享实例 | 应用 PSS，MiB | 输出，MiB/s |
-| --- | ---: | ---: |
-| ztty | 326.9 | 150.4 |
-| Ghostty | 809.0 | 140.1 |
-| Kitty | 354.6 | 53.0 |
+测试采用独立的 Unicode、字体、排版和图片参照，以及私有 Xvfb、Weston、真实
+PTY、自有 SSH 测试服务和真实程序替换。测试工具的依赖不进入生产终端。
 
-![Xvfb 与 llvmpipe 下的十窗口比较](docs/benchmarks/performance-reload-20261120/final-terminals.svg)
+[2026-12-06 验收与性能报告](docs/benchmarks/assembly-runtime-20261206/README.zh-CN.md)
+保存最终原生测试、可执行文件身份、实测数据和复现条件。
 
-表中为三次独立运行的中位数；字体度量、像素尺寸、宿主内存压力与渲染器选择
-均限制结果的适用范围，报告保留全部波动。单窗口 ztty/Ghostty 吞吐区间重叠，
-不能据此声称稳定排名。软件与 GPU 路径也通过了记录中的标签切换完整帧、
-同步输出保持与提交检查；物理桌面及合成器行为仍需单独验证。
-<!-- terminal-benchmark:end -->
+`tools/benchmark_asm.py` 在六种 VT 负载上与 `Cargo.lock` 锁定、未经修改的
+zterm 比较；计时前逐格核对可见屏幕和光标，每次计时核对读取字节数与规范化
+可见单元格的校验值。`tools/benchmark_asm_build.py`
+记录完整构建、单对象重编译和无变更构建。报告包含源码与二进制身份，并说明
+缓存条件和功能范围。
 
-本地开发检查使用 `sh tools/check.sh`。
+此前的 [Rust 性能报告](docs/benchmarks/performance-reload-2026-11-20.md)和
+[汇编早期预览](docs/benchmarks/assembly-20261206/)保留为历史记录。
+其中的体积、渲染器比较和时间数据对应各自的历史版本。
 
-## 可复用库
+## 原有 Rust 运行时与安装包
 
-| 库 | 在 ztty 中的职责 | 发布状态 |
-| --- | --- | --- |
-| [zgpui](https://github.com/LIghtJUNction/zgpui) | UI 场景与布局 | 已发布 [0.1.5](https://crates.io/crates/zgpui/0.1.5) |
-| [zinput](https://github.com/LIghtJUNction/zinput) | 键盘、鼠标与粘贴编码 | 已发布 [0.1.3](https://crates.io/crates/zinput/0.1.3) |
-| [zpty](https://github.com/LIghtJUNction/zpty) | PTY / ConPTY 进程管理 | 已发布 [0.2.3](https://crates.io/crates/zpty/0.2.3) |
-| [zgraphics](https://github.com/LIghtJUNction/zgraphics) | 图片协议与放置 | 已发布 [0.2.0](https://crates.io/crates/zgraphics/0.2.0) |
-| [zterm](https://github.com/LIghtJUNction/zterm) | 终端屏幕与协议状态 | 已发布 [0.5.2](https://crates.io/crates/zterm/0.5.2) |
+原有跨平台实现使用 Rust **1.100.0**、对应平台的系统库及保存的依赖锁：
 
-这些正式库版本包含 ztty 0.5.2 使用的终端状态保存、恢复与 PTY 接管 API。
-开发源码通过 GitHub 默认分支消费这些库，由 Cargo.lock 记录本次提交；
-子模块固定点与这份源码快照一致，用于独立库检查。上表记录已发布的注册表版本。
-应用保持 zgpui 的 `std` 和 `native` 特性关闭。
+```sh
+cargo run --locked --release --bin ztty -- --font 'monospace:size=12'
+```
 
-可独立使用的 Project Z 库见[架构说明](docs/architecture.md)；
-使用指南与验收记录集中在[文档索引](docs/README.md)。
+Rust 实现使用 [zterm](https://github.com/LIghtJUNction/zterm)、
+[zgraphics](https://github.com/LIghtJUNction/zgraphics)、
+[zinput](https://github.com/LIghtJUNction/zinput)、
+[zpty](https://github.com/LIghtJUNction/zpty) 与
+[zgpui](https://github.com/LIghtJUNction/zgpui) 等 Project Z 库；汇编目标不依赖这些库。
+较早的[配置](docs/configuration.md)、[架构](docs/architecture.md)和
+[打包](docs/releasing.md)文档保留 Rust 平台背景。
+
+已发布的安装器和 Arch 包可能仍安装此前的 Rust 发行版。安装本次汇编版应使用
+上面的源码构建命令，将生成的文件明确传给 `install.sh`。
 
 MIT © LIghtJUNction

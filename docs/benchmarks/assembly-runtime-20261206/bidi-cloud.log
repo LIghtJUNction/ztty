@@ -1,0 +1,9 @@
+test_bound_and_invalid_inputs_leave_outputs_unchanged (__main__.Bidi.test_bound_and_invalid_inputs_leave_outputs_unchanged) ... ok
+test_checked_in_conformance_cases (__main__.Bidi.test_checked_in_conformance_cases) ... ok
+test_full_character_conformance (__main__.Bidi.test_full_character_conformance) ... ok
+test_full_class_conformance (__main__.Bidi.test_full_class_conformance) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 3.169s
+
+OK

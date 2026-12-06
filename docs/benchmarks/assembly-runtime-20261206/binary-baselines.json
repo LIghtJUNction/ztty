@@ -1,0 +1,52 @@
+{
+  "published_rust": {
+    "bytes": 1568336,
+    "sha256": "bee1a668065a9ed3aaaae2885f1e922599eaed4ed3cace01f855384bd8e04c15",
+    "DT_NEEDED": [
+      "libc.so.6",
+      "libXrender.so.1",
+      "libX11.so.6",
+      "libXft.so.2",
+      "libfontconfig.so.1",
+      "libwayland-client.so.0",
+      "libwayland-egl.so.1",
+      "libwayland-cursor.so.0",
+      "libxkbcommon.so.0",
+      "libfreetype.so.6",
+      "libharfbuzz.so.0",
+      "libm.so.6",
+      "libEGL.so.1",
+      "libGLESv2.so.2",
+      "libgcc_s.so.1"
+    ]
+  },
+  "fully_stripped_rust": {
+    "bytes": 1424880,
+    "sha256": "0781f13dff69373825698260273b88dfc9db2db0544b7188d54b8f347d57fc7f",
+    "DT_NEEDED": [
+      "libc.so.6",
+      "libXrender.so.1",
+      "libX11.so.6",
+      "libXft.so.2",
+      "libfontconfig.so.1",
+      "libwayland-client.so.0",
+      "libwayland-egl.so.1",
+      "libwayland-cursor.so.0",
+      "libxkbcommon.so.0",
+      "libfreetype.so.6",
+      "libharfbuzz.so.0",
+      "libm.so.6",
+      "libEGL.so.1",
+      "libGLESv2.so.2",
+      "libgcc_s.so.1"
+    ]
+  },
+  "strip_command": [
+    "strip",
+    "--strip-all",
+    "-o",
+    "artifacts/asm/rust-release-stripped",
+    "ztty-0.6.6"
+  ],
+  "scope": "Published Rust binary includes GPU and library-backed rendering; assembly comparison does not imply equivalent feature coverage."
+}

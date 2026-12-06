@@ -44,11 +44,11 @@ term_unicode_properties:
     cmpl $256, %edi
     jb .Lunicode_latin1
     # These are exact uniform ranges from the generated Unicode table.
-    leal -0x329a(%rdi), %eax
-    cmpl $(0xa48c-0x329a), %eax
+    leal -TERM_UNICODE_HAN_FIRST(%rdi), %eax
+    cmpl $(TERM_UNICODE_HAN_LAST-TERM_UNICODE_HAN_FIRST), %eax
     jbe .Lunicode_cjk
-    leal -0x300(%rdi), %eax
-    cmpl $0x6f, %eax
+    leal -TERM_UNICODE_COMBINING_FIRST(%rdi), %eax
+    cmpl $(TERM_UNICODE_COMBINING_LAST-TERM_UNICODE_COMBINING_FIRST), %eax
     jbe .Lunicode_combining
     cmpl $0xac00, %edi
     jb .Lunicode_search
@@ -95,10 +95,10 @@ term_unicode_properties:
     movzwl (%rax,%rdi,2), %eax
     ret
 .Lunicode_cjk:
-    movl $512, %eax
+    movl $TERM_UNICODE_HAN_VALUE, %eax
     ret
 .Lunicode_combining:
-    movl $132, %eax
+    movl $TERM_UNICODE_COMBINING_VALUE, %eax
     ret
 
 term_unicode_width:
@@ -1005,10 +1005,9 @@ term_grapheme_extend:
     jbe .Lextend_no
 .Lextend_inline_append:
     movl %r13d, %edi
-    movl %r14d, %esi
-    movl %r15d, %edx
-    movl $1, %ecx
-    call term_notify_write
+    leal (%r13,%r15), %esi
+    movl $1, %edx
+    call term_note_span
     cmpl $0, 4(%rbx)
     jne .Lextend_inline_second
     movl %r12d, 4(%rbx)

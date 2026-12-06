@@ -1,0 +1,13 @@
+{
+  "source": "pacman -Q on the development machine",
+  "packages": {
+    "libxkbcommon": "1.13.2-1",
+    "harfbuzz": "15.2.0-1",
+    "fcitx5": "5.1.23-1",
+    "fcitx5-chinese-addons": "5.1.15-2",
+    "weston": "15.0.1-3",
+    "binutils": "2.47-4",
+    "desktop-file-utils": "0.29-1",
+    "glib2": "2.90.2-1"
+  }
+}

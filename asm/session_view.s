@@ -10,6 +10,9 @@
 .globl session_view_flush_input,session_view_release_window
 .globl session_view_resume,session_view_reload_close
 .globl session_view_present_size
+.globl session_view_check
+.globl session_view_initial_history,session_view_initial_anchor
+.set session_view_check,.Lv_check_session
 .set session_view_flush_input,.Lv_flush_input
 .set session_view_release_window,.Lv_release_window
 .weak frontend_read_only,frontend_workspace,frontend_action,frontend_action_arg
@@ -68,6 +71,12 @@ session_view_run:
     xor %eax,%eax
     mov $V_SIZE/8,%ecx
     rep stosq
+    mov session_view_initial_history(%rip),%eax
+    mov %eax,session_view_state+V_HISTORY(%rip)
+    mov session_view_initial_anchor(%rip),%rax
+    mov %rax,session_view_state+V_ANCHOR(%rip)
+    movl $0,session_view_initial_history(%rip)
+    movq $0,session_view_initial_anchor(%rip)
     mov %r12d,session_view_state+V_FLAGS(%rip)
     mov session_view_preopened(%rip),%eax
     mov %eax,session_view_state+V_WINDOW(%rip)
@@ -308,6 +317,15 @@ session_view_run:
     mov %rax,session_view_state+V_NEXTFRAME(%rip)
     jmp .Lv_poll
 .Lv_disconnected:
+    # A broker close can retire the focused slot after workspace_tick has
+    # inspected it. Let the next tick wait for its child and remove that pane.
+    cmp $-2,%eax
+    jne 1f
+    cmpl $0,session_workspace_model+W_ENABLED(%rip)
+    je 1f
+    testl $VF_TERMINAL,session_view_state+V_FLAGS(%rip)
+    je .Lv_loop
+1:
     # Explicit session close/retirement wakes every viewer without reusing it.
     cmpl $0,session_view_state+V_DETACH(%rip)
     jne .Lv_cleanup
@@ -518,6 +536,8 @@ session_view_present_size:
     movl $1,session_view_state+V_STOP(%rip)
     jmp 5f
 3:  mov session_view_state+V_FLAGS(%rip),%eax
+    call session_workspace_sync_control
+    mov session_view_state+V_FLAGS(%rip),%eax
     and $VF_OBSERVE,%eax
     jnz 4f
     lea S_OWNER(%rbx),%rdi
@@ -525,10 +545,10 @@ session_view_present_size:
     call str_eq
     xor $1,%eax
     or S_VIEW_OBSERVE(%rbx),%eax
-4:  cmp session_view_state+V_READONLY(%rip),%eax
+4:  mov %eax,S_VIEW_READONLY(%rbx)
+    cmp session_view_state+V_READONLY(%rip),%eax
     je 5f
     mov %eax,session_view_state+V_READONLY(%rip)
-    mov %eax,S_VIEW_READONLY(%rbx)
     movl $1,session_view_state+V_DIRTY(%rip)
     movl $0,session_view_state+V_INPUTLEN(%rip)
     movl $0,session_view_state+V_INPUTOFF(%rip)
@@ -769,6 +789,10 @@ session_view_resize:
     mov session_view_state+V_ATTACHMENT(%rip),%rax
     cmp S_VIEW_TOKEN(%rbx),%rax
     jne 4f
+    call session_workspace_sync_control
+    mov session_view_state+V_INPUTLEN(%rip),%r12d
+    sub session_view_state+V_INPUTOFF(%rip),%r12d
+    jz 4f
 11:
     lea S_OWNER(%rbx),%rdi
     lea session_view_actor(%rip),%rsi
@@ -908,6 +932,16 @@ session_view_resize:
     test $4,%ebx
     je 3f
     movl $1,session_view_state+V_STOP(%rip)
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    cmpl $0,36(%r11)
+    je 3f
+    mov $2,%edi
+    lea .Lv_backend_error(%rip),%rsi
+    mov $.Lv_backend_error_end-.Lv_backend_error,%edx
+    call write_all
+    movl $1,session_view_state+V_RESULT(%rip)
+    jmp 10f
 3:  test $2,%ebx
     je 4f
     cmpl $0,session_workspace_model+W_ENABLED(%rip)
@@ -1135,6 +1169,8 @@ session_view_resize:
 .Lv_error_end:
 .Lv_window_text: .ascii "ztty: cannot open the selected window backend\n"
 .Lv_window_end:
+.Lv_backend_error: .ascii "ztty: window backend connection lost or protocol failed\n"
+.Lv_backend_error_end:
 .Lv_tty_text: .ascii "ztty: terminal attachment requires a terminal on stdin and stdout\n"
 .Lv_tty_end:
 .Lv_clipboard_error: .ascii "ztty: clipboard transfer cancelled (unavailable, invalid, too large or timed out)\n"
@@ -1148,6 +1184,9 @@ session_view_resize:
 .balign 16
 session_view_state: .skip V_SIZE
 session_view_preopened: .skip 4
+session_view_initial_history: .skip 4
+.balign 8
+session_view_initial_anchor: .skip 8
 .Lv_pollfds: .skip 48
 .Lv_read_buffer: .skip 65536
 .balign 8

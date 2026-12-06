@@ -3,8 +3,10 @@
 The READMEs cover installation and common controls:
 [English](../README.md) · [中文](../README.zh-CN.md).
 
-These guides describe 0.6.1 and current main. Dated reports retain the source
-revision and executable they tested; release notes identify published behavior.
+The [assembly runtime guide](assembly.md) describes current Linux x86_64 main.
+Older guides retain the Rust runtime's platform-specific options, including
+EGL/Xft. Dated reports retain the exact source and executable they tested;
+release notes identify published packages separately from source changes.
 
 ## Use ztty
 
@@ -29,11 +31,11 @@ revision and executable they tested; release notes identify published behavior.
 | Reference | Contents |
 | --- | --- |
 | [Architecture](architecture.md) | Terminal model, libraries and resource ownership |
-| [Linux assembly runtime](assembly.md) | ASMR build, direct system calls/X11, supported features and migration limits |
+| [Linux assembly runtime](assembly.md) | ASMR build, direct X11/Wayland, persistent PTYs, Unicode, graphics, reload and bounded resources |
 | [Dependency propagation](dependency-propagation.md) | Consumer ownership, source pins and open integration handoffs |
 | [Default-branch source validation](reports/default-branch-sources-20261121/README.zh-CN.md) | Git dependency sources, shared Cargo outputs, plugins and runtime reload |
 | [Bounded search navigation](reports/search-navigation-20261121/README.zh-CN.md) | Search cache limits, paired navigation measurements and exact-pixel input checks |
-| [Reusable libraries](../README.md#reusable-libraries) | Independent repositories, component responsibilities and release status |
+| [Existing Rust components](../README.md#existing-rust-runtime-and-packages) | Independent repositories and the preserved cross-platform implementation |
 | [Protocols](protocols.md) | Implemented sequences, graphics and platform acceptance |
 | [Session core](session-core.md) | PTY reads, input queues, sizing and ownership |
 | [Native output bytes](native-output-bytes.zh-CN.md) | Lossless MCP output and readable text |
@@ -49,6 +51,7 @@ These reports retain the source, executable and environment used for each run.
 
 | Area | Record |
 | --- | --- |
+| Assembly runtime | [2026-12-06 complete Linux runtime, native acceptance and measurements](benchmarks/assembly-runtime-20261206/README.zh-CN.md) |
 | Assembly preview | [2026-12-06 build, VT throughput and GUI acceptance](benchmarks/assembly-20261206/report.zh-CN.md) |
 | SSH multiplexing | [Persistent sessions and frame measurements](reports/ssh-mux-20261121/README.zh-CN.md) |
 | X11 rendering | [GPU text and complete frames](reports/x11-gpu-20261119/report.zh-CN.md) |

@@ -227,6 +227,34 @@ term_clear_cells:
     orl $0x10000, %eax
     testq %rsi, %rsi
     jz .Lclear_cells_done
+    cmpq $4, %rsi
+    jb .Lclear_cells_loop
+    # Two cells are48 bytes. Build three16-byte vectors once, then erase
+    # whole pairs with three stores. Short boundary repairs stay scalar.
+    movq %rdx, %xmm1
+    pslldq $4, %xmm1
+    movd %eax, %xmm2
+    pslldq $12, %xmm2
+    por %xmm2, %xmm1
+    movdqa %xmm1, %xmm0
+    pslldq $8, %xmm0
+    movl $32, %ecx
+    movd %ecx, %xmm3
+    por %xmm3, %xmm0
+    movdqa %xmm1, %xmm2
+    psrldq $8, %xmm2
+    pslldq $8, %xmm3
+    por %xmm3, %xmm2
+.Lclear_cells_pairs:
+    movdqu %xmm0, (%rdi)
+    movdqu %xmm2, 16(%rdi)
+    movdqu %xmm1, 32(%rdi)
+    addq $48, %rdi
+    subq $2, %rsi
+    cmpq $2, %rsi
+    jae .Lclear_cells_pairs
+    testq %rsi, %rsi
+    jz .Lclear_cells_done
 .Lclear_cells_loop:
     movq $32, 0(%rdi)
     movl $0, 8(%rdi)
@@ -1860,6 +1888,21 @@ term_csi_dispatch:
 .Lcsi_cluster_kept:
     cmpl $0, term_csi_invalid(%rip)
     jne .Lcsi_done
+    movl term_csi_private(%rip), %eax
+    orl term_csi_intermediate(%rip), %eax
+    orl term_csi_colon(%rip), %eax
+    jnz .Lcsi_protocol
+    # The common non-private operations need no extended-protocol dispatch
+    # or colon compaction. Their existing handlers retain all mode semantics.
+    cmpl $'m', %r12d
+    je .Lcsi_sgr
+    cmpl $'H', %r12d
+    je .Lcsi_fast_position
+    cmpl $'K', %r12d
+    je .Lcsi_erase_line
+    cmpl $'r', %r12d
+    je .Lcsi_fast_position
+.Lcsi_protocol:
     call term_protocol_csi
     testl %eax, %eax
     jnz .Lcsi_done
@@ -1936,6 +1979,15 @@ term_csi_dispatch:
     cmpl $'Z', %r12d
     je .Lcsi_tab_back
     jmp .Lcsi_done
+.Lcsi_fast_position:
+    movl term_csi(%rip), %ebx
+    testl %ebx, %ebx
+    jnz .Lcsi_fast_parameter_ready
+    incl %ebx
+.Lcsi_fast_parameter_ready:
+    cmpl $'r', %r12d
+    je .Lcsi_margins
+    jmp .Lcsi_position
 .Lcsi_sgr:
     cmpl $0, term_csi_private(%rip)
     jne .Lcsi_done
@@ -2389,6 +2441,8 @@ term_feed:
     movl term_state(%rip), %eax
     testl %eax, %eax
     jz .Lfeed_ground
+    cmpl $2, %eax
+    je .Lfeed_csi_byte
     cmpl $3, %eax
     je .Lfeed_osc
     cmpl $4, %eax
@@ -2427,6 +2481,30 @@ term_feed:
     cmpl $0x80, %edi
     jae .Lfeed_utf_lead
     leaq -1(%r12), %rbx
+    # SSE2 is part of the x86-64 baseline. Biasing by0x60 maps printable
+    # ASCII into signed bytes[-128,-34], so one comparison finds controls,
+    # DEL and UTF-8 bytes. Every vector load is bounded by the input end.
+    leaq 16(%r12), %rax
+    cmpq %r13, %rax
+    ja .Lfeed_ascii_scan
+    movdqa term_ascii_bias(%rip), %xmm1
+    movdqa term_ascii_limit(%rip), %xmm2
+.Lfeed_ascii_vector:
+    movdqu (%r12), %xmm0
+    paddb %xmm1, %xmm0
+    pcmpgtb %xmm2, %xmm0
+    pmovmskb %xmm0, %eax
+    testl %eax, %eax
+    jnz .Lfeed_ascii_vector_end
+    addq $16, %r12
+    leaq 16(%r12), %rax
+    cmpq %r13, %rax
+    jbe .Lfeed_ascii_vector
+    jmp .Lfeed_ascii_scan
+.Lfeed_ascii_vector_end:
+    bsfl %eax, %eax
+    addq %rax, %r12
+    jmp .Lfeed_ascii_run
 .Lfeed_ascii_scan:
     cmpq %r13, %r12
     jae .Lfeed_ascii_run
@@ -2554,7 +2632,7 @@ term_feed:
     # when it becomes live instead of clearing the whole maximum-size array.
     movb $0, term_csi_sep(%rip)
     movl $0, term_csi(%rip)
-    jmp .Lfeed_next
+    jmp .Lfeed_csi_next
 .Lfeed_osc_start:
     movl $3, term_state(%rip)
     movl $0, term_osc_len(%rip)
@@ -2655,6 +2733,16 @@ term_feed:
     jb .Lfeed_alignment_row
     call term_mark_all
     jmp .Lfeed_next
+.Lfeed_csi_next:
+    cmpq %r13, %r12
+    jae .Lfeed_done
+    movzbl (%r12), %edi
+    incq %r12
+.Lfeed_csi_byte:
+    cmpl $0x20, %edi
+    jb .Lfeed_control
+    cmpl $0x7f, %edi
+    je .Lfeed_csi_next
 .Lfeed_csi:
     cmpl $0x40, %edi
     jb .Lfeed_csi_param
@@ -2679,7 +2767,7 @@ term_feed:
     ja .Lfeed_csi_invalid
     movl %eax, (%rcx,%rdx,4)
     movl $1, term_csi_started(%rip)
-    jmp .Lfeed_next
+    jmp .Lfeed_csi_next
 .Lfeed_csi_separator:
     cmpl $' ', %edi
     je .Lfeed_csi_intermediate
@@ -2711,10 +2799,10 @@ term_feed:
     leaq term_csi(%rip), %rdx
     movl $0, (%rdx,%rax,4)
     movl $1, term_csi_started(%rip)
-    jmp .Lfeed_next
+    jmp .Lfeed_csi_next
 .Lfeed_csi_intermediate:
     movl %edi, term_csi_intermediate(%rip)
-    jmp .Lfeed_next
+    jmp .Lfeed_csi_next
 .Lfeed_csi_private:
     movl $1, %eax
     jmp .Lfeed_csi_marker
@@ -2732,10 +2820,10 @@ term_feed:
     cmpl $0, term_csi_private(%rip)
     jne .Lfeed_csi_invalid
     movl %eax, term_csi_private(%rip)
-    jmp .Lfeed_next
+    jmp .Lfeed_csi_next
 .Lfeed_csi_invalid:
     movl $1, term_csi_invalid(%rip)
-    jmp .Lfeed_next
+    jmp .Lfeed_csi_next
 .Lfeed_osc:
     cmpl $7, %edi
     je .Lfeed_osc_end
@@ -2916,3 +3004,8 @@ term_finish:
     jmp term_put_cp
 .Lfinish_done:
     ret
+
+.section .rodata
+.balign 16
+term_ascii_bias: .fill 16,1,0x60
+term_ascii_limit: .fill 16,1,0xde

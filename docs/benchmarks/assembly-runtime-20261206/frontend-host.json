@@ -1,0 +1,85 @@
+{
+  "binary_sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705",
+  "checks": [
+    {
+      "name": "history search imports retained worker text and paints matching viewport"
+    },
+    {
+      "name": "palette executes font zoom and real PTY geometry changes without leaking UI keys"
+    },
+    {
+      "name": "font reset restores configured cell geometry"
+    },
+    {
+      "name": "context menu consumes the complete right-button gesture"
+    },
+    {
+      "name": "OSC52 native read preserves UTF-8 payload and terminator"
+    },
+    {
+      "name": "OSC52 native set owns actual CLIPBOARD"
+    },
+    {
+      "name": "OSC52 s selector maps to actual PRIMARY"
+    },
+    {
+      "name": "OSC52 ordered selectors return the first available selection"
+    },
+    {
+      "name": "registered native plugin transforms visible text asynchronously into CLIPBOARD",
+      "payload": "plugin result\nsecond line\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+    },
+    {
+      "name": "real ZUI pointer action reaches owning PTY with surface revision and node",
+      "event": {
+        "v": 1,
+        "type": "action",
+        "surface": 409,
+        "rev": 7,
+        "node": 3,
+        "action": "confirm",
+        "event_id": 1
+      }
+    },
+    {
+      "name": "ZUI keyboard activation allocates monotonically increasing worker event IDs",
+      "event": {
+        "v": 1,
+        "type": "action",
+        "surface": 409,
+        "rev": 7,
+        "node": 3,
+        "action": "confirm",
+        "event_id": 2
+      }
+    },
+    {
+      "name": "stale ZUI press after scene replacement is discarded"
+    },
+    {
+      "name": "broker and worker executable reload accepted"
+    },
+    {
+      "name": "same frontend process and child receive valid ZUI action after executable reload",
+      "event": {
+        "v": 1,
+        "type": "action",
+        "surface": 409,
+        "rev": 9,
+        "node": 3,
+        "action": "confirm",
+        "event_id": 3
+      },
+      "window_before": 2097153,
+      "window_after": 2097153
+    },
+    {
+      "name": "scene removal restores ordinary terminal key delivery"
+    },
+    {
+      "name": "native view closes cleanly and reaps owned PTY child",
+      "stderr": ""
+    }
+  ],
+  "ok": true
+}

@@ -94,6 +94,7 @@ session_create_request:
     cmp %r12,%rax
     jne .Lsc_invalid
 4:  creq .Lsc_key_command
+    movl $0,.Lsc_default(%rip)
     test %rax,%rax
     je .Lsc_default_command
     cmpl $J_ARRAY,J_TYPE(%rax)
@@ -123,15 +124,7 @@ session_create_request:
     je .Lsc_invalid
     jmp .Lsc_environment
 .Lsc_default_command:
-    lea .Lsc_shell_env(%rip),%rdi
-    call env_get
-    test %rax,%rax
-    je 1f
-    cmpb $47,(%rax)
-    je 2f
-1:  lea .Lsc_shell(%rip),%rax
-2:  mov %rax,.Lsc_argv(%rip)
-    movq $0,.Lsc_argv+8(%rip)
+    movl $1,.Lsc_default(%rip)
 .Lsc_environment:
     creq .Lsc_key_env
     test %rax,%rax
@@ -159,6 +152,18 @@ session_create_request:
     lea .Lsc_env(%rip),%rax
     mov %rax,process_env(%rip)
 .Lsc_allocate:
+    cmpl $0,.Lsc_default(%rip)
+    je 90f
+    lea .Lsc_shell_env(%rip),%rdi
+    call env_get
+    test %rax,%rax
+    je 91f
+    cmpb $47,(%rax)
+    je 92f
+91: lea .Lsc_shell(%rip),%rax
+92: mov %rax,.Lsc_argv(%rip)
+    movq $0,.Lsc_argv+8(%rip)
+90:
     mov session_registry(%rip),%r15
     lea R_LOCK(%r15),%rdi
     call session_lock
@@ -200,6 +205,7 @@ session_create_request:
     movl $-1,S_FRAME_FD(%rbx)
     movl $-1,S_CHECKPOINT_FD(%rbx)
     movl $-1,S_EXIT(%rbx)
+    movl $-1,S_COMPLETION_FD(%rbx)
     mov R_NEXT_ID(%r15),%rax
     incq R_NEXT_ID(%r15)
     mov %rax,S_ID(%rbx)
@@ -265,6 +271,11 @@ session_create_request:
     mov %rbx,%rdi
     mov session_request_root(%rip),%rsi
     call session_ssh_store
+    test %eax,%eax
+    js .Lsc_fork_error
+    mov %rbx,%rdi
+    mov process_env(%rip),%rsi
+    call session_environment_store
     test %eax,%eax
     js .Lsc_fork_error
     mov $57,%eax
@@ -373,6 +384,7 @@ session_create_request:
     call pty_run
 session_worker_finish:
     movl $0,S_RUNNING(%rbx)
+    call session_completion_publish
     cmpl $1,S_USED(%rbx)
     je .Lsc_worker_failed
     lea S_LOCK(%rbx),%rdi
@@ -429,4 +441,5 @@ session_worker_finish:
 .Lsc_time: .skip 16
 .Lsc_argv: .skip 257*8
 .Lsc_env: .skip 1021*8
+.Lsc_default: .skip 4
 .section .note.GNU-stack,"",@progbits

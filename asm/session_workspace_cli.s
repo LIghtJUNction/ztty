@@ -16,9 +16,30 @@ session_native_view_cli:
     push %rbx
     push %r12
     push %r13
+    mov %edi,%r13d
     cmp $8,%rdi
+    je 91f
+    cmp $10,%rdi
     jne .Lwc_bad
+91:
     mov %rsi,%rbx
+    cmp $10,%r13d
+    jne 92f
+    mov 64(%rbx),%rdi
+    call session_parse_u64
+    cmp $100000,%rax
+    ja .Lwc_bad
+    cmpb $0,(%rdx)
+    jne .Lwc_bad
+    mov %eax,session_view_initial_history(%rip)
+    mov 72(%rbx),%rdi
+    call session_parse_u64
+    cmp $-1,%rax
+    je .Lwc_bad
+    cmpb $0,(%rdx)
+    jne .Lwc_bad
+    mov %rax,session_view_initial_anchor(%rip)
+92:
     mov 24(%rbx),%rdi
     call parse_uint
     test %rax,%rax
@@ -187,6 +208,11 @@ session_workspace_target_join:
     lea .Lwc_created_uri(%rip),%rdi
     mov $256,%edx
     call session_copy_z
+    lea .Lwc_created_uri(%rip),%rdi
+    mov %r12,%rsi
+    call session_launch_wait_prepare
+    test %eax,%eax
+    js .Lwc_join_setup_error
     call json_begin
     wc_text .Lwc_add_request
     mov session_target(%rip),%rdi
@@ -218,10 +244,13 @@ session_workspace_target_join:
     call session_rpc_result
     test %rax,%rax
     jz 5f
-    xor %eax,%eax
+    mov %rax,%rdi
+    call session_launch_wait
     jmp 6f
 5:  mov %rbx,%rdi
     call session_cli_print
+.Lwc_join_setup_error:
+    call session_launch_wait_close
     call json_begin
     wc_text .Lwc_close_request
     lea .Lwc_created_uri(%rip),%rdi

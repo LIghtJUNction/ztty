@@ -14,6 +14,7 @@
 .globl session_workspace_action_result
 .globl session_workspace_runtime_open,session_workspace_window_publish
 .globl session_workspace_apply_size
+.globl session_workspace_sync_control
 .globl session_workspace_input_buffers
 .set session_workspace_input_buffers,.Lws_inputs
 .weak session_workspace_mailbox_open,session_workspace_mailbox_poll
@@ -520,16 +521,28 @@ session_workspace_paint:
 .Lws_paint_saved:
     call session_workspace_save
 .Lws_paint_publish:
-    mov V_SLOT(%rbx),%r8
+    mov V_SLOT(%rbx),%r14
+    lea S_LOCK(%r14),%rdi
+    call session_lock
+    test %eax,%eax
+    js .Lws_paint_next
     mov V_ID(%rbx),%rax
-    cmp S_ID(%r8),%rax
-    jne .Lws_paint_next
+    cmp S_ID(%r14),%rax
+    jne .Lws_paint_unlock
+    mov V_ATTACHMENT(%rbx),%rax
+    cmp S_VIEW_TOKEN(%r14),%rax
+    jne .Lws_paint_unlock
+    cmpl $2,S_USED(%r14)
+    jne .Lws_paint_unlock
     mov P_VISIBLE(%rbx),%eax
-    mov %eax,S_VIEW_VISIBLE(%r8)
+    mov %eax,S_VIEW_VISIBLE(%r14)
     mov P_X(%rbx),%rax
-    mov %rax,S_VIEW_X(%r8)
+    mov %rax,S_VIEW_X(%r14)
     mov P_WIDTH(%rbx),%rax
-    mov %rax,S_VIEW_WIDTH(%r8)
+    mov %rax,S_VIEW_WIDTH(%r14)
+.Lws_paint_unlock:
+    lea S_LOCK(%r14),%rdi
+    call session_unlock
 .Lws_paint_next:
     add $P_SIZE,%rbx
     inc %r13d
@@ -753,6 +766,26 @@ session_workspace_tick:
     jne 3f
     cmpl $0,S_ATTACH(%r8)
     je 3f
+    cmpl $1,session_workspace_model+W_COUNT(%rip)
+    jbe 11f
+    cmpl $0,S_EOF(%r8)
+    je 11f
+    cmpl $0,S_EXIT(%r8)
+    jl 11f
+    mov %r12d,%edi
+    mov $4,%esi
+    call session_workspace_drop
+    mov $1,%r13d
+    jmp 7f
+11: mov S_CONTROL_EPOCH(%r8),%rax
+    cmp P_OWNER_EPOCH(%rbx),%rax
+    je 12f
+    mov %r12d,%edi
+    call session_workspace_load
+    call session_view_check
+    call session_workspace_save
+    mov V_SLOT(%rbx),%r8
+12:
     mov S_FRAME_REV(%r8),%rax
     cmp V_LASTREV(%rbx),%rax
     je 2f
@@ -761,7 +794,17 @@ session_workspace_tick:
     je 6f
     or P_DIRTY(%rbx),%r13d
     jmp 6f
-3:  lea session_workspace_drop(%rip),%rax
+3:  mov V_SLOT(%rbx),%rdi
+    mov V_ID(%rbx),%rsi
+    cmp S_ID(%rdi),%rsi
+    jne 31f
+    cmpl $3,S_USED(%rdi)
+    jne 31f
+    call session_wait_child_exit
+    test %eax,%eax
+    jns 31f
+    movl $1,session_view_state+V_RESULT(%rip)
+31: lea session_workspace_drop(%rip),%rax
     test %rax,%rax
     jz 7f
     mov %r12d,%edi
@@ -796,6 +839,30 @@ session_workspace_tick:
     pop %r12
     pop %rbx
     ret
+
+# Called with the focused slot locked. Input gathered under an earlier owner
+# epoch must not be delivered after another actor acquired and released it.
+session_workspace_sync_control:
+    cmpl $0,session_workspace_model+W_ENABLED(%rip)
+    je 2f
+    mov session_workspace_model+W_LOADED(%rip),%eax
+    cmp $WORKSPACE_PANES,%eax
+    jae 2f
+    imul $P_SIZE,%eax,%eax
+    lea session_workspace_panes(%rip),%rdx
+    add %rax,%rdx
+    mov session_view_state+V_SLOT(%rip),%rax
+    mov S_CONTROL_EPOCH(%rax),%rax
+    cmp P_OWNER_EPOCH(%rdx),%rax
+    je 2f
+    mov %rax,P_OWNER_EPOCH(%rdx)
+    movl $0,V_INPUTLEN(%rdx)
+    movl $0,V_INPUTOFF(%rdx)
+    movl $0,session_view_state+V_INPUTLEN(%rip)
+    movl $0,session_view_state+V_INPUTOFF(%rip)
+    movl $1,session_view_state+V_DIRTY(%rip)
+    movl $1,P_DIRTY(%rdx)
+2:  ret
 
 session_workspace_action:
     push %rbx
@@ -854,13 +921,9 @@ session_workspace_action:
 .Lws_shrink: mov $-50,%edi
 .Lws_adjust: call workspace_tree_adjust; jmp .Lws_action_focus
 .Lws_direction:
-    mov .Lws_action_arg(%rip),%esi
-    mov $1,%edi
-    test $1,%esi
-    jne 1f
-    mov $-1,%edi
-1:  xor %esi,%esi
-    jmp .Lws_cycle
+    mov .Lws_action_arg(%rip),%edi
+    call workspace_tree_direction
+    jmp .Lws_action_focus
 .Lws_take:
     orl $VF_TAKEOVER,session_view_state+V_FLAGS(%rip)
     andl $~VF_OBSERVE,session_view_state+V_FLAGS(%rip)

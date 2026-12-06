@@ -59,6 +59,8 @@ def source_records() -> dict:
         "asmr.toml", "tools/asm_reference.rs", "tools/benchmark_asm.py",
         "Cargo.lock", "build/asm-reference/Cargo.lock",
         "build/asm-reference/Cargo.toml",
+        "asm/plugin/worker.s", "shell/ztty.bash", "shell/ztty.zsh",
+        "shell/ztty.fish", "shell/ztty.nu",
     )}
     for pattern in ("*.s", "*.inc", "*.sh"):
         paths.update((ROOT / "asm").glob(pattern))
@@ -101,6 +103,54 @@ def cpu_model() -> str:
     return platform.processor() or "not reported"
 
 
+def compiler_environment(env: dict[str, str]) -> list[dict]:
+    """Record relevant overrides without leaking paths embedded in flags."""
+    names = {"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER",
+             "RUSTC_WORKSPACE_WRAPPER", "RUSTC_BOOTSTRAP", "CARGO_INCREMENTAL",
+             "CARGO_BUILD_TARGET", "CARGO_BUILD_RUSTFLAGS", "CARGO_TARGET_DIR"}
+    result = []
+    for name, value in sorted(env.items()):
+        if name in names or name.startswith(("CARGO_PROFILE_RELEASE_", "CARGO_TARGET_")):
+            data = value.encode()
+            result.append({"name": name, "bytes": len(data),
+                           "sha256": hashlib.sha256(data).hexdigest()})
+    return result
+
+
+def cargo_executable(messages: str, manifest: Path, source: Path) -> tuple[Path, dict]:
+    """Use Cargo's actual output, including a configured shared target directory."""
+    matches = []
+    completed = False
+    for line in messages.splitlines():
+        if not line.strip():
+            continue
+        event = json.loads(line)
+        if event.get("reason") == "build-finished":
+            completed = event.get("success") is True
+        if event.get("reason") != "compiler-artifact":
+            continue
+        target = event.get("target", {})
+        if target.get("name") != "ztty-asm-reference" or target.get("kind") != ["bin"]:
+            continue
+        if Path(event["manifest_path"]).resolve() != manifest.resolve():
+            raise RuntimeError("Cargo reported the reference target from another manifest")
+        if Path(target["src_path"]).resolve() != source.resolve():
+            raise RuntimeError("Cargo reported the reference target from another adapter")
+        executable = event.get("executable")
+        if not isinstance(executable, str) or not executable:
+            raise RuntimeError("Cargo did not provide the reference executable")
+        profile = event.get("profile", {})
+        if profile.get("opt_level") != "3" or profile.get("test") is not False:
+            raise RuntimeError("Cargo reference artifact is not the requested optimized binary")
+        matches.append((Path(executable).resolve(), profile))
+    if not completed or len(matches) != 1:
+        raise RuntimeError(f"Cargo must report one successful reference binary, got {len(matches)}")
+    executable, profile = matches[0]
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        raise RuntimeError("Cargo's reported reference executable is missing or not executable")
+    return executable, profile
+
+
 def locked_zterm(lock: Path) -> str:
     packages = tomllib.loads(lock.read_text())["package"]
     return next(p["source"] for p in packages if p["name"] == "zterm")
@@ -140,17 +190,42 @@ strip = "debuginfo"
                                            cwd=REFERENCE_DIR, env=env, text=True).strip()
     cargo_version = subprocess.check_output([args.cargo, "--version"],
                                            cwd=REFERENCE_DIR, env=env, text=True).strip()
-    subprocess.run([args.cargo, "build", "--release", "--manifest-path",
-                    str(REFERENCE_DIR / "Cargo.toml")], env=env, check=True)
+    command = [args.cargo, "build", "--release", "--manifest-path", "Cargo.toml",
+               "--message-format=json-render-diagnostics"]
+    result = subprocess.run(command, cwd=REFERENCE_DIR, env=env, check=True,
+                            stdout=subprocess.PIPE, text=True)
+    produced, cargo_profile = cargo_executable(result.stdout,
+                                              REFERENCE_DIR / "Cargo.toml",
+                                              ROOT / "tools/asm_reference.rs")
     dependencies = verify_dependency_pins(ROOT / "Cargo.lock", REFERENCE_DIR / "Cargo.lock")
+    produced_record = file_record(produced)
+    if produced != REFERENCE.resolve():
+        REFERENCE.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(prefix=".reference-", dir=REFERENCE.parent,
+                                         delete=False) as temporary:
+            staging = Path(temporary.name)
+        try:
+            shutil.copy2(produced, staging)
+            if file_record(staging) != produced_record:
+                raise RuntimeError("Cargo reference artifact changed while copying")
+            staging.replace(REFERENCE)
+        finally:
+            staging.unlink(missing_ok=True)
+    if file_record(REFERENCE) != produced_record or file_record(produced) != produced_record:
+        raise RuntimeError("reference binary does not match Cargo's produced artifact")
     metadata = {
-        "schema_version": 1,
+        "schema_version": 2,
         "prepared_utc": utc(),
         "compiler": {"version": rustc_version.splitlines()[0], "verbose": rustc_version},
         "cargo_version": cargo_version,
         "profile": PROFILE,
-        "command": ["cargo", "build", "--release", "--manifest-path",
-                    "build/asm-reference/Cargo.toml"],
+        "command": ["cargo", *command[1:]],
+        "working_directory": "build/asm-reference",
+        "cargo_profile": cargo_profile,
+        "compiler_environment": compiler_environment(env),
+        "environment_values": "SHA256 identities; raw values omitted because flags may contain private paths",
+        "produced_artifact": produced_record,
+        "artifact_copied_to_standard_location": produced != REFERENCE.resolve(),
         "binary": file_record(REFERENCE),
         "adapter": file_record(ROOT / "tools/asm_reference.rs"),
         "manifest": file_record(REFERENCE_DIR / "Cargo.toml"),
@@ -176,18 +251,23 @@ def corpora() -> dict[str, bytes]:
     }
 
 
-def command(binary: Path, variant: str, dump: bool) -> list[str]:
+def command(binary: Path, variant: str, dump: bool,
+            config: Path | None = None) -> list[str]:
     result = [str(binary), "--dump-json" if dump else "--bench"]
     if variant == "assembly":
-        result += ["--geometry", "80x24", "--read-size", "65536", "--scrollback", "100000"]
+        if config is None:
+            raise RuntimeError("assembly measurements require an explicit empty regular config file")
+        result += ["--config", str(config), "--geometry", "80x24",
+                   "--read-size", "65536", "--scrollback", "100000"]
     return result
 
 
-def invoke(binary: Path, variant: str, data: Path, dump: bool = False) -> tuple[dict, dict]:
+def invoke(binary: Path, variant: str, data: Path, dump: bool = False,
+           *, config: Path | None = None) -> tuple[dict, dict]:
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     started = time.perf_counter_ns()
     with data.open("rb") as source:
-        result = subprocess.run(command(binary, variant, dump), stdin=source,
+        result = subprocess.run(command(binary, variant, dump, config), stdin=source,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 timeout=120, check=True)
     elapsed_ns = time.perf_counter_ns() - started
@@ -248,7 +328,9 @@ def main() -> None:
         parser.error("missing reference build metadata; run --prepare-reference first")
     reference_build = json.loads(args.reference_metadata.read_text())
     expected_build = {
+        "schema_version": 2,
         "binary": file_record(binaries["rust"]),
+        "produced_artifact": file_record(binaries["rust"]),
         "adapter": file_record(ROOT / "tools/asm_reference.rs"),
         "manifest": file_record(REFERENCE_DIR / "Cargo.toml"),
         "project_lock": file_record(ROOT / "Cargo.lock"),
@@ -290,6 +372,7 @@ def main() -> None:
         "logical_cpus": os.cpu_count(),
         "cpu_affinity": sorted(os.sched_getaffinity(0)),
         "grid": [80, 24],
+        "configuration": "built-in defaults via an empty regular config file; no user config; reference Theme explicitly matches",
         "read_chunk_bytes": 65536,
         "history_cell_budget_bytes": 8 * 1024 * 1024,
         "cell_bytes": native_cell_bytes,
@@ -325,6 +408,10 @@ def main() -> None:
         "summary": [],
     }
     with tempfile.TemporaryDirectory(prefix="ztty-vt-benchmark-") as work:
+        config = Path(work) / "empty-config.toml"
+        config.write_bytes(b"")
+        config.chmod(0o400)
+        report["assembly_config"] = file_record(config)
         for name, unit in corpora().items():
             if args.case and name != args.case:
                 continue
@@ -341,7 +428,7 @@ def main() -> None:
             report["corpora"][name] = {**file_record(data), "unit_bytes": len(unit),
                                       "unit_sha256": hashlib.sha256(unit).hexdigest(),
                                       "repetitions": count}
-            screens = {variant: snapshot(invoke(binary, variant, data, True)[0])
+            screens = {variant: snapshot(invoke(binary, variant, data, True, config=config)[0])
                        for variant, binary in binaries.items()}
             if screens["assembly"] != screens["rust"]:
                 a, b = screens["assembly"], screens["rust"]
@@ -350,7 +437,7 @@ def main() -> None:
             # One warm-up each, followed by alternating AB/BA order.
             checksums = {}
             for variant, binary in binaries.items():
-                output, _ = invoke(binary, variant, data)
+                output, _ = invoke(binary, variant, data, config=config)
                 checksums[variant] = output["checksum"]
                 if output["bytes"] != expected_bytes:
                     raise RuntimeError(f"{variant} consumed the wrong byte count")
@@ -360,7 +447,7 @@ def main() -> None:
             for repeat in range(args.rounds):
                 order = ["assembly", "rust"] if repeat % 2 == 0 else ["rust", "assembly"]
                 for variant in order:
-                    output, timing = invoke(binaries[variant], variant, data)
+                    output, timing = invoke(binaries[variant], variant, data, config=config)
                     if output["bytes"] != expected_bytes or output["checksum"] != checksums[variant]:
                         raise RuntimeError(f"{name}/{variant}: non-repeatable final state")
                     rate = expected_bytes / (timing["wall_ns"] / 1e9) / (1024 * 1024)
@@ -377,6 +464,8 @@ def main() -> None:
             for variant, binary in binaries.items():
                 if file_record(binary) != binary_records[variant]:
                     raise RuntimeError(f"{variant} binary changed during the measurement")
+            if file_record(config) != report["assembly_config"]:
+                raise RuntimeError("assembly config changed during the measurement")
             print(json.dumps(summary), flush=True)
             data.unlink()
     if source_records() != sources:

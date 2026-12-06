@@ -282,6 +282,47 @@ class Model(unittest.TestCase):
                            self.val("term_keyboard_flags"), self.val("term_focus_events")))
         self.assertTrue(all(state == states[0] for state in states))
 
+    def test_ascii_runs_stop_at_every_nonprintable_byte(self):
+        # A one-byte feed cannot use a multi-byte scanner. Compare its complete
+        # terminal state against unaligned runs containing every possible byte.
+        def state():
+            return (tuple(C.string_at(self.lib.term_row(y), 80 * 24) for y in range(4)),
+                    tuple(self.val(n) for n in ("term_cursor_x", "term_cursor_y", "term_wrap",
+                          "term_state", "term_utf_left", "term_utf_cp", "term_modes")), self.replies())
+        for byte in range(256):
+            source = b"a" * (17 + byte % 16) + bytes([byte]) + b"Z" * 35
+            self.lib.term_init(80, 4)
+            self.setval("reply_len", 0, C.c_size_t)
+            self.feed(source, chunk=1)
+            expected = state()
+            self.lib.term_init(80, 4)
+            self.setval("reply_len", 0, C.c_size_t)
+            self.feed(source)
+            self.assertEqual(state(), expected, f"byte {byte:02x}")
+
+    def test_csi_short_sequences_do_not_reuse_old_parameters(self):
+        self.feed(b"\33[" + b";".join([b"1"] * 32) + b"m\33[3;12H\33[H")
+        self.assertEqual((self.val("term_cursor_x"), self.val("term_cursor_y")), (0, 0))
+        self.feed(b"\33[38:2::12:34:56mA\33[;31mB\33[mC")
+        self.assertEqual([self.cell(i)[3] for i in range(3)], [0x0c2238, 0xcd3131, 0xe1e7f0])
+        self.assertEqual(self.cell(2)[5] & 511, 0)
+        self.feed(b"\33[=8;2u\33[=1u")
+        self.assertEqual(self.val("term_keyboard_flags"), 1)
+        self.feed(b"\33[2;4r\33[r\33[;H")
+        self.assertEqual((self.val("term_top"), self.val("term_bottom")), (0, 3))
+        self.assertEqual((self.val("term_cursor_x"), self.val("term_cursor_y")), (0, 0))
+
+    def test_combining_update_preserves_style_and_destructive_wrap_rules(self):
+        self.lib.term_init(4, 3)
+        self.feed("abcdefgh\33[1;4Hd\u0301")
+        self.assertEqual(self.cluster(3), "d\u0301")
+        self.assertEqual(self.lib.term_row_wrap_columns(0), 0)
+        self.lib.term_init(20, 4)
+        self.feed("\33[1;31me\33[0m\u0301\u0308X")
+        self.assertEqual(self.cluster(0), "e\u0301\u0308")
+        self.assertEqual((self.cell(0)[3], self.cell(0)[5] & 511), (0xcd3131, 1))
+        self.assertEqual((self.cell(1)[3], self.cell(1)[5] & 511), (0xe1e7f0, 0))
+
     def test_unicode17_complete_grapheme_boundaries(self):
         checks = 0
         for line in pathlib.Path(__file__).with_name("grapheme_break.txt").read_text().splitlines():

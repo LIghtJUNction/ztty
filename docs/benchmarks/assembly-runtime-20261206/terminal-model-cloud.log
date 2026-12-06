@@ -1,0 +1,48 @@
+test_alternate47_retains_cache (__main__.Model.test_alternate47_retains_cache) ... ok
+test_ascii_runs_stop_at_every_nonprintable_byte (__main__.Model.test_ascii_runs_stop_at_every_nonprintable_byte) ... ok
+test_checkpoint_cancels_partial_clipboard_only_after_success (__main__.Model.test_checkpoint_cancels_partial_clipboard_only_after_success) ... ok
+test_checkpoint_corrupt_rejected_without_mutation (__main__.Model.test_checkpoint_corrupt_rejected_without_mutation) ... ok
+test_checkpoint_edit_resize_sequence (__main__.Model.test_checkpoint_edit_resize_sequence) ... ok
+test_checkpoint_every_parser_boundary (__main__.Model.test_checkpoint_every_parser_boundary) ... ok
+test_checkpoint_large_lazy_history (__main__.Model.test_checkpoint_large_lazy_history) ... ok
+test_checkpoint_primary_alternate_and_metadata (__main__.Model.test_checkpoint_primary_alternate_and_metadata) ... ok
+test_clipboard_stream_full_body_and_cancellation (__main__.Model.test_clipboard_stream_full_body_and_cancellation) ... ok
+test_cluster_cap_and_overflow (__main__.Model.test_cluster_cap_and_overflow) ... ok
+test_color_queries_match_terminator (__main__.Model.test_color_queries_match_terminator) ... ok
+test_combining_update_preserves_style_and_destructive_wrap_rules (__main__.Model.test_combining_update_preserves_style_and_destructive_wrap_rules) ... ok
+test_command_ranges_survive_reflow_and_line_base_retreat (__main__.Model.test_command_ranges_survive_reflow_and_line_base_retreat) ... ok
+test_command_text_complete_clusters_and_limits (__main__.Model.test_command_text_complete_clusters_and_limits) ... ok
+test_complete_clusters_all_byte_splits (__main__.Model.test_complete_clusters_all_byte_splits) ... ok
+test_csi_short_sequences_do_not_reuse_old_parameters (__main__.Model.test_csi_short_sequences_do_not_reuse_old_parameters) ... ok
+test_cwd_links_and_invalid_utf8 (__main__.Model.test_cwd_links_and_invalid_utf8) ... ok
+test_decrqm_and_input_modes (__main__.Model.test_decrqm_and_input_modes) ... ok
+test_dynamic_theme_and_exact_color_provenance (__main__.Model.test_dynamic_theme_and_exact_color_provenance) ... ok
+test_frame_visible_history_dense_metadata_and_offsets (__main__.Model.test_frame_visible_history_dense_metadata_and_offsets) ... ok
+test_graphics_stream_arbitrary_chunks_and_cancel (__main__.Model.test_graphics_stream_arbitrary_chunks_and_cancel) ... ok
+test_height_resize_retains_cursor_and_history (__main__.Model.test_height_resize_retains_cursor_and_history) ... ok
+test_history_limit_retain_newest_and_disable (__main__.Model.test_history_limit_retain_newest_and_disable) ... ok
+test_hyperlink_and_underline_follow_clusters (__main__.Model.test_hyperlink_and_underline_follow_clusters) ... ok
+test_kitty_keyboard_per_screen_stack (__main__.Model.test_kitty_keyboard_per_screen_stack) ... ok
+test_kitty_stack_bounded (__main__.Model.test_kitty_stack_bounded) ... ok
+test_late_width_growth_and_single_column (__main__.Model.test_late_width_growth_and_single_column) ... ok
+test_placeholder_ids_are_raw_and_never_hyperlinks (__main__.Model.test_placeholder_ids_are_raw_and_never_hyperlinks) ... ok
+test_protocol_chunk_invariance (__main__.Model.test_protocol_chunk_invariance) ... ok
+test_reflow_addressed_cursor_clips_lower_tail (__main__.Model.test_reflow_addressed_cursor_clips_lower_tail) ... ok
+test_reflow_delayed_wrap_and_saved_cursor (__main__.Model.test_reflow_delayed_wrap_and_saved_cursor) ... ok
+test_reflow_history_limit_does_not_reassign_evicted_image (__main__.Model.test_reflow_history_limit_does_not_reassign_evicted_image) ... ok
+test_reflow_preserves_hard_lines_and_clusters (__main__.Model.test_reflow_preserves_hard_lines_and_clusters) ... ok
+test_reflow_primary_separate_from_alternate_grid (__main__.Model.test_reflow_primary_separate_from_alternate_grid) ... ok
+test_sgr_colon_groups (__main__.Model.test_sgr_colon_groups) ... ok
+test_sgr_keeps_cluster_and_style (__main__.Model.test_sgr_keeps_cluster_and_style) ... ok
+test_shell_records_explicit (__main__.Model.test_shell_records_explicit) ... ok
+test_sixel_cursor_modes (__main__.Model.test_sixel_cursor_modes) ... ok
+test_size_queries (__main__.Model.test_size_queries) ... ok
+test_tabs_and_repeat (__main__.Model.test_tabs_and_repeat) ... ok
+test_unicode17_complete_grapheme_boundaries (__main__.Model.test_unicode17_complete_grapheme_boundaries) ... ok
+test_utf8_accessor_insufficient_capacity_is_atomic (__main__.Model.test_utf8_accessor_insufficient_capacity_is_atomic) ... ok
+test_xtgettcap_bounded (__main__.Model.test_xtgettcap_bounded) ... ok
+
+----------------------------------------------------------------------
+Ran 43 tests in 0.288s
+
+OK

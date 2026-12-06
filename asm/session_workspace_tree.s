@@ -5,6 +5,7 @@
 .globl workspace_tree_reset,workspace_tree_add,workspace_tree_remove
 .globl workspace_tree_focus,workspace_tree_tab,workspace_tree_cycle
 .globl workspace_tree_adjust,workspace_tree_place,workspace_tree_list
+.globl workspace_tree_direction
 .globl session_workspace_model,session_workspace_nodes,session_workspace_tabs
 .globl session_workspace_panes,workspace_tree_order,workspace_tree_order_count
 
@@ -570,6 +571,91 @@ workspace_tree_place:
     movl $1,P_VISIBLE(%r9)
     mov session_workspace_model+W_ACTIVE(%rip),%eax
     mov %eax,P_TAB(%r9)
+    ret
+
+# Nearest visible pane center in the requested half-plane. No wrapping across
+# a window edge; hidden tabs and maximized-away panes are never candidates.
+workspace_tree_direction:
+    push %rbx
+    push %r12
+    push %r13
+    push %r14
+    push %r15
+    cmp $3,%edi
+    ja 8f
+    mov %edi,%r12d
+    mov session_workspace_model+W_FOCUS(%rip),%ebx
+    cmp $WORKSPACE_PANES,%ebx
+    jae 8f
+    imul $P_SIZE,%ebx,%eax
+    lea session_workspace_panes(%rip),%r8
+    add %rax,%r8
+    mov P_X(%r8),%r13d
+    add %r13d,%r13d
+    add P_WIDTH(%r8),%r13d
+    mov P_Y(%r8),%r14d
+    add %r14d,%r14d
+    add P_HEIGHT(%r8),%r14d
+    mov $-1,%r15
+    xor %r9d,%r9d
+    lea session_workspace_panes(%rip),%r8
+1:  cmpl $0,P_VISIBLE(%r8)
+    je 6f
+    cmpl $-1,P_NODE(%r8)
+    je 6f
+    cmp session_workspace_model+W_FOCUS(%rip),%r9d
+    je 6f
+    mov P_X(%r8),%edx
+    add %edx,%edx
+    add P_WIDTH(%r8),%edx
+    sub %r13d,%edx
+    mov P_Y(%r8),%ecx
+    add %ecx,%ecx
+    add P_HEIGHT(%r8),%ecx
+    sub %r14d,%ecx
+    cmp $2,%r12d
+    jae 3f
+    test %edx,%edx
+    je 6f
+    cmp $0,%r12d
+    jne 2f
+    test %edx,%edx
+    jns 6f
+    jmp 5f
+2:  test %edx,%edx
+    js 6f
+    jmp 5f
+3:  test %ecx,%ecx
+    je 6f
+    cmp $2,%r12d
+    jne 4f
+    test %ecx,%ecx
+    jns 6f
+    jmp 5f
+4:  test %ecx,%ecx
+    js 6f
+5:  movslq %edx,%rax
+    imul %rax,%rax
+    movslq %ecx,%rdx
+    imul %rdx,%rdx
+    add %rdx,%rax
+    cmp %r15,%rax
+    jae 6f
+    mov %rax,%r15
+    mov %r9d,%ebx
+6:  add $P_SIZE,%r8
+    inc %r9d
+    cmp $WORKSPACE_PANES,%r9d
+    jb 1b
+    mov %ebx,session_workspace_model+W_FOCUS(%rip)
+    xor %eax,%eax
+    jmp 9f
+8:  mov $-22,%eax
+9:  pop %r15
+    pop %r14
+    pop %r13
+    pop %r12
+    pop %rbx
     ret
 
 .section .bss

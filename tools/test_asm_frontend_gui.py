@@ -127,7 +127,7 @@ def main():
         check('real ZUI pointer action reaches owning PTY with surface revision and node',first.get('type')=='action' and first.get('surface')==409 and first.get('rev')==7 and first.get('node')==3,event=first)
         d.key(w,0xff09);d.key(w,0xff0d)
         second=d.wait(lambda:actions() if len(actions())>=2 else None)[-1]
-        check('ZUI keyboard activation allocates monotonically increasing worker event IDs',second.get('id',0)>first.get('id',0),event=second)
+        check('ZUI keyboard activation allocates monotonically increasing worker event IDs',second.get('event_id',0)>first.get('event_id',0),event=second)
         # A stale down/up pair across a scene revision is consumed with no action.
         before_stale=read();d.mouse(w,4,1,65,110);output(scene(8));d.mouse(w,5,1,65,110);time.sleep(.08)
         check('stale ZUI press after scene replacement is discarded',read()==before_stale)
@@ -141,9 +141,9 @@ def main():
         assert Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19]==birth
         output(scene(9));before=read();d.mouse(w,4,1,65,110);d.mouse(w,5,1,65,110)
         after=d.wait(lambda:actions())[-1]
-        check('same frontend process and child receive valid ZUI action after executable reload',after.get('rev')==9 and after.get('id',0)>second.get('id',0),event=after,window_before=before_window,window_after=w)
+        check('same frontend process and child receive valid ZUI action after executable reload',after.get('rev')==9 and after.get('event_id',0)>second.get('event_id',0),event=after,window_before=before_window,window_after=w)
         # Remove scene and verify ordinary child input is restored.
-        output(b'\x1b_ZUI;1;{"v":1,"op":"clear","surface":409,"rev":10}\x1b\\')
+        output(b'\x1b_ZUI;1;{"v":1,"op":"clear","surface":409,"rev":10,"base_rev":9}\x1b\\')
         before=read();d.key(w,ord('z'));d.wait(lambda:read()==before+b'z')
         check('scene removal restores ordinary terminal key delivery')
         d.close_window(w);assert app.wait(timeout=5)==0

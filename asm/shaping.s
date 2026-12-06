@@ -196,8 +196,14 @@ font_shape:
     testl $SH_CHANGED,60(%r12)
     jz .Lshape_zero_advance
 .Lshape_mark_advance:
+    # Sinhala follows the USE mark-width convention: zero GDEF marks before
+    # GPOS, even when the font gives their alternate a nonzero hmtx advance.
+    # Other Indic script models retain their nominal mark widths.
+    cmpl $10,sh_indic_active(%rip)
+    je .Lshape_gdef_mark_advance
     cmpl $0,sh_indic_active(%rip)
     jne .Lshape_nominal_advance
+.Lshape_gdef_mark_advance:
     movq sh_gdef_class(%rip),%rdi
     movl (%r12),%esi
     call sh_class

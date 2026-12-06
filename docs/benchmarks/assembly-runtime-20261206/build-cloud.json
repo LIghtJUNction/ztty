@@ -1,0 +1,869 @@
+{
+  "schema_version": 1,
+  "timestamp_utc": "2026-12-06T05:00:24.420368+00:00",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "cpu_affinity": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "command": [
+    "asmr",
+    "build",
+    "--release"
+  ],
+  "rounds": 11,
+  "cache": "no object cache for complete builds; filesystem/page caches not flushed",
+  "one_object": "remove only generated asm/main.o; assembler and linker rerun",
+  "tools": {
+    "asmr": "asmr 0.10.15 (x86_64-linux, pure x86_64 assembly, zero libc)",
+    "as": "GNU assembler (GNU Binutils for Debian) 2.44",
+    "ld": "GNU ld (GNU Binutils for Debian) 2.44"
+  },
+  "tool_binaries": {
+    "asmr": {
+      "bytes": 217176,
+      "sha256": "ffdef1452c894183774aeac33cb4c77bdc89d82952162a0af43f8ef17b67d192"
+    },
+    "as": {
+      "bytes": 795184,
+      "sha256": "07dd8551ea0aa065975e4dddb8e1bb7dc308d12d54eca22c3858db79467c7cb9"
+    },
+    "ld": {
+      "bytes": 1861256,
+      "sha256": "d2766988b6a1b1d1518cdc09242e726d1f24e151e16410ada3092b11ffd9081b"
+    }
+  },
+  "binary": {
+    "bytes": 686248,
+    "sha256": "0b959a1f0b7b011fcc41fb8623512b076c4d56c009eb63020b10d168f697906f"
+  },
+  "sources": {
+    "asm/actions.inc": {
+      "bytes": 921,
+      "sha256": "28d75abba0251f7626ca03ca47097f3772775a035c068063c844e96782e2b8f9"
+    },
+    "asm/bidi.s": {
+      "bytes": 26639,
+      "sha256": "d528e0afc8d0c6fd69c20be51a349b04ff2af3ef014dc16f1d6485ed2f2fc2ff"
+    },
+    "asm/build.sh": {
+      "bytes": 3811,
+      "sha256": "e6fe076d123a5a516a2a5b989fba39a61316c11140b437cfc21f7c84e1d108bb"
+    },
+    "asm/checkpoint.s": {
+      "bytes": 41103,
+      "sha256": "cfc1e454477143978669ab362d470057753dadc8e9ba087c1bcff248c4e32f00"
+    },
+    "asm/clipboard_protocol.s": {
+      "bytes": 8906,
+      "sha256": "20a9d818e824b716e6c9d9d5d0a33080e7454bee353647630de540c39398c402"
+    },
+    "asm/common.s": {
+      "bytes": 6684,
+      "sha256": "9cba68d72adeafd1534ebd4f86f1ecc8dce7dab9edbe91474c0d97e5fac090f2"
+    },
+    "asm/compose.inc": {
+      "bytes": 27280,
+      "sha256": "96a1c0a40919f53352f0d7d502b0cb2cea7f1934ea9b1488278826b4da1d988d"
+    },
+    "asm/compound_text.s": {
+      "bytes": 14611,
+      "sha256": "95de96ed5e096982d3878a3e18aadd33773c91bc66dd34277dfb867918565e66"
+    },
+    "asm/compound_text_data.inc": {
+      "bytes": 264320,
+      "sha256": "ea10bd5093c8629504cbc8559e7d9d447ce955d193a6c23d049d0274aba68e9d"
+    },
+    "asm/config.inc": {
+      "bytes": 620,
+      "sha256": "d5e6d1ee186c379323e84e0af317823a710fcb2077f9e8be3a82d983f94fca06"
+    },
+    "asm/config.s": {
+      "bytes": 11028,
+      "sha256": "421bd3fa6c64b523ca4005f8404b50e0f61a898004f97f2a7d45bd4ed50a348c"
+    },
+    "asm/config_actions.s": {
+      "bytes": 4275,
+      "sha256": "ae81c747aa0c3ed2123710ce9e5345e228ac480ea13c6166567892ad3989f447"
+    },
+    "asm/config_bindings.s": {
+      "bytes": 6800,
+      "sha256": "019dff25572173791f9b8ec7477fb7c0af7d5c0cfaa7c6823d79bc61ab8954ed"
+    },
+    "asm/config_io.s": {
+      "bytes": 10260,
+      "sha256": "e7eef62c6cc22089b05ba58a08b06d0603513e60aaa77f4c9632a7382c8a84da"
+    },
+    "asm/config_state.s": {
+      "bytes": 8670,
+      "sha256": "12c83c327741f24686d35cdf4d23100b286838b7cc0ce98efc3de08719a55f00"
+    },
+    "asm/font.inc": {
+      "bytes": 1745,
+      "sha256": "8e7f0f80918d45cd84632c06ec71ad70e036bf6a4e99a7421a05572e31ff23bb"
+    },
+    "asm/font.s": {
+      "bytes": 37888,
+      "sha256": "6c796d3364b2a1fd5bde03e558ff91e3a3fd10bdb35345286db14b0d933be067"
+    },
+    "asm/font_bitmap.inc": {
+      "bytes": 26657,
+      "sha256": "afe3a9c866af64a28241a4727feb5d2dec11593a2cfc88486a9f3d321d2876d8"
+    },
+    "asm/font_cff.inc": {
+      "bytes": 26720,
+      "sha256": "9882bf6e8b01d59b6139622769ae96916689dc76a768a038348f17f6a977ec96"
+    },
+    "asm/frontend_image.s": {
+      "bytes": 4858,
+      "sha256": "8008a1cf1101fc06ba8047e40b611ad1f39f2c0e547a20f5ed46761a6c3d7d9b"
+    },
+    "asm/frontend_scene.s": {
+      "bytes": 20717,
+      "sha256": "61214d7aad641db7ab65b93a55431b4431061d67b8118c33f4b0792e720c8ad8"
+    },
+    "asm/frontend_search.inc": {
+      "bytes": 9522,
+      "sha256": "95cc369e4d9c0f2721490e7ec7d8f96635d721555cf931c7799fac2c0590d353"
+    },
+    "asm/frontend_ui.s": {
+      "bytes": 17622,
+      "sha256": "c6e2d23acaa799f475e32e5e960d4849f0a9965e4ebbbee1dfcc03264d8f1bec"
+    },
+    "asm/frontend_ui_labels.inc": {
+      "bytes": 2590,
+      "sha256": "c1e8af77bf2d3fda3397cb6e99f35086a0f9a9414bf4bb9e2cae40bdc6b01935"
+    },
+    "asm/frontend_ui_paint.inc": {
+      "bytes": 7550,
+      "sha256": "7c0fc608c752ca0395a10862e5c361f7fd453e5fa015b4ac6843482fceea90fa"
+    },
+    "asm/frontend_ui_services.inc": {
+      "bytes": 17882,
+      "sha256": "7f61e6505f9198bc299546a077dc9b8c3e87e47dfcbd7b4b04dce77ebe90764a"
+    },
+    "asm/frontend_ui_state.s": {
+      "bytes": 1110,
+      "sha256": "d26f87895499f5921ab211a251b04c239ad990dee634d5c88975ac8ca7e48f6b"
+    },
+    "asm/grapheme.s": {
+      "bytes": 30209,
+      "sha256": "7f5112fb6c70c355ab97de9fec03bc829f1c7440102f78efd594577a8150dd73"
+    },
+    "asm/graphics.inc": {
+      "bytes": 2298,
+      "sha256": "12b07d9f7e740c84c08353c89ea5f2dd71a45ea734524911be2a1c588387877c"
+    },
+    "asm/graphics.s": {
+      "bytes": 21518,
+      "sha256": "c29ab8379e14610874bc3de656e0d312032cf0a313bceda43e61ea03efc82ee4"
+    },
+    "asm/graphics_animation.s": {
+      "bytes": 19975,
+      "sha256": "510851a12356e956f74be5459633430a41f04eee75d183152fa82a25c9498285"
+    },
+    "asm/graphics_checkpoint.s": {
+      "bytes": 25449,
+      "sha256": "49371ce3636bfa20b1683e4c4263f59a330b700fef2a011b495aa3262f7fe656"
+    },
+    "asm/graphics_diacritics.inc": {
+      "bytes": 2563,
+      "sha256": "fc751ad9f6eb9f2e747ab3046ead41fae76cef69d39a0d16a0f4dee59d8029a2"
+    },
+    "asm/graphics_event.s": {
+      "bytes": 12276,
+      "sha256": "ed76de2247ef96cf2d58eff4938d69a80a63616f276984ffd588f8c789c93c67"
+    },
+    "asm/graphics_inspect.s": {
+      "bytes": 4298,
+      "sha256": "4341c025ce29e453e8c4609f92aca8e77a02b9fb2aabac0481a045a1617793db"
+    },
+    "asm/graphics_io.s": {
+      "bytes": 8532,
+      "sha256": "98016418242fe6649d5b6d08fdff74f87bd24d108642056c4503a0c23b2ef8b6"
+    },
+    "asm/graphics_paint.s": {
+      "bytes": 8114,
+      "sha256": "54361537cc05292dbce4c2b19f2fed3999579eda68f426381f5efd81c2ea526a"
+    },
+    "asm/graphics_placeholder.s": {
+      "bytes": 10553,
+      "sha256": "c69647c7becac5342e634f96fc5a2b5b04ffa5da2394f2c3f3a9a27d75f538d8"
+    },
+    "asm/graphics_query.s": {
+      "bytes": 4267,
+      "sha256": "33d483f65b154a00ff932987a276e8e0d5dca6dd70d32e1eeffb0c57b6bfa4ad"
+    },
+    "asm/graphics_scene.s": {
+      "bytes": 14550,
+      "sha256": "bcaf8f035ea6fd47433b672e7a1c26e0be20c503275249cf45ffaa1238992823"
+    },
+    "asm/graphics_sixel.s": {
+      "bytes": 3474,
+      "sha256": "681ecaf7f27accd2fdf0852b3ca8bcb33c4385275f35238085821112104e2825"
+    },
+    "asm/inflate.s": {
+      "bytes": 11499,
+      "sha256": "ba0acabbb77092da236d98bbb4dc2e63b2ccf19472115e9a6e684508e1bf0a5b"
+    },
+    "asm/input.s": {
+      "bytes": 17219,
+      "sha256": "040afb3dfc17451a65e16793629dda819eaa64d008c1309e8ccc2588813f81cc"
+    },
+    "asm/keysyms.inc": {
+      "bytes": 385535,
+      "sha256": "641b8281f17bdb65e65245764af3e5173a0a82064d1bf9bd655660132838713e"
+    },
+    "asm/keysyms_case.inc": {
+      "bytes": 30134,
+      "sha256": "30ee48b513b2715b18a458a856240b08544d6824776a645adb7e5d5a42350cf8"
+    },
+    "asm/main.s": {
+      "bytes": 21931,
+      "sha256": "d17625ba7749f60a4c9c2c2bc63853a4cbadb9c788e1c296c981b55bb24c8be0"
+    },
+    "asm/mcp.inc": {
+      "bytes": 194,
+      "sha256": "568c694509e66a9f41c5dd12ee2dbb70cd4e0f0083b50b52f83c249e3983b06a"
+    },
+    "asm/mcp_cli.s": {
+      "bytes": 6872,
+      "sha256": "564904ab8fa0d82465455e29993daad0ccc05d7877c3cb877d927cb8aa96faeb"
+    },
+    "asm/mcp_http.inc": {
+      "bytes": 636,
+      "sha256": "eaa09b1377328d812606da43c1913625e79753323e07dafaf6e09c30009e89b5"
+    },
+    "asm/mcp_http.s": {
+      "bytes": 13402,
+      "sha256": "42fd2980d1f297e495fd1851ad657c2d5f00f7942d3c4d30e6d1edef111c104a"
+    },
+    "asm/mcp_http_io.s": {
+      "bytes": 15758,
+      "sha256": "0740ea9cee3d62005336f2a4bbbdb0f48555a0cb7573485b888492ab94901714"
+    },
+    "asm/mcp_http_request.s": {
+      "bytes": 20316,
+      "sha256": "b22c7fe53224a89e6d253701f1944cca6843ae8302c946e3a1a1f63277a50d67"
+    },
+    "asm/mcp_ids.s": {
+      "bytes": 5478,
+      "sha256": "91aaa7b9bad62021680694589572d402944d235deeab145101a2f357e188ee89"
+    },
+    "asm/mcp_json.inc": {
+      "bytes": 375,
+      "sha256": "86bed14a9a69aabaf562ca83a1a8a3126789903a49861b648e9054943c71b7ab"
+    },
+    "asm/mcp_json.s": {
+      "bytes": 17729,
+      "sha256": "cedaa35c1211e143e9cfe9fba12971c18968ccfb3bbdaeccad81828d972e8327"
+    },
+    "asm/mcp_protocol.s": {
+      "bytes": 20022,
+      "sha256": "c0768479ae9e6d558d575bd0d2f56edd49027345e7ab4ca0624844bbf5566b8f"
+    },
+    "asm/mcp_schema.s": {
+      "bytes": 9495,
+      "sha256": "e5d3fedf7ca389ef8ec0c3924dba80d25412a27dcc3ccf2a0b1636a40cab5dd0"
+    },
+    "asm/mcp_stdio.s": {
+      "bytes": 14261,
+      "sha256": "efd0dbd1bd8307153a3ff77d1a95ce75ee479f2b146af934b3fc09d46100704e"
+    },
+    "asm/plugin/worker.s": {
+      "bytes": 12881,
+      "sha256": "63f5874a036fe49dc80339934ff1236f91cbbdbc3c1be6ce0e079315de511fe4"
+    },
+    "asm/plugin_blob.s": {
+      "bytes": 259,
+      "sha256": "88e1538b9df3a488d272de8385bdb16dac0ed9b622177055528d23cfb5583a11"
+    },
+    "asm/plugin_cli.s": {
+      "bytes": 3570,
+      "sha256": "0e3e52ab33f10d4c4d709e77a0cbce57fad16da02c2e7ec56673cb4037ed5893"
+    },
+    "asm/plugin_host.s": {
+      "bytes": 15784,
+      "sha256": "9b22384a00e97a762a7fd6383d3ae78872a2e3b30ef5955c51c1b9fda86c72e3"
+    },
+    "asm/plugin_loader.s": {
+      "bytes": 7642,
+      "sha256": "ba658aa7cfc303ca66c110f402dbc53ae19d3b2289dc10e34388ef74b06468ea"
+    },
+    "asm/png.s": {
+      "bytes": 15323,
+      "sha256": "767553bba90a945ad0f4e192cd1875877b4b8d1b9fb406de44c4dbc73f648165"
+    },
+    "asm/pty.s": {
+      "bytes": 34181,
+      "sha256": "4342354e996122bf1c49fc076b431d5fa11744af7ab25472e1fff677c572d2fa"
+    },
+    "asm/raster.inc": {
+      "bytes": 610,
+      "sha256": "53c0f38e4833ec730bbf7c5d8f8e2199adf02a6ab1690923f7cb3082e2bd0d0c"
+    },
+    "asm/raster.s": {
+      "bytes": 27045,
+      "sha256": "0fca4273303676fda3b7303744203e77f0a0bbeca9ec027e7e43797c52a30f35"
+    },
+    "asm/raster_services.inc": {
+      "bytes": 6319,
+      "sha256": "d63ef543023d3583e91a71298d2e54abbe9e82fb6c172c18ca7f37c600380d83"
+    },
+    "asm/raster_shaping.inc": {
+      "bytes": 10932,
+      "sha256": "96ea6b8ed87d4d331d793d093a042ec5261324dd8a33b52bae19f34502427e4a"
+    },
+    "asm/raster_shaping_runs.inc": {
+      "bytes": 11723,
+      "sha256": "5f4171a405bfe8573b860e0b6a02f4f580d2b2d33ceba15ff911be07289a7455"
+    },
+    "asm/reflow.s": {
+      "bytes": 52531,
+      "sha256": "5c9c5009c6ed85654e2fd06391b25d916f35e29849652537b7af122574192c59"
+    },
+    "asm/reload.inc": {
+      "bytes": 897,
+      "sha256": "e9b566c6f6687c8eb19cd17859051eb5eef293ba4e783d05b1813090fa654fe7"
+    },
+    "asm/reload.s": {
+      "bytes": 18325,
+      "sha256": "8e3562c67afc8e5465958db15257bcc7cfd5471ffe43c9d27e683f4bfb707b38"
+    },
+    "asm/reload_io.s": {
+      "bytes": 8761,
+      "sha256": "d9ef91c22d1fcde2dad6139b27c1ef75a82289df4fd6eef278f13a43d779ec62"
+    },
+    "asm/reload_snapshot.s": {
+      "bytes": 12861,
+      "sha256": "2ac943dcf0d145d195165417c49ff5ac3e643bcdc8e72f54b8ec1a224536735e"
+    },
+    "asm/reload_view.s": {
+      "bytes": 9848,
+      "sha256": "0ea2f287f50fbd44c47eba16221adda683dfdfbbdc0c8801e7ec6a208b93e6d4"
+    },
+    "asm/search_lowercase.inc": {
+      "bytes": 47517,
+      "sha256": "56554c8134bd26176de9370c0a390e39b0dcd2ffa81615480204d096e35d69fc"
+    },
+    "asm/session.inc": {
+      "bytes": 2394,
+      "sha256": "38beea9a4e2ebac205d33a56ebc5b42abc0d4bec883deb102fde9b8b5cedbb43"
+    },
+    "asm/session_attach.s": {
+      "bytes": 7457,
+      "sha256": "a4b29e11f33468d0112d062cabd1808b09368d5f128e94e189e11c1da810fdb4"
+    },
+    "asm/session_broker.s": {
+      "bytes": 28665,
+      "sha256": "38641e65bb6bd20c9f79920d0b98f72e00fc0eb6fc5dd907562880db48646998"
+    },
+    "asm/session_cli.s": {
+      "bytes": 11809,
+      "sha256": "c0425fa9d2109b539ed24998b52e75ff70c04e2814f4aa9bf8ba57a5f443b61f"
+    },
+    "asm/session_clipboard.inc": {
+      "bytes": 255,
+      "sha256": "f82ad7c52431865cda204d40d6af211de0ae02ca782e878be2ad211fb7b8287e"
+    },
+    "asm/session_clipboard.s": {
+      "bytes": 13070,
+      "sha256": "68f0d88c5f65b551e4676f28945976fa9bda488ebe9badeb52374880e9a43df8"
+    },
+    "asm/session_completion.inc": {
+      "bytes": 336,
+      "sha256": "6470f8d798ef0cf17b1ec394a1268c453892f08f7aaccccbd38aa9c796e9cb73"
+    },
+    "asm/session_completion.s": {
+      "bytes": 4355,
+      "sha256": "51036b30944d22c6c7ca3e9ef3feddb0ce6fe55a8c928b63bf04e306fe569894"
+    },
+    "asm/session_create.s": {
+      "bytes": 9800,
+      "sha256": "db8434f041e52205a0d7189d328a414751d5875376405cfc2c4346d5edf1d28a"
+    },
+    "asm/session_environment.s": {
+      "bytes": 3739,
+      "sha256": "5bca1a6820c144c4e656f1445e044ee112646bba6e393a7e504863e7e3e49d7d"
+    },
+    "asm/session_input.s": {
+      "bytes": 5282,
+      "sha256": "fd7410d5c21e6ddce5c9e8ae6b13676911cd8c24e94a747ebada0b66053d3c53"
+    },
+    "asm/session_io.s": {
+      "bytes": 9359,
+      "sha256": "24c715cba3db4b28a445fb0a9e43b46b5a0b6df1072afcd852de902857b54cc0"
+    },
+    "asm/session_launch_wait.s": {
+      "bytes": 8560,
+      "sha256": "af5b5622567c6ad9f42e86364c7d872d746fc5c31e7385128e43779ff278283c"
+    },
+    "asm/session_lifecycle.s": {
+      "bytes": 917,
+      "sha256": "f276f4f16bed53a8f682e403c5f75bd7a284b2739a424a2da566c4edddb38bf2"
+    },
+    "asm/session_metadata.s": {
+      "bytes": 1898,
+      "sha256": "549a91983964a3712c826687fe83ac43a075db0c7e61df286c8bdc4655e34007"
+    },
+    "asm/session_read.s": {
+      "bytes": 8183,
+      "sha256": "1bb71acfef946d485ea3e332b85922cda24a733c01e6f6bd8ee98260fe11f60b"
+    },
+    "asm/session_terminal_frame.s": {
+      "bytes": 10276,
+      "sha256": "e77b928cf828ba19ca30d298b26e034175bb156df8a49027e2e155eb3d530dd6"
+    },
+    "asm/session_theme.s": {
+      "bytes": 3173,
+      "sha256": "b976037521b50fe0ef1a85b374fb0d8401ae340c17bd181d2292de5b2a6757ad"
+    },
+    "asm/session_ui.s": {
+      "bytes": 4019,
+      "sha256": "bbd63568a7eb5eaa5af36e2611fecdf05f0a6bb15cfe42e8df1847399e722f8f"
+    },
+    "asm/session_view.inc": {
+      "bytes": 1072,
+      "sha256": "3215eecb25c44e988f4045d807003b5843bd9f8ca3e6c18db89d56a60bb0a14f"
+    },
+    "asm/session_view.s": {
+      "bytes": 31911,
+      "sha256": "f74dbe5df1d1b499a0f9cda99770c6d8ce5792571be8f0cc97f14da12b0a1c64"
+    },
+    "asm/session_view_connect.s": {
+      "bytes": 12737,
+      "sha256": "fdac688948091e5ede68e4457cb67e71137647256d3949efa3879632e481dfae"
+    },
+    "asm/session_view_io.s": {
+      "bytes": 15340,
+      "sha256": "5ff16d52c96bf6fc1d50cd11ed69512d7e50b065d87f2c2942225456274fa62d"
+    },
+    "asm/session_vt.s": {
+      "bytes": 6518,
+      "sha256": "61faff698f58c485104e612f4e840a86ff1cd840994f47229153ca7a2f7b7608"
+    },
+    "asm/session_watch.s": {
+      "bytes": 3175,
+      "sha256": "be0e4f39e9687224a5bfae10662a33bc851873d20ec218be5fc177a3c221e24e"
+    },
+    "asm/session_worker.s": {
+      "bytes": 15743,
+      "sha256": "04245dcf4e4499d49c115546a2993b81075ecfdb6e7d55666a1778221ec6340b"
+    },
+    "asm/session_workspace.inc": {
+      "bytes": 1303,
+      "sha256": "6bf99bdcf5f9e17352ff1ab38fc47a8f4ea0bc760e99df95668c44bce62a3686"
+    },
+    "asm/session_workspace.s": {
+      "bytes": 26327,
+      "sha256": "42e2159bda2f907ca9c925a29740c771b20b6a7b4acae8237407e3567deb006f"
+    },
+    "asm/session_workspace_children.s": {
+      "bytes": 1202,
+      "sha256": "83cefa487638dbc0f69b8c37d3aad6e3a38772d62b54905cad24350466c6ab75"
+    },
+    "asm/session_workspace_cli.s": {
+      "bytes": 6545,
+      "sha256": "bd627a4579e1d87a4a13b3862ce6afb7c68b400d1e2a61907886d57860061526"
+    },
+    "asm/session_workspace_lifecycle.s": {
+      "bytes": 21539,
+      "sha256": "4c3e38e51f56f5f3024b9e04f81dfb8fa6a9a094a33a64b3635cb80794d188e2"
+    },
+    "asm/session_workspace_mailbox.s": {
+      "bytes": 17070,
+      "sha256": "66a16200033dfc3e1b068c55051d8e3b4cdcf002b4e148b62e1b27c07373d1a7"
+    },
+    "asm/session_workspace_providers.s": {
+      "bytes": 4679,
+      "sha256": "cfb1cd97c3d2d65f5d9ad4b047e410a0123c83e11c8e3383aceb3605f2ecb7b1"
+    },
+    "asm/session_workspace_restore.s": {
+      "bytes": 9156,
+      "sha256": "081a8b5d7022ac4f7b54f3481047de69ea585a9ff29e273e6b21e97ceec90fb4"
+    },
+    "asm/session_workspace_snapshot.s": {
+      "bytes": 25656,
+      "sha256": "7c07e3c6145c3f4f49ba6bcc5842016b3baa3f5075b58ebe4f94a8b6b13f8c17"
+    },
+    "asm/session_workspace_state.s": {
+      "bytes": 17852,
+      "sha256": "cde06445df350a302adc63cf3056424c41478ae71ddf863b758110354b5696b2"
+    },
+    "asm/session_workspace_tree.s": {
+      "bytes": 16654,
+      "sha256": "951cffc900e4c3de2316f653f8e7612b36a79e73cfbfbf084af9523c0900a835"
+    },
+    "asm/session_write.s": {
+      "bytes": 5452,
+      "sha256": "8eb76d87de19d82727ba12f59fdc61b24ddc6cc2c60e4d0a2386db34c6744074"
+    },
+    "asm/shaping.inc": {
+      "bytes": 1033,
+      "sha256": "c03eed6b0a6f407bc60e6d952f15997c0c50828975cc5d4f774956512e045623"
+    },
+    "asm/shaping.s": {
+      "bytes": 11982,
+      "sha256": "a24ed0772c882a98fc232fe1d7108ba28bc3f3bbd9225db51ad70ecdb4283c8e"
+    },
+    "asm/shaping_gpos.inc": {
+      "bytes": 14726,
+      "sha256": "c85b94b0d1e36865281f15b5935ab57dd9bfe69050d565015e97e4de3420bde7"
+    },
+    "asm/shaping_gsub.inc": {
+      "bytes": 20660,
+      "sha256": "48ba30c42674c21ef9a1839920fc316ea6ebeb2ea0803f1eea4fb1922ecc0dfd"
+    },
+    "asm/shaping_hangul.inc": {
+      "bytes": 4520,
+      "sha256": "546ea029b8c343d875b234844d3a6a267761fe6349da31dac8733b1bf81a0176"
+    },
+    "asm/shaping_indic.inc": {
+      "bytes": 18579,
+      "sha256": "1a5b6a49e69f74841d8702d55c5ffd66497b8ab8e46d859f31a51ddf8b5d0289"
+    },
+    "asm/shaping_indic_data.inc": {
+      "bytes": 34922,
+      "sha256": "87217ea2c31dd6f4490973492a85ccad49139f64729cdd8ed561654b5ca52c5c"
+    },
+    "asm/shaping_kern.inc": {
+      "bytes": 4540,
+      "sha256": "34b557e9a2a5ee3fa2e8c4cb763480752fa5750571d654518b8714623c009c37"
+    },
+    "asm/shaping_layout.inc": {
+      "bytes": 15888,
+      "sha256": "67a16f0c76879e7c337c3013c527012a35a4389294eab3bb4bb7c35a7fff48a1"
+    },
+    "asm/shaping_pipeline.inc": {
+      "bytes": 20781,
+      "sha256": "cd838749f02a0ae9b5a547a281f0ba64dc20e320af5bca7074db7891ec59378b"
+    },
+    "asm/shaping_scripts.inc": {
+      "bytes": 4564,
+      "sha256": "5482b0300e9b0d1423fa173efb86a4aa4109fe0a3aa0fd6fbcefb14835571945"
+    },
+    "asm/shaping_seasia.inc": {
+      "bytes": 8567,
+      "sha256": "64418621c8e2ba9fc3b8de51b375b114201a826228af1237c1bd0fbe65fc95e8"
+    },
+    "asm/shaping_unicode.inc": {
+      "bytes": 181339,
+      "sha256": "e36833b6cdc78ca3e4c8765a97d9c760f19a020c92f3de44fc3732dc41ab3eb2"
+    },
+    "asm/shell_cli.s": {
+      "bytes": 1646,
+      "sha256": "756022845edc8767297ae74d05093939970d07efb78f4422a2d228a8ee9f8f2c"
+    },
+    "asm/sixel.s": {
+      "bytes": 12143,
+      "sha256": "3b1ec3d3ee38e2509179f5c7831743f168771d137cfc75121efac7f48749ec77"
+    },
+    "asm/ssh.inc": {
+      "bytes": 251,
+      "sha256": "85dbd3a67b76f6769dfa1d447ca53c5234d6b9a81366d172ac16d3d6a88ea001"
+    },
+    "asm/ssh_cli.s": {
+      "bytes": 20687,
+      "sha256": "e20f2d95579cea8c9592dfae9781f06ee7dd91107a3e8fe18e9674e7ea733540"
+    },
+    "asm/ssh_profile.s": {
+      "bytes": 5382,
+      "sha256": "ab2034f900ceb117c939d47f96c83a496b6db29793937b5c7423e3f1cb143160"
+    },
+    "asm/terminal.inc": {
+      "bytes": 900,
+      "sha256": "7eb071a2e26ce0ec067da70393c967465a5f285a0050399852edc3485eda6957"
+    },
+    "asm/terminal.s": {
+      "bytes": 74946,
+      "sha256": "05ed7633c5556b7bcf4567118a1748dc5b5baeea872b5f78c7437d2012964208"
+    },
+    "asm/text_protocol.s": {
+      "bytes": 48379,
+      "sha256": "b7347df33d600dab382cdc6de3ccd457f1fae32ffb1024a704f6af6e2d7151af"
+    },
+    "asm/theme.s": {
+      "bytes": 2500,
+      "sha256": "8b4ead2604cf58a797c3baa76cce4a875f8f3c82202d71520f723489b5b9944e"
+    },
+    "asm/ui.inc": {
+      "bytes": 748,
+      "sha256": "3f9bb73087b083d05384918ba83df4ba6606c3deb96302ad9e9c337d51079a29"
+    },
+    "asm/ui.s": {
+      "bytes": 27352,
+      "sha256": "6fa5a856fc34f7b5bfe21703efca3384b81ab089e0b163e9e120bb42997c641e"
+    },
+    "asm/unicode_data.inc": {
+      "bytes": 45006,
+      "sha256": "e54ed0ac8e5852d1581cc822ed1f435542aee4d278333b7f35443faf6d4b8812"
+    },
+    "asm/wayland.inc": {
+      "bytes": 1042,
+      "sha256": "18da9c4ddb6ba015496534b9add55b7f978d4163c94a932706487a8509a56f17"
+    },
+    "asm/wayland.s": {
+      "bytes": 35611,
+      "sha256": "a2bd020edfe17229f771b2475163992df0b7aebc67fed8c0116fb573283d95ce"
+    },
+    "asm/wayland_appearance.inc": {
+      "bytes": 4440,
+      "sha256": "72a727ad2bb592f49d5e73ec9996fa6d20945ca105406b1180f4fbc816e4e64f"
+    },
+    "asm/wayland_clipboard_api.inc": {
+      "bytes": 3860,
+      "sha256": "54e19d5eb1bb78475086eec341ae0fa83f4de7b26c72ebe9d588885714965b84"
+    },
+    "asm/wayland_input.inc": {
+      "bytes": 14250,
+      "sha256": "3794cc18374c537094b4c4a36fa6b12488279188d8a17e269c48fcd897cd9d37"
+    },
+    "asm/wayland_services.inc": {
+      "bytes": 29994,
+      "sha256": "011fc1066d1d89b6ebea1a8ec8c253382ea853ee0f0c2ee06ef8a3fee76eaa0f"
+    },
+    "asm/x11.inc": {
+      "bytes": 956,
+      "sha256": "a3512f4aa5a714053314c666fd4e71d1c611b5d9500467d59b69003df95a0053"
+    },
+    "asm/x11.s": {
+      "bytes": 90028,
+      "sha256": "b7063fe863c798456016631e551722c2219295d99a2888ffe1e114cd6abaa93f"
+    },
+    "asm/x11_appearance.inc": {
+      "bytes": 2399,
+      "sha256": "2f6b4018baf9ef413dc1fb8f0a000c7756c4b4f4a177ff313244073edc5a8c6f"
+    },
+    "asm/x11_clipboard_api.inc": {
+      "bytes": 2894,
+      "sha256": "6120c3f380cedb1a5b499e11015ee8bba6633ae1e00d13e7101489f2247e09a0"
+    },
+    "asm/x11_raster.inc": {
+      "bytes": 7825,
+      "sha256": "d0549cca6465251430054fd395d5cf14bcbc096639cb14e8429849378203281a"
+    },
+    "asm/x11_xim.inc": {
+      "bytes": 39741,
+      "sha256": "b02fa03febd168528cdae8fe44bc42fa6182d434c18470fc69cb204ea2da4144"
+    },
+    "asm/x11_xkb.inc": {
+      "bytes": 3718,
+      "sha256": "c57ed684a7f1a48f9f68303504dd48b4e52b7cd71dea99ae41793d0f50d20897"
+    },
+    "asm/xkb.s": {
+      "bytes": 27521,
+      "sha256": "2df19a3c6042159a80fd2417695590b43fdcccc4c752dadf4c768e2d1ed33425"
+    },
+    "asmr.toml": {
+      "bytes": 170,
+      "sha256": "ad4d04a6f52e3ede04b7fb50d0ddda32dde8d7e4bacb72a01de9eb32444ea06d"
+    },
+    "shell/ztty.bash": {
+      "bytes": 2182,
+      "sha256": "b67a54158f43329ae4d7b5f1f90946415a67aa75d557b1c5a148bf533815514f"
+    },
+    "shell/ztty.fish": {
+      "bytes": 844,
+      "sha256": "7ed1b9a4b84e278b58ed396c70e21612ba4182b128c5109d5cbf860bbfe9193b"
+    },
+    "shell/ztty.nu": {
+      "bytes": 286,
+      "sha256": "edf23776b13e0f1dcd532952486a326c2f916bce8e59e9a182c15f4a51e16896"
+    },
+    "shell/ztty.zsh": {
+      "bytes": 1361,
+      "sha256": "199012940a843ceeafa677eaf40a2e7f2aec288e0c7ffd93e5f4bbc979caac96"
+    }
+  },
+  "samples": [
+    {
+      "round": 1,
+      "case": "complete",
+      "wall_ns": 388604929
+    },
+    {
+      "round": 1,
+      "case": "unchanged",
+      "wall_ns": 14251330
+    },
+    {
+      "round": 1,
+      "case": "one_object",
+      "wall_ns": 29270229
+    },
+    {
+      "round": 2,
+      "case": "complete",
+      "wall_ns": 386740986
+    },
+    {
+      "round": 2,
+      "case": "unchanged",
+      "wall_ns": 15000703
+    },
+    {
+      "round": 2,
+      "case": "one_object",
+      "wall_ns": 28988204
+    },
+    {
+      "round": 3,
+      "case": "complete",
+      "wall_ns": 392700005
+    },
+    {
+      "round": 3,
+      "case": "unchanged",
+      "wall_ns": 12535096
+    },
+    {
+      "round": 3,
+      "case": "one_object",
+      "wall_ns": 27717875
+    },
+    {
+      "round": 4,
+      "case": "complete",
+      "wall_ns": 387084541
+    },
+    {
+      "round": 4,
+      "case": "unchanged",
+      "wall_ns": 12918891
+    },
+    {
+      "round": 4,
+      "case": "one_object",
+      "wall_ns": 40911029
+    },
+    {
+      "round": 5,
+      "case": "complete",
+      "wall_ns": 371990963
+    },
+    {
+      "round": 5,
+      "case": "unchanged",
+      "wall_ns": 12849918
+    },
+    {
+      "round": 5,
+      "case": "one_object",
+      "wall_ns": 34015715
+    },
+    {
+      "round": 6,
+      "case": "complete",
+      "wall_ns": 371636301
+    },
+    {
+      "round": 6,
+      "case": "unchanged",
+      "wall_ns": 12738514
+    },
+    {
+      "round": 6,
+      "case": "one_object",
+      "wall_ns": 28886094
+    },
+    {
+      "round": 7,
+      "case": "complete",
+      "wall_ns": 370778551
+    },
+    {
+      "round": 7,
+      "case": "unchanged",
+      "wall_ns": 12241514
+    },
+    {
+      "round": 7,
+      "case": "one_object",
+      "wall_ns": 27882473
+    },
+    {
+      "round": 8,
+      "case": "complete",
+      "wall_ns": 370727030
+    },
+    {
+      "round": 8,
+      "case": "unchanged",
+      "wall_ns": 13488606
+    },
+    {
+      "round": 8,
+      "case": "one_object",
+      "wall_ns": 27516215
+    },
+    {
+      "round": 9,
+      "case": "complete",
+      "wall_ns": 404650401
+    },
+    {
+      "round": 9,
+      "case": "unchanged",
+      "wall_ns": 14679896
+    },
+    {
+      "round": 9,
+      "case": "one_object",
+      "wall_ns": 29945964
+    },
+    {
+      "round": 10,
+      "case": "complete",
+      "wall_ns": 380017799
+    },
+    {
+      "round": 10,
+      "case": "unchanged",
+      "wall_ns": 12071144
+    },
+    {
+      "round": 10,
+      "case": "one_object",
+      "wall_ns": 28731189
+    },
+    {
+      "round": 11,
+      "case": "complete",
+      "wall_ns": 384357469
+    },
+    {
+      "round": 11,
+      "case": "unchanged",
+      "wall_ns": 17470976
+    },
+    {
+      "round": 11,
+      "case": "one_object",
+      "wall_ns": 33172204
+    }
+  ],
+  "summary": {
+    "complete": {
+      "median_ms": 384.357469,
+      "minimum_ms": 370.72703,
+      "maximum_ms": 404.650401
+    },
+    "unchanged": {
+      "median_ms": 12.918891,
+      "minimum_ms": 12.071144,
+      "maximum_ms": 17.470976
+    },
+    "one_object": {
+      "median_ms": 28.988204,
+      "minimum_ms": 27.516215,
+      "maximum_ms": 40.911029
+    }
+  }
+}

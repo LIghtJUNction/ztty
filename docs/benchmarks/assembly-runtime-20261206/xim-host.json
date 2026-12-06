@@ -1,0 +1,159 @@
+{
+  "ok": true,
+  "binary_sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705",
+  "checks": [
+    {
+      "transport": [
+        0,
+        0
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        0,
+        1
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        0,
+        2
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        1,
+        0
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        2,
+        0
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        2,
+        1
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        0,
+        0
+      ],
+      "encoding": "COMPOUND_TEXT",
+      "dynamic": false,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        60,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "transport": [
+        0,
+        0
+      ],
+      "encoding": "UTF8_STRING",
+      "dynamic": true,
+      "opcodes": [
+        1,
+        30,
+        38,
+        50,
+        58,
+        35,
+        60,
+        60
+      ],
+      "input_contexts": 1
+    },
+    {
+      "engine": "fcitx5/pinyin",
+      "version": "5.1.23",
+      "commit": "你好",
+      "private_bus": true,
+      "native_keys": true
+    }
+  ]
+}

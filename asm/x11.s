@@ -1263,6 +1263,7 @@ x11_open:
     call .Lappearance_setup
     test %rax,%rax
     js .Lopen_fail
+    call .Lxim_init
     movl $0x00020008,.Lrequest(%rip)
     mov .Lwindow(%rip),%eax
     mov %eax,.Lrequest+4(%rip)
@@ -1295,6 +1296,7 @@ x11_open:
     ret
 
 x11_close:
+    call .Lxim_clear
     call .Lui_hooks_clear
     movl $0,.Lpaste_state(%rip)
     call .Lclip_api_tick
@@ -1875,6 +1877,8 @@ x11_render:
 
 # Append one complete input encoding (space is reserved before each event).
 .Lappend:
+    cmpl $0,.Lxim_capture(%rip)
+    jne .Lxim_append
     cmpl $0,frontend_read_only(%rip)
     je 1f
     xor %eax,%eax
@@ -2044,6 +2048,23 @@ x11_render:
     mov %rdi,%r14
     movzwl 28(%rdi),%r13d
     mov %r13d,.Lkey_state(%rip)
+    cmpl $0,.Lxim_bypass(%rip)
+    je 100f
+    mov .Lxim_bypass_action(%rip),%ecx
+    jmp 103f
+100:
+    movzbl (%rdi),%esi
+    test $128,%esi
+    jz 1001f
+    # Synthetic XSendEvent input has no physical key-down lifetime.
+    # In particular, a test/automation press must not make a later hardware
+    # press look like an auto-repeat.
+    and $127,%esi
+    xor %ecx,%ecx
+    cmp $2,%esi
+    sete %cl
+    jmp 103f
+1001:
     movzbl 1(%rdi),%eax
     lea .Lkeys_down(%rip),%rdx
     movzbl (%rdx,%rax),%ecx
@@ -2053,9 +2074,6 @@ x11_render:
     mov $2,%ecx
 101: movb $1,(%rdx,%rax)
     movzbl (%rdi),%esi
-    test $128,%esi
-    jz 102f
-    mov $1,%ecx # XSendEvent has no server-managed physical repeat state.
 102: and $127,%esi
     cmp $3,%esi
     jne 103f
@@ -2169,7 +2187,14 @@ x11_render:
     or $128,%edx
 46: mov %edx,.Lkey_mods(%rip)
 .Lkey_shortcuts:
-7:  mov %ebx,%edi
+7:  mov %r14,%rdi
+    mov %ebx,%esi
+    mov .Lkey_mods(%rip),%edx
+    mov .Lkey_action(%rip),%ecx
+    call .Lxim_filter
+    test %eax,%eax
+    jnz 9f
+    mov %ebx,%edi
     mov .Lkey_unicode(%rip),%esi
     mov .Lkey_mods(%rip),%edx
     mov .Lkey_action(%rip),%ecx
@@ -2473,15 +2498,16 @@ x11_handle:
     orl $1,x11_wanted_events(%rip)
     call .Limage_progress
     test %rax,%rax
-    js .Lhandle_close
+    js .Lhandle_io_error
     call .Lflush
     test %rax,%rax
-    js .Lhandle_close
+    js .Lhandle_io_error
     call .Lclipboard_tick
     call .Lnative_tick
+    call .Lxim_tick
     call .Lpaste_drain
     cmpl $0,x11_fd(%rip)
-    jl .Lhandle_close
+    jl .Lhandle_badfd
     mov .Lin_used(%rip),%r12d
     cmp $65536,%r12d
     jae .Lhandle_parse
@@ -2498,11 +2524,11 @@ x11_handle:
     syscall
     test %rax,%rax
     jg 1f
-    jz .Lhandle_close
+    jz .Lhandle_eof
     cmp $-4,%rax
     je .Lhandle_read
     cmp $-11,%rax
-    jne .Lhandle_close
+    jne .Lhandle_io_error
     jmp .Lhandle_parse
 1:  add %eax,%r12d
     mov %r12d,.Lin_used(%rip)
@@ -2575,6 +2601,11 @@ x11_handle:
     cmpb $1,(%rdi)
     jne .Lhandle_next
     push %rdi
+    call .Lxim_reply
+    pop %rdi
+    test %eax,%eax
+    jnz .Lhandle_next
+    push %rdi
     call .Lxkb_reply
     pop %rdi
     test %eax,%eax
@@ -2588,6 +2619,8 @@ x11_handle:
     call .Lxkb_changed
     jmp .Lhandle_next
 .Lhandle_key:
+    cmpl $0,frontend_ui_mode(%rip)
+    jne 2f
     cmpl $0,frontend_read_only(%rip)
     jne 2f
     mov x11_input_budget(%rip),%eax
@@ -2608,6 +2641,9 @@ x11_handle:
 1001: movzbl (%rdi),%eax
     and $127,%eax
     mov %eax,.Lfocus_event(%rip)
+    mov %eax,%edi
+    call .Lxim_focus_event
+    mov .Lfocus_event(%rip),%eax
     cmp $10,%eax
     jne 1f
     call frontend_input_reset
@@ -2646,12 +2682,22 @@ x11_handle:
     call .Lconfigure
     jmp .Lhandle_next
 .Lhandle_destroy:
+    push %rdi
+    call .Lxim_event
+    pop %rdi
+    test %eax,%eax
+    jnz .Lhandle_next
     mov .Lwindow(%rip),%eax
     cmp 8(%rdi),%eax
     jne .Lhandle_next
     orl $X11_CLOSE,.Levent_flags(%rip)
     jmp .Lhandle_next
 .Lhandle_client:
+    push %rdi
+    call .Lxim_event
+    pop %rdi
+    test %eax,%eax
+    jnz .Lhandle_next
     cmpb $32,1(%rdi)
     jne .Lhandle_next
     mov .Latom_protocols(%rip),%eax
@@ -2663,6 +2709,11 @@ x11_handle:
     orl $X11_CLOSE,.Levent_flags(%rip)
     jmp .Lhandle_next
 .Lhandle_property:
+    push %rdi
+    call .Lxim_event
+    pop %rdi
+    test %eax,%eax
+    jnz .Lhandle_next
     call .Lclipboard_property_event
     jmp .Lhandle_next
 .Lhandle_selection_clear:
@@ -2679,6 +2730,11 @@ x11_handle:
     jne .Lhandle_finish
     jmp .Lhandle_event_loop
 .Lhandle_error:
+    push %rdi
+    call .Lxim_error
+    pop %rdi
+    test %eax,%eax
+    jnz .Lhandle_next
     movzbl 1(%rdi),%eax
     cmp $3,%eax
     jne 2f
@@ -2697,6 +2753,14 @@ x11_handle:
     movl $0,.Lsend_active(%rip)
     jmp .Lhandle_next
 2:  mov %eax,x11_last_error(%rip)
+    jmp .Lhandle_close
+.Lhandle_badfd:
+    mov $-9,%eax
+    jmp .Lhandle_io_error
+.Lhandle_eof:
+    mov $-32,%eax
+.Lhandle_io_error:
+    mov %eax,x11_last_error(%rip)
 .Lhandle_close:
     orl $X11_CLOSE,.Levent_flags(%rip)
     movl $0,.Lin_used(%rip)
@@ -2728,6 +2792,7 @@ x11_handle:
     jb .Lhandle_done
 2:  movl $1,x11_pending(%rip)
 .Lhandle_done:
+    call .Lxim_tick
     call .Lclip_api_tick
     xor %eax,%eax
     cmpl $0,.Lpaste_state(%rip)
@@ -2743,7 +2808,8 @@ x11_handle:
     call .Lflush
     test %rax,%rax
     jns 1f
-2:  orl $X11_CLOSE,.Levent_flags(%rip)
+2:  mov %eax,x11_last_error(%rip)
+    orl $X11_CLOSE,.Levent_flags(%rip)
 1:  cmpl $0,.Loutput_blocked(%rip)
     je 3f
     cmpl $0,.Lout_used(%rip)
@@ -4039,3 +4105,4 @@ x11_activate:
 .globl x11_surface_width,x11_surface_height
 .set x11_surface_width,.Lwidth
 .set x11_surface_height,.Lheight
+.include "asm/x11_xim.inc"

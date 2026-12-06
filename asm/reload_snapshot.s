@@ -285,6 +285,10 @@ rl_decode: # checkpointfd,restore0/1 ->kind1/2 ornegative
     mov rl_header+RL_ID(%rip),%rax
     cmp S_ID(%r14),%rax
     jne .Lrd_bad
+    mov %r14,%rdi
+    call session_completion_restore
+    test %eax,%eax
+    js .Lrd_bad
     cmpq $RL_HEADER,rl_header+80(%rip)
     jne .Lrd_bad
     mov %ebx,%edi
@@ -449,6 +453,14 @@ session_reload_internal:
     movl $-1,S_RELOAD_TARGET(%r12)
     movl $-1,S_FRAME_FD(%r12)
     movl $-1,S_CHECKPOINT_FD(%r12)
+    mov S_COMPLETION_FD(%r12),%edi
+    cmp $3,%edi
+    jl 3f
+    mov $1,%esi
+    call rl_fd_flag
+    test %eax,%eax
+    js .Lrx_bad
+3:
     movl $2,S_RELOAD_PHASE(%r12)
     mov %ebx,%edi
     mov $1,%esi

@@ -6,6 +6,7 @@
 .section .text
 .globl session_workspace_add_slot,session_workspace_drop,session_workspace_spawn
 .globl session_workspace_display_key,session_workspace_new_window
+.globl session_workspace_new_window_view
 .globl session_workspace_popout
 .globl session_workspace_display
 .macro wl_text label
@@ -30,6 +31,24 @@ session_workspace_display_key:
     lea wayland_backend(%rip),%r9
     cmp active_backend(%rip),%r9
     jne 3f
+    mov display_name(%rip),%rdi
+    test %rdi,%rdi
+    je 22f
+    cmpb $47,(%rdi)
+    je 24f
+22: # A relative Wayland name is scoped to its runtime directory.
+    imul %r8,%rax
+    mov authority_name(%rip),%rdi
+    test %rdi,%rdi
+    je 24f
+23: movzbl (%rdi),%edx
+    test %edx,%edx
+    je 24f
+    xor %rdx,%rax
+    imul %r8,%rax
+    inc %rdi
+    jmp 23b
+24:
     mov $2,%edx
 3:
     xor %rdx,%rax
@@ -49,6 +68,8 @@ session_workspace_add_slot:
     mov %rdi,%rbx
     mov %esi,%r12d
     mov %edx,%r13d
+    movq $0,.Lwl_transfer_anchor(%rip)
+    movl $0,.Lwl_transfer_history(%rip)
     mov S_ID(%rbx),%rax
     mov %rax,0(%rsp)
     mov %rax,%rdi
@@ -118,7 +139,30 @@ session_workspace_add_slot:
     call session_rpc_result
     test %rax,%rax
     je .Lwl_add_bad
-    lea S_LOCK(%rbx),%rdi
+    mov %rax,.Lwl_transfer_root(%rip)
+    mov %rax,%rdi
+    lea .Lwl_history_key(%rip),%rsi
+    call json_get
+    test %rax,%rax
+    je 81f
+    mov %rax,%rdi
+    call json_uint
+    test %edx,%edx
+    je .Lwl_add_bad
+    cmp $100000,%rax
+    ja .Lwl_add_bad
+    mov %eax,.Lwl_transfer_history(%rip)
+    mov .Lwl_transfer_root(%rip),%rdi
+    lea .Lwl_anchor_key(%rip),%rsi
+    call json_get
+    test %rax,%rax
+    je .Lwl_add_bad
+    mov %rax,%rdi
+    call json_uint
+    test %edx,%edx
+    je .Lwl_add_bad
+    mov %rax,.Lwl_transfer_anchor(%rip)
+81: lea S_LOCK(%rbx),%rdi
     call session_lock
     test %eax,%eax
     js .Lwl_add_return
@@ -159,8 +203,11 @@ session_workspace_add_slot:
     movq $-1,V_LASTREV(%r15)
     movq $0,V_LASTGFX(%r15)
     movq $0,V_NEXTFRAME(%r15)
-    movq $0,V_HISTORY(%r15)
-    movq $0,V_ANCHOR(%r15)
+    mov .Lwl_transfer_history(%rip),%eax
+    mov %eax,V_HISTORY(%r15)
+    movl $0,V_FAILURES(%r15)
+    mov .Lwl_transfer_anchor(%rip),%rax
+    mov %rax,V_ANCHOR(%r15)
     movq $-1,V_DRAW_REV(%r15)
     movl $1,P_USED(%r15)
     movl $1,P_DIRTY(%r15)
@@ -245,7 +292,7 @@ session_workspace_add_slot:
     cmpl $-1,N_PARENT(%r8,%rax)
     jne .Lwl_add_full
 81:
-    mov %eax,%edi
+    mov %r14d,%edi
     call workspace_tree_remove
     mov %r14d,%edi
     mov %r13d,%esi
@@ -272,7 +319,7 @@ session_workspace_add_slot:
     pop %rbx
     ret
 
-# mode0 explicit close,1 detach,2 identity retired/transferred,3 transfer.
+# mode0 explicit close,1 detach,2 retired/transferred,3 transfer,4 child EOF.
 session_workspace_drop:
     push %rbx
     push %r12
@@ -303,6 +350,8 @@ session_workspace_drop:
     jne .Lwl_drop_unlock
     cmp $3,%r13d
     je .Lwl_drop_transfer
+    cmp $4,%r13d
+    je 2f
     test %r13d,%r13d
     jne 1f
     cmpl $0,session_view_state+V_READONLY(%rip)
@@ -383,6 +432,11 @@ session_workspace_spawn:
     push %r14
     push %r15
     mov %edi,%r12d
+    movl $0,.Lwl_source_locked(%rip)
+    call session_view_lock
+    test %eax,%eax
+    js .Lwl_spawn_bad
+    movl $1,.Lwl_source_locked(%rip)
     mov session_view_state+V_SLOT(%rip),%rbx
     movq $0,.Lwl_command(%rip)
     cmpl $0,S_SSH_LEN(%rbx)
@@ -429,8 +483,9 @@ session_workspace_spawn:
     mov .Lwl_command(%rip),%r14
     test %r14,%r14
     jne 4f
-    lea .Lwl_shell_env(%rip),%rdi
-    call env_get
+    mov %rbx,%rdi
+    lea .Lwl_shell_env(%rip),%rsi
+    call session_environment_get
     test %rax,%rax
     je 3f
     cmpb $0,(%rax)
@@ -454,10 +509,16 @@ session_workspace_spawn:
     jmp 41b
 6:  mov $93,%edi
     call json_byte
-    mov $1,%edi
+    mov %rbx,%rdi
+    call session_environment_json
+    test %eax,%eax
+    js .Lwl_spawn_bad
+    xor %edi,%edi
     call session_rpc_context
     mov $125,%edi
     call json_byte
+    call session_view_unlock
+    movl $0,.Lwl_source_locked(%rip)
     lea json_output(%rip),%rdi
     mov json_output_length(%rip),%rsi
     call session_exchange
@@ -481,7 +542,9 @@ session_workspace_spawn:
     mov %rbx,%rdi
     mov $VF_LAUNCHED,%esi
     call session_workspace_new_window
-    jmp .Lwl_spawn_return
+    test %eax,%eax
+    jns .Lwl_spawn_return
+    jmp .Lwl_spawn_close
 7:  mov %rbx,%rdi
     mov $VF_LAUNCHED,%esi
     mov %r12d,%edx
@@ -489,6 +552,7 @@ session_workspace_spawn:
     test %eax,%eax
     jns .Lwl_spawn_return
     # A failed grouping must not orphan a shell that this action just created.
+.Lwl_spawn_close:
     lea S_LOCK(%rbx),%rdi
     call session_lock
     test %eax,%eax
@@ -500,6 +564,11 @@ session_workspace_spawn:
     lea S_LOCK(%rbx),%rdi
     call session_unlock
 .Lwl_spawn_bad:
+    cmpl $0,.Lwl_source_locked(%rip)
+    je 1f
+    call session_view_unlock
+    movl $0,.Lwl_source_locked(%rip)
+1:
     mov $-22,%eax
 .Lwl_spawn_return:
     pop %r15
@@ -602,11 +671,26 @@ session_workspace_spawn:
 # A fresh process opens its own backend connection, preserving the existing PTY.
 # rdi=slot,esi=view flags. The internal entry carries close policy explicitly.
 session_workspace_new_window:
+    xor %edx,%edx
+    xor %ecx,%ecx
+session_workspace_new_window_view:
     push %rbx
     push %r12
     sub $8,%rsp
     mov %rdi,%rbx
     mov %esi,%r12d
+    mov %edx,.Lwl_window_history_value(%rip)
+    mov %rcx,.Lwl_window_anchor_value(%rip)
+    call session_workspace_child_reserve
+    test %eax,%eax
+    js 4f
+    mov %eax,.Lwl_window_index(%rip)
+    mov .Lwl_window_history_value(%rip),%edi
+    lea .Lwl_window_history(%rip),%rsi
+    call session_decimal
+    mov .Lwl_window_anchor_value(%rip),%rdi
+    lea .Lwl_window_anchor(%rip),%rsi
+    call session_decimal
     mov S_ID(%rbx),%rax
     mov %rax,.Lwl_window_id(%rip)
     mov backend_choice(%rip),%edi
@@ -656,6 +740,9 @@ session_workspace_new_window:
     mov $127,%edi
     syscall
 3:  mov %eax,%r12d
+    lea session_workspace_children(%rip),%rdx
+    mov .Lwl_window_index(%rip),%eax
+    mov %r12d,(%rdx,%rax,4)
     call monotonic_ms
     add $5000,%rax
     mov %rax,.Lwl_window_deadline(%rip)
@@ -677,7 +764,9 @@ session_workspace_new_window:
     xor %r10d,%r10d
     syscall
     test %eax,%eax
-    jg 35f
+    jg 36f
+    cmp $-10,%eax
+    je 36f
     call monotonic_ms
     cmp .Lwl_window_deadline(%rip),%rax
     jae 35f
@@ -688,6 +777,9 @@ session_workspace_new_window:
     jmp 31b
 34: xor %eax,%eax
     jmp 4f
+36: lea session_workspace_children(%rip),%rdx
+    mov .Lwl_window_index(%rip),%eax
+    movl $0,(%rdx,%rax,4)
 35: mov $-5,%eax
 4:  add $8,%rsp
     pop %r12
@@ -698,6 +790,8 @@ session_workspace_popout:
     push %rbx
     push %r12
     push %r13
+    push %r14
+    push %r15
     cmp $WORKSPACE_PANES,%edi
     jae 4f
     imul $P_SIZE,%edi,%eax
@@ -707,6 +801,8 @@ session_workspace_popout:
     je 4f
     mov V_SLOT(%r8),%rbx
     mov V_FLAGS(%r8),%r12d
+    mov V_HISTORY(%r8),%r14d
+    mov V_ANCHOR(%r8),%r15
     mov %edi,%r13d
     mov $3,%esi
     call session_workspace_drop
@@ -714,7 +810,9 @@ session_workspace_popout:
     js 5f
     mov %rbx,%rdi
     mov %r12d,%esi
-    call session_workspace_new_window
+    mov %r14d,%edx
+    mov %r15,%rcx
+    call session_workspace_new_window_view
     test %eax,%eax
     jns 5f
     # A failed new backend leaves the original PTY attachable. Reclaim it in
@@ -724,8 +822,16 @@ session_workspace_popout:
     mov %r12d,%esi
     mov $1,%edx
     call session_workspace_add_slot
+    test %eax,%eax
+    js 4f
+    mov %r14d,session_view_state+V_HISTORY(%rip)
+    mov %r15,session_view_state+V_ANCHOR(%rip)
+    movl $0,session_view_state+V_VALID(%rip)
+    call session_workspace_save
 4:  mov $-22,%eax
-5:  pop %r13
+5:  pop %r15
+    pop %r14
+    pop %r13
     pop %r12
     pop %rbx
     ret
@@ -738,6 +844,8 @@ session_workspace_popout:
 .Lwl_cwd: .asciz ",\"cwd\":"
 .Lwl_command_field: .asciz ",\"command\":["
 .Lwl_uri: .asciz "uri"
+.Lwl_history_key: .asciz "history"
+.Lwl_anchor_key: .asciz "anchor"
 .Lwl_shell_env: .asciz "SHELL"
 .Lwl_shell: .asciz "/bin/sh"
 .Lwl_localhost: .ascii "localhost"
@@ -748,7 +856,7 @@ session_workspace_popout:
 .Lwl_window_wait: .quad 0,20000000
 .Lwl_empty: .asciz ""
 .section .data
-.Lwl_window_argv: .quad .Lwl_exe,.Lwl_window_command,.Lwl_window_uri,.Lwl_window_flags,.Lwl_window_backend,.Lwl_empty,.Lwl_empty,.Lwl_empty,0
+.Lwl_window_argv: .quad .Lwl_exe,.Lwl_window_command,.Lwl_window_uri,.Lwl_window_flags,.Lwl_window_backend,.Lwl_empty,.Lwl_empty,.Lwl_empty,.Lwl_window_history,.Lwl_window_anchor,0
 .section .bss
 .balign 8
 session_workspace_display: .skip 8
@@ -758,7 +866,16 @@ session_workspace_display: .skip 8
 .Lwl_window_uri: .skip 256
 .Lwl_window_flags: .skip 32
 .Lwl_window_backend: .skip 32
+.Lwl_window_history: .skip 32
+.Lwl_window_anchor: .skip 32
+.Lwl_window_history_value: .skip 4
+.Lwl_window_index: .skip 4
+.Lwl_window_anchor_value: .skip 8
 .Lwl_window_deadline: .skip 8
 .Lwl_window_id: .skip 8
 .Lwl_window_status: .skip 4
+.Lwl_transfer_history: .skip 4
+.Lwl_transfer_anchor: .skip 8
+.Lwl_transfer_root: .skip 8
+.Lwl_source_locked: .skip 4
 .section .note.GNU-stack,"",@progbits

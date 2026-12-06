@@ -1,0 +1,24 @@
+test_actual_cbdt_png_pixels_and_area_resampling (__main__.ColorFontTests.test_actual_cbdt_png_pixels_and_area_resampling) ... $WORKSPACE/tools/test_asm_frontend.py:163: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  for red,green,blue,alpha in ref.getdata():
+ok
+test_cmap14_default_and_nondefault_variants (__main__.ColorFontTests.test_cmap14_default_and_nondefault_variants) ... ok
+test_colr_layers_alpha_and_foreground_palette (__main__.ColorFontTests.test_colr_layers_alpha_and_foreground_palette) ... ok
+test_sbix_png_and_duplicate (__main__.ColorFontTests.test_sbix_png_and_duplicate) ... ok
+test_cache_and_size_limits (__main__.FontTests.test_cache_and_size_limits) ... ok
+test_cff_type2_against_freetype (__main__.FontTests.test_cff_type2_against_freetype) ... ok
+test_cid_cff_collection_against_freetype (__main__.FontTests.test_cid_cff_collection_against_freetype) ... ok
+test_malformed_font_directory_rejected (__main__.FontTests.test_malformed_font_directory_rejected) ... ok
+test_truetype_compounds_against_freetype (__main__.FontTests.test_truetype_compounds_against_freetype) ... ok
+test_dead_key_composition_and_noncomposition (__main__.KeyboardTests.test_dead_key_composition_and_noncomposition) ... ok
+test_kitty_flags_release_repeat_alternates (__main__.KeyboardTests.test_kitty_flags_release_repeat_alternates) ... ok
+test_legacy_text_controls_and_functions (__main__.KeyboardTests.test_legacy_text_controls_and_functions) ... ok
+test_workspace_actions_and_observer_policy (__main__.KeyboardTests.test_workspace_actions_and_observer_policy) ... ok
+test_malformed_and_truncated_keymap_rejected (__main__.XkbTests.test_malformed_and_truncated_keymap_rejected) ... ok
+test_numeric_group_serialization_matches_named_groups (__main__.XkbTests.test_numeric_group_serialization_matches_named_groups) ... ok
+test_real_layouts_all_keys_and_modifier_combinations (__main__.XkbTests.test_real_layouts_all_keys_and_modifier_combinations) ... ok
+test_unicode_latin1_names_have_canonical_keysyms (__main__.XkbTests.test_unicode_latin1_names_have_canonical_keysyms) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.468s
+
+OK

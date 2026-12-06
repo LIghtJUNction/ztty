@@ -310,6 +310,20 @@ session_view_acquire:
 .Lva_observe_view:
     movl $1,session_view_state+V_READONLY(%rip)
 .Lva_success_view:
+    testl $VF_TERMINAL,session_view_state+V_FLAGS(%rip)
+    jne 4f
+    mov session_view_state+V_ATTACHMENT(%rip),%rax
+    test %rax,%rax
+    je 4f
+    cmp S_VIEW_TOKEN(%rbx),%rax
+    jne 4f
+    mov session_view_state+V_READONLY(%rip),%eax
+    mov %eax,S_VIEW_READONLY(%rbx)
+    testl $VF_TAKEOVER,session_view_state+V_FLAGS(%rip)
+    je 4f
+    movl $0,S_VIEW_OBSERVE(%rbx)
+    andl $~VF_OBSERVE,S_VIEW_FLAGS(%rbx)
+4:
     call session_view_unlock
     xor %eax,%eax
     jmp .Lva_return_view

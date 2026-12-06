@@ -1,0 +1,29 @@
+test_actual_assembly_desktop_launch_after_staging (__main__.InstallerTests.test_actual_assembly_desktop_launch_after_staging) ... ok
+test_actual_assembly_destdir_install_and_startup (__main__.InstallerTests.test_actual_assembly_destdir_install_and_startup) ... ok
+test_archive_symlink_is_not_executed (__main__.InstallerTests.test_archive_symlink_is_not_executed) ... ok
+test_backup_and_desktop_symlinks_do_not_overwrite_referents (__main__.InstallerTests.test_backup_and_desktop_symlinks_do_not_overwrite_referents) ... ok
+test_checksum_failure_preserves_installed_files_without_execution (__main__.InstallerTests.test_checksum_failure_preserves_installed_files_without_execution) ... ok
+test_checksum_tool_failure_does_not_allow_local_install (__main__.InstallerTests.test_checksum_tool_failure_does_not_allow_local_install) ... ok
+test_control_characters_in_installation_path_are_rejected (__main__.InstallerTests.test_control_characters_in_installation_path_are_rejected) ... ok
+test_directory_target_is_rejected (__main__.InstallerTests.test_directory_target_is_rejected) ... ok
+test_downloads_do_not_accept_local_assembly_version_format (__main__.InstallerTests.test_downloads_do_not_accept_local_assembly_version_format) ... ok
+test_invalid_requested_tag_does_not_download (__main__.InstallerTests.test_invalid_requested_tag_does_not_download) ... ok
+test_launcher_runs_installed_binary_with_escaped_path_and_old_path_entry (__main__.InstallerTests.test_launcher_runs_installed_binary_with_escaped_path_and_old_path_entry) ... ok
+test_local_input_requires_regular_native_binary (__main__.InstallerTests.test_local_input_requires_regular_native_binary) ... ok
+test_local_runtime_and_version_failures_preserve_old_binary (__main__.InstallerTests.test_local_runtime_and_version_failures_preserve_old_binary) ... ok
+test_make_install_and_uninstall_respect_prefix_and_destdir (__main__.InstallerTests.test_make_install_and_uninstall_respect_prefix_and_destdir) ... ok
+test_make_install_rejects_artifact_from_failed_cargo_build (__main__.InstallerTests.test_make_install_rejects_artifact_from_failed_cargo_build) ... ok
+test_make_install_rejects_missing_ztty_artifact (__main__.InstallerTests.test_make_install_rejects_missing_ztty_artifact) ... ok
+test_make_install_selects_assembly_build_and_actual_artifact (__main__.InstallerTests.test_make_install_selects_assembly_build_and_actual_artifact) ... ok
+test_make_install_uses_cargo_artifact_outside_the_workspace (__main__.InstallerTests.test_make_install_uses_cargo_artifact_outside_the_workspace) ... ok
+test_pinned_binary_version_must_match_before_replacement (__main__.InstallerTests.test_pinned_binary_version_must_match_before_replacement) ... ok
+test_pinned_download_uses_requested_tag (__main__.InstallerTests.test_pinned_download_uses_requested_tag) ... ok
+test_running_elf_upgrade_keeps_process_and_verified_rollback (__main__.InstallerTests.test_running_elf_upgrade_keeps_process_and_verified_rollback) ... ok
+test_same_source_target_is_rejected (__main__.InstallerTests.test_same_source_target_is_rejected) ... ok
+test_symlink_targets_preserve_link_and_referent (__main__.InstallerTests.test_symlink_targets_preserve_link_and_referent) ... ok
+test_verified_latest_download_and_desktop_entry (__main__.InstallerTests.test_verified_latest_download_and_desktop_entry) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 2.460s
+
+OK

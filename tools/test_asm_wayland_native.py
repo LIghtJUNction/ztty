@@ -41,6 +41,8 @@ class PhysicalKeys:
         self.xt.XTestFakeKeyEvent.argtypes=[C.c_void_p,C.c_uint,C.c_int,C.c_ulong]
         self.xt.XTestFakeKeyEvent.restype=C.c_int
         self.xt.XTestFakeMotionEvent.argtypes=[C.c_void_p,C.c_int,C.c_int,C.c_int,C.c_ulong]
+        self.xt.XTestFakeButtonEvent.argtypes=[C.c_void_p,C.c_uint,C.c_int,C.c_ulong]
+        driver.x.XWarpPointer.argtypes=[C.c_void_p,C.c_ulong,C.c_ulong,C.c_int,C.c_int,C.c_uint,C.c_uint,C.c_int,C.c_int]
         driver.x.XSetInputFocus.argtypes=[C.c_void_p,C.c_ulong,C.c_int,C.c_ulong]
         driver.x.XSetInputFocus.restype=C.c_int
         driver.x.XSetInputFocus(driver.d,window,1,0);driver.flush()
@@ -51,6 +53,11 @@ class PhysicalKeys:
         for code in reversed(codes):assert self.xt.XTestFakeKeyEvent(self.d.d,code,0,0)
         self.d.flush()
         time.sleep(.025)
+    def click(self,x,y):
+        self.d.x.XWarpPointer(self.d.d,0,self.window,0,0,0,0,x,y)
+        self.xt.XTestFakeButtonEvent(self.d.d,1,1,0)
+        self.xt.XTestFakeButtonEvent(self.d.d,1,0,0)
+        self.d.flush();time.sleep(.05)
 
 
 def main():
@@ -87,6 +94,10 @@ def main():
         runtime=fx.root/'runtime';runtime.mkdir(mode=0o700)
         def compositor(backend,name):
             env=dict(fx.env,XDG_RUNTIME_DIR=str(runtime),WAYLAND_DEBUG='server')
+            # Weston Pixman uses MIT-SHM for its nested X11 output. X servers
+            # correctly reject this extension on a TCP connection, even on
+            # loopback. This strict gate already requires local Unix sockets.
+            if backend=='x11':env['DISPLAY']=':'+fx.display.rsplit(':',1)[1]
             env.pop('WAYLAND_DISPLAY',None);env.pop('WAYLAND_SOCKET',None)
             cmd=[args.weston,'--backend='+backend+'-backend.so','--shell=kiosk-shell.so',
                  '--socket='+name,'--idle-time=0','--no-config','--width=1100','--height=700']
@@ -167,8 +178,74 @@ def main():
         # Explicit backend choice is recorded by the persistent session.
         info=fx.cli('info','wayland-interactive')
         check('persistent session reports Wayland backend and same child identity',info.get('backend')=='wayland' and info.get('pid')==child_pid)
+        # One real compositor also exercises the shared workspace and native
+        # view exec path. The three children keep independent PTYs throughout.
+        def rpc(request):
+            address=fx.env['ZTTY_SOCKET']
+            if address.startswith('@'):address='\0'+address[1:]
+            with socket.socket(socket.AF_UNIX) as connection:
+                connection.settimeout(10);connection.connect(address)
+                connection.sendall(json.dumps(request).encode()+b'\n');data=b''
+                while b'\n' not in data:
+                    part=connection.recv(65536)
+                    assert part,'private broker disconnected';data+=part
+                    assert len(data)<1048576,'oversized broker reply'
+            response=json.loads(data.split(b'\n',1)[0]);assert response.get('ok'),response
+            return response['result']
+        def identity(name):
+            value=fx.cli('info',name);pid=value['pid']
+            fields=Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()
+            return (value['id'],pid,int(fields[19]),int(fields[1]),os.stat(f'/proc/{pid}/fd/0').st_rdev)
+        roots={}
+        for name,layout in [('wayland-pane','right'),('wayland-tab','tab')]:
+            folder=fx.root/name;folder.mkdir();roots[name]=folder
+            pane=rpc(dict(op='create',name=name,cols=80,rows=24,_ui_host=True,
+                          cwd=str(fx.root),command=[sys.executable,str(child),str(folder)]))
+            wait(lambda:(folder/'ready').exists(),label=name+' real PTY')
+            rpc(dict(op='__workspace-add',session='wayland-interactive',pane=pane['id'],layout=layout,flags=16))
+            wait(lambda:fx.cli('info',name)['visible'],label=name+' visible')
+            if layout=='right':
+                wait(lambda:fx.cli('info','wayland-interactive')['cols']<80,label='Wayland split geometry')
+        assert not fx.cli('info','wayland-interactive')['visible']
+        assert not fx.cli('info','wayland-pane')['visible']
+        keys.key(ord('t'));wait(lambda:(roots['wayland-tab']/'input').read_bytes()==b't',label='native Wayland tab input')
+        rpc(dict(op='action',session='wayland-tab',action='previous-tab'))
+        wait(lambda:fx.cli('info','wayland-interactive')['visible'] and fx.cli('info','wayland-pane')['visible'],label='split tab restored')
+        keys.click(width//4,height//2)
+        wait(lambda:rpc(dict(op='save-layout',session='wayland-interactive'))['focused']==info['uri'],label='native Wayland pointer focuses left pane')
+        output(b'\x1b[48;2;24;96;32m\x1b[2J\x1b[HWayland left pane')
+        folder=roots['wayland-pane'];(folder/'command-1').write_bytes(b'\x1b[48;2;24;32;112m\x1b[2J\x1b[HWayland right pane')
+        wait(lambda:(folder/'done-1').exists(),label='right pane output')
+        def split_pixels():
+            frame=d.pixels(host)
+            return frame if all(frame[2].count(color)>1000 for color in (0x186020,0x182070)) else None
+        wait(split_pixels,label='both native Wayland pane colors')
+        names=('wayland-interactive','wayland-pane','wayland-tab')
+        identities={name:identity(name) for name in names}
+        snapshot=rpc(dict(op='save-layout',session='wayland-interactive'))
+        birth=Path(f'/proc/{app.pid}/stat').read_text().rsplit(')',1)[1].split()[19]
+        replacement=fx.root/'native-wayland-reloaded'
+        replacement.write_bytes(Path(fx.binary).read_bytes()+b'\nowned Wayland reload fixture\n');replacement.chmod(0o700)
+        reload_result=subprocess.run([fx.binary,'reload','--binary',str(replacement)],env=fx.env,capture_output=True,timeout=40)
+        assert reload_result.returncode==0,(reload_result.stdout,reload_result.stderr)
+        reload_reply=json.loads(reload_result.stdout)
+        assert reload_reply['reloaded'] and reload_reply['views_reloaded']>=1,reload_reply
+        assert app.poll() is None
+        assert Path(f'/proc/{app.pid}/stat').read_text().rsplit(')',1)[1].split()[19]==birth
+        assert hashlib.sha256(Path(f'/proc/{app.pid}/exe').read_bytes()).digest()==hashlib.sha256(replacement.read_bytes()).digest()
+        assert {name:identity(name) for name in names}==identities
+        assert rpc(dict(op='save-layout',session='wayland-interactive'))==snapshot
+        width,height,pixels=wait(split_pixels,label='native Wayland panes after same-PID exec')
+        image=Image.new('RGB',(width,height));image.putdata([((p>>16)&255,(p>>8)&255,p&255) for p in pixels]);image.save(args.output/'workspace.png')
+        before=read();other=(roots['wayland-pane']/'input').read_bytes()
+        keys.key(ord('n'));wait(lambda:read()==before+b'n',label='post-reload native Wayland input')
+        assert (roots['wayland-pane']/'input').read_bytes()==other
+        check('real Wayland tabs splits and native view exec preserve PTYs layout pixels and input',
+              view_pid=app.pid,child_pids=[identities[name][1] for name in names],width=width,height=height)
+        for name in ('wayland-pane','wayland-tab'):
+            fx.cli('close',name);assert not Path(f'/proc/{identities[name][1]}').exists()
         fx.cli('close','wayland-interactive');stdout,stderr=app.communicate(timeout=7)
-        check('native view close exits cleanly and reaps its child',app.returncode==0 and not stdout and not stderr and not Path(f'/proc/{child_pid}').exists(),stderr=stderr.decode(errors='replace'))
+        check('native view close exits cleanly and reaps its child',app.returncode==0 and not stdout and not stderr and not Path(f'/proc/{child_pid}').exists(),returncode=app.returncode,child_exists=Path(f'/proc/{child_pid}').exists(),stdout=stdout.decode(errors='replace'),stderr=stderr.decode(errors='replace'))
         # An actual compositor disconnect must not leave a hidden live shell.
         root2=fx.root/'lost-compositor';root2.mkdir()
         lost=fx.launch('--backend','wayland','--name','wayland-disconnect','-e',sys.executable,child,root2,env=env)

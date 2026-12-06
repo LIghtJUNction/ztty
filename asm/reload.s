@@ -630,12 +630,21 @@ session_reload_worker_command:
     mov pty_signal_fd(%rip),%edi
     xor %esi,%esi
     call rl_fd_flag
+    mov S_COMPLETION_FD(%rbx),%edi
+    cmp $3,%edi
+    jl 2f
+    xor %esi,%esi
+    call rl_fd_flag
+    test %eax,%eax
+    js .Lrw_exec_failed
+2:
     mov S_RELOAD_TARGET(%rbx),%edi
     mov $2,%esi
     mov S_RELOAD_FD(%rbx),%edx
     xor %ecx,%ecx
     xor %r8d,%r8d
     call rl_exec
+.Lrw_exec_failed:
     mov S_RELOAD_FD(%rbx),%edi
     mov $1,%esi
     call rl_fd_flag
@@ -648,6 +657,12 @@ session_reload_worker_command:
     mov pty_signal_fd(%rip),%edi
     mov $1,%esi
     call rl_fd_flag
+    mov S_COMPLETION_FD(%rbx),%edi
+    cmp $3,%edi
+    jl 3f
+    mov $1,%esi
+    call rl_fd_flag
+3:
     jmp .Lrw_bad
 .Lrw_cleanup_bad:
     call rl_worker_cleanup

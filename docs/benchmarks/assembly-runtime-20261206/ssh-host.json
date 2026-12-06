@@ -1,0 +1,148 @@
+{
+  "ok": true,
+  "binary": "$WORKSPACE/build/ztty",
+  "binary_sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705",
+  "checks": [
+    {
+      "name": "private_ssh_server_and_pinned_host_key",
+      "ok": true,
+      "elapsed_ms": 20.564
+    },
+    {
+      "name": "local_mux_create_and_real_pty_input",
+      "ok": true,
+      "pty_pid": 3255687,
+      "broker_pid": 3255680,
+      "elapsed_ms": 45.424
+    },
+    {
+      "name": "writer_exclusion_and_read_only_observer",
+      "ok": true,
+      "elapsed_ms": 33.219
+    },
+    {
+      "name": "explicit_takeover_revokes_previous_writer",
+      "ok": true,
+      "elapsed_ms": 26.798
+    },
+    {
+      "name": "resize_reaches_remote_pty",
+      "ok": true,
+      "elapsed_ms": 12.72
+    },
+    {
+      "name": "detach_preserves_session_and_explicit_close_ends_it",
+      "ok": true,
+      "elapsed_ms": 18.548
+    },
+    {
+      "name": "real_ssh_two_sessions_share_one_connection",
+      "ok": true,
+      "first_connect_ms": 163.309,
+      "reused_connect_ms": 22.481,
+      "ssh_authentications": 1,
+      "control_masters": 1,
+      "distinct_pty_pids": [
+        3255758,
+        3255771
+      ],
+      "elapsed_ms": 267.035
+    },
+    {
+      "name": "transport_loss_keeps_both_remote_shells_running",
+      "ok": true,
+      "elapsed_ms": 412.215
+    },
+    {
+      "name": "reconnect_restores_screen_and_existing_process_without_reexecution",
+      "ok": true,
+      "reattach_ms": 142.285,
+      "snapshot_bytes": 2918,
+      "elapsed_ms": 188.964
+    },
+    {
+      "name": "ssh_resize_reaches_same_child_pty",
+      "ok": true,
+      "elapsed_ms": 36.302
+    },
+    {
+      "name": "remote_argv_and_binary_path_preserve_literal_shell_characters",
+      "ok": true,
+      "elapsed_ms": 52.313
+    },
+    {
+      "name": "ssh_close_terminates_only_the_selected_session",
+      "ok": true,
+      "elapsed_ms": 103.883
+    },
+    {
+      "name": "local_eof_before_exit_preserves_frame_and_status",
+      "ok": true,
+      "exit_code": 42,
+      "retained_pty_pid": 3255869,
+      "command_executions": 1,
+      "elapsed_ms": 170.412
+    },
+    {
+      "name": "ssh_eof_before_exit_preserves_frame_and_status",
+      "ok": true,
+      "exit_code": 42,
+      "retained_pty_pid": 3255906,
+      "command_executions": 1,
+      "elapsed_ms": 199.043
+    },
+    {
+      "name": "local_binary_input_and_event_driven_output",
+      "ok": true,
+      "payload_bytes": 3603,
+      "idle_seconds": 0.35,
+      "idle_cpu_seconds": 0.0,
+      "idle_cpu_ticks": {
+        "3255680": 0,
+        "3255928": 0,
+        "3255936": 0
+      },
+      "watch_latency_ms": 1.948,
+      "rendered_latency_ms": 12.371,
+      "elapsed_ms": 563.951
+    },
+    {
+      "name": "ssh_binary_input_and_event_driven_output",
+      "ok": true,
+      "payload_bytes": 3603,
+      "idle_seconds": 0.351,
+      "idle_cpu_seconds": 0.0,
+      "idle_cpu_ticks": {
+        "3255680": 0,
+        "3255965": 0,
+        "3255967": 0,
+        "3255975": 0
+      },
+      "watch_latency_ms": 2.406,
+      "rendered_latency_ms": 13.42,
+      "elapsed_ms": 629.638
+    },
+    {
+      "name": "local_paste_then_detach_drains_all_queued_input",
+      "ok": true,
+      "payload_bytes": 524425,
+      "reader_pause_ms": 500,
+      "input_submit_ms": 654.728,
+      "detach_ms": 656.723,
+      "retained_pty_pid": 3255997,
+      "elapsed_ms": 719.727
+    },
+    {
+      "name": "ssh_paste_then_detach_drains_all_queued_input",
+      "ok": true,
+      "payload_bytes": 524425,
+      "reader_pause_ms": 500,
+      "input_submit_ms": 341.308,
+      "detach_ms": 501.119,
+      "retained_pty_pid": 3256013,
+      "elapsed_ms": 590.801
+    }
+  ],
+  "cleanup_errors": [],
+  "remaining_owned_pids": []
+}

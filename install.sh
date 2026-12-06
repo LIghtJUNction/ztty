@@ -26,7 +26,10 @@ DESTDIR           Optional package staging root; launchers use the final path.
 An upgrade keeps one verified binary or original symlink at ztty.previous.
 
 Official Linux builds support X11 (default) and Wayland.
-Wayland runtime packages:
+Local Linux x86_64 assembly builds have no linked-library dependencies;
+the operating system still provides the display server and font files.
+Earlier Rust release builds require their platform runtime libraries.
+Wayland runtime packages for those Rust builds:
   Debian/Ubuntu: libwayland-client0 libwayland-egl1 libwayland-cursor0 libxkbcommon0
   Arch: wayland libxkbcommon
 USAGE
@@ -162,12 +165,17 @@ staged_hash=$(digest "$binary_stage") || fail 'Could not calculate the staged ex
 [ "$source_hash" = "$staged_hash" ] ||
     fail 'ztty staging checksum mismatch.'
 if ! installed_version=$("$binary_stage" --version); then
-    fail 'ztty could not run. Check the native architecture and required Linux runtime libraries: glibc, X11, Xft, Xrender, fontconfig, FreeType, HarfBuzz, EGL/GLES, Wayland and xkbcommon (see --help for Wayland package names).'
+    fail 'ztty could not run. Check the executable architecture and operating-system compatibility. Earlier Rust builds also require their platform runtime libraries (see --help).'
 fi
 case "$installed_version" in *'
 '*) fail 'The executable returned an invalid ztty version.' ;; esac
-printf '%s\n' "$installed_version" | grep -Eq '^ztty [0-9]+\.[0-9]+\.[0-9]+$' ||
-    fail 'The executable returned an invalid ztty version.'
+# Downloaded archives retain the release-tag contract. A local assembly build
+# has a distinct, explicit version line and is accepted only by --from-binary.
+if ! printf '%s\n' "$installed_version" | grep -Eq '^ztty [0-9]+\.[0-9]+\.[0-9]+$'; then
+    [ -z "$temporary" ] && [ "$system" = Linux ] &&
+        printf '%s\n' "$installed_version" | grep -Eq '^ztty [0-9]+\.[0-9]+\.[0-9]+-asm \(Linux x86_64, no linked libraries\)$' ||
+        fail 'The executable returned an invalid ztty version.'
+fi
 if [ -n "$temporary" ] && [ "$version" != latest ]; then
     [ "$installed_version" = "ztty ${version#v}" ] ||
         fail 'The downloaded executable version does not match ZTTY_VERSION.'

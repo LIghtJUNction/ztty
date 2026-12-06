@@ -1,0 +1,12 @@
+{
+  "production_elf_sha256": "92ddef8811f88a976cf047e48a927c662d94e17daef0a674a4f9dc5ae1ccac90",
+  "method": "test-only build of all production modules, with only the new retirement-retry branch removed from private session_view.o; identical controlled close schedule",
+  "expected_view_result": 0,
+  "actual_pre_fix_view_result": 1,
+  "stdout": "",
+  "stderr": "",
+  "child_reaped": true,
+  "gate_resumed": true,
+  "expected_regression_failure": true,
+  "log": "test_12_close_between_workspace_tick_and_session_check_is_clean (test_asm_workspace_native.NativeWorkspaceTests.test_12_close_between_workspace_tick_and_session_check_is_clean) ... FAIL\n\n======================================================================\nFAIL: test_12_close_between_workspace_tick_and_session_check_is_clean (test_asm_workspace_native.NativeWorkspaceTests.test_12_close_between_workspace_tick_and_session_check_is_clean)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"$WORKSPACE/tools/test_asm_workspace_native.py\", line 600, in test_12_close_between_workspace_tick_and_session_check_is_clean\n    self.assertEqual((app.returncode,out,err),(0,b'',b''))\nAssertionError: Tuples differ: (1, b'', b'') != (0, b'', b'')\n\nFirst differing element 0:\n1\n0\n\n- (1, b'', b'')\n?  ^\n\n+ (0, b'', b'')\n?  ^\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.657s\n\nFAILED (failures=1)\n"
+}

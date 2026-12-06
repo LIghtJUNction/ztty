@@ -290,7 +290,44 @@ mcp_http_request:
     cmpl $0,mcp_request_wait(%rip)
     je 1f
     cmpl $HTTP_WAIT_MAX,HR_WAITING(%r12)
-    jae .Lhr_overflow
+    jb 1f
+    # Disconnected request supervisors release their slots asynchronously.
+    # Give those already-readable EOFs a bounded scheduling turn before
+    # refusing a replacement wait; management requests never enter this gate.
+    mov HS_GENERATION(%rbx),%rax
+    mov %rax,.Lhr_quota_generation(%rip)
+    call monotonic_ms
+    add $100,%rax
+    mov %rax,.Lhr_quota_deadline(%rip)
+.Lhr_quota_retry:
+    call .Lhr_unlock
+    lea HR_WAITING(%r12),%rdi
+    xor %esi,%esi
+    mov $HTTP_WAIT_MAX,%edx
+    lea .Lhr_quota_slice(%rip),%r10
+    xor %r8d,%r8d
+    xor %r9d,%r9d
+    mov $202,%eax
+    syscall
+    mov %r12,%rdi
+    call session_lock
+    test %eax,%eax
+    js .Lhr_unavailable
+    movl $1,.Lhr_locked(%rip)
+    cmpl $1,HS_USED(%rbx)
+    jne .Lhr_missing
+    mov .Lhr_quota_generation(%rip),%rax
+    cmp HS_GENERATION(%rbx),%rax
+    jne .Lhr_missing
+    call .Lhr_find_pending
+    test %rax,%rax
+    jnz .Lhr_duplicate
+    cmpl $HTTP_WAIT_MAX,HR_WAITING(%r12)
+    jb 1f
+    call monotonic_ms
+    cmp .Lhr_quota_deadline(%rip),%rax
+    jb .Lhr_quota_retry
+    jmp .Lhr_overflow
 1:  mov mcp_http_handler_index(%rip),%eax
     shl $6,%rax
     lea HR_PENDING(%r12,%rax),%r13
@@ -568,6 +605,17 @@ mcp_http_request:
 6:  add %rax,.Lhr_response_length(%rip)
     jmp .Lhr_tool_poll
 .Lhr_tool_cancel:
+    # Free the wait quota as soon as EOF is observed, before waiting for the
+    # private broker helper to terminate. Its exit status is still reaped here.
+    mov mcp_http_registry(%rip),%rdi
+    call session_lock
+    test %eax,%eax
+    js 1f
+    mov mcp_http_handler_index(%rip),%edi
+    call mcp_http_pending_clear
+    mov mcp_http_registry(%rip),%rdi
+    call session_unlock
+1:
     mov .Lhr_tool_pid(%rip),%edi
     mov $15,%esi
     mov $62,%eax
@@ -835,6 +883,8 @@ mcp_http_request:
 .Lhr_duplicate_error: .asciz "JSON-RPC ID is already pending"
 .Lhr_limit_error: .asciz "Pending request limit reached"
 .Lhr_hex: .ascii "0123456789abcdef"
+.balign 8
+.Lhr_quota_slice: .quad 0,10000000
 .section .bss
 .balign 16
 .Lhr_locked: .skip 4
@@ -850,6 +900,8 @@ mcp_http_request:
 .Lhr_reply_sid: .skip 8
 .Lhr_heartbeat_at: .skip 8
 .Lhr_response_length: .skip 8
+.Lhr_quota_generation: .skip 8
+.Lhr_quota_deadline: .skip 8
 .Lhr_poll: .skip 16
 .Lhr_peek: .skip 8
 .Lhr_random: .skip 24

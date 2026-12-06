@@ -1,0 +1,41 @@
+$ readelf -lW -dW build/ztty
+
+Elf file type is EXEC (Executable file)
+Entry point 0x414356
+There are 6 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x000000 0x0000000000400000 0x0000000000400000 0x000190 0x000190 R   0x1000
+  LOAD           0x001000 0x0000000000401000 0x0000000000401000 0x047778 0x047778 R E 0x1000
+  LOAD           0x049000 0x0000000000449000 0x0000000000449000 0x05cec4 0x05cec4 R   0x1000
+  LOAD           0x0a6830 0x00000000004a6830 0x00000000004a6830 0x000e80 0x979c9f0 RW  0x1000
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x10
+  GNU_RELRO      0x0a6830 0x00000000004a6830 0x00000000004a6830 0x0007d0 0x0007d0 R   0x1
+
+ Section to Segment mapping:
+  Segment Sections...
+   00
+   01     .text
+   02     .rodata
+   03     .data.rel.ro .data .bss
+   04
+   05     .data.rel.ro
+
+There is no dynamic section in this file.
+$ size build/ztty
+   text	   data	    bss	    dec	    hex	filename
+ 673340	   3712	158972784	159649836	984102c	build/ztty
+$ as --version
+GNU assembler (GNU Binutils for Debian) 2.44
+Copyright (C) 2025 Free Software Foundation, Inc.
+This program is free software; you may redistribute it under the terms of
+the GNU General Public License version 3 or later.
+This program has absolutely no warranty.
+This assembler was configured for a target of `x86_64-linux-gnu'.
+$ ld --version
+GNU ld (GNU Binutils for Debian) 2.44
+Copyright (C) 2025 Free Software Foundation, Inc.
+This program is free software; you may redistribute it under the terms of
+the GNU General Public License version 3 or (at your option) a later version.
+This program has absolutely no warranty.

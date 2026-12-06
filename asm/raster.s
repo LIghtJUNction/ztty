@@ -1172,11 +1172,14 @@ frontend_paint_model:
 .Lr_local_fonts: .asciz "/usr/local/share/fonts"
 .Lr_monospace: .asciz "monospace"
 .Lr_dejavu: .asciz "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+.Lr_dejavu_ttf: .asciz "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
 .Lr_noto: .asciz "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf"
+.Lr_noto_ttf: .asciz "/usr/share/fonts/noto/NotoSansMono-Regular.ttf"
 .Lr_liberation: .asciz "/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf"
+.Lr_liberation_ttf: .asciz "/usr/share/fonts/liberation/LiberationMono-Regular.ttf"
 .Lr_cjk_path: .asciz "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 .balign 8
-.Lr_default_paths: .quad .Lr_dejavu,.Lr_noto,.Lr_liberation,0
+.Lr_default_paths: .quad .Lr_dejavu,.Lr_dejavu_ttf,.Lr_noto,.Lr_noto_ttf,.Lr_liberation,.Lr_liberation_ttf,0
 .section .data
 .globl frontend_font_pixels,frontend_font_face,frontend_cell_width,frontend_cell_height
 .globl frontend_font_base_pixels

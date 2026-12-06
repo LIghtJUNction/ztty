@@ -6,12 +6,14 @@ still assembled and statically linked directly by asm/build.sh.
 """
 import ctypes as C
 import hashlib
+import re
 from pathlib import Path
 import struct
 import tempfile
 import unittest
 
 from asm_frontend_test_support import build, var, XkbReference
+from asm_font_fixtures import resolve_font
 
 LIB = None
 
@@ -22,6 +24,7 @@ class Bitmap(C.Structure):
 
 class FontTests(unittest.TestCase):
     def check_font(self, path, text):
+        path=resolve_font(path)
         from PIL import ImageFont
         from fontTools.ttLib import TTFont
         self.assertTrue(Path(path).is_file(), path)
@@ -77,7 +80,7 @@ class FontTests(unittest.TestCase):
         self.check_font('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', '中文汉語あ한')
 
     def test_malformed_font_directory_rejected(self):
-        original = Path('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf').read_bytes()
+        original = Path(resolve_font('DejaVuSansMono.ttf')).read_bytes()
         cases = [b'', b'\0'*11, original[:12], original[:31]]
         broken = bytearray(original)
         struct.pack_into('>I', broken, 20, 0xfffffff0)
@@ -93,7 +96,7 @@ class FontTests(unittest.TestCase):
                 self.assertLess(result, 0, i)
 
     def test_cache_and_size_limits(self):
-        face = LIB.font_open(b'/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf', 0)
+        face = LIB.font_open(resolve_font('DejaVuSansMono.ttf').encode(), 0)
         try:
             gid = LIB.font_glyph(face, ord('A'))
             self.assertLess(LIB.font_raster(face, gid, 257, 0), 0)
@@ -144,7 +147,7 @@ class ColorFontTests(unittest.TestCase):
         from fontTools.ttLib import TTFont
         from PIL import Image
         import io
-        path = '/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf'
+        path = resolve_font('NotoColorEmoji.ttf')
         face = LIB.font_open(path.encode(),0)
         self.assertGreater(face,0)
         font = TTFont(path)
@@ -322,6 +325,40 @@ class KeyboardTests(unittest.TestCase):
         self.assertEqual(var(LIB, 'frontend_action_arg'), 2)
 
 class XkbTests(unittest.TestCase):
+    def test_unicode_latin1_names_have_canonical_keysyms(self):
+        result=(C.c_uint*3)()
+        ref=XkbReference('de')
+        names={b'S':b'U0053',b's':b'U0073',b'space':b'U0020',
+               b'nobreakspace':b'U00A0',b'adiaeresis':b'U00E4',
+               b'0x53':b'U0053',b'0x73':b'U0073',b'0x20':b'U0020',
+               b'0xa0':b'U00A0',b'0xe4':b'U00E4'}
+        try:
+            text=re.sub(rb'\b('+b'|'.join(names)+rb')\b',lambda m:names[m[0]],ref.text)
+            self.assertTrue(b'U0053' in text,'reference map has no uppercase S fixture')
+            self.assertEqual(LIB.xkb_load(text,len(text)),0)
+            for mods in (0,1,2,3,4,16,128,129,130,131):
+                LIB.xkb_update(mods,0,0,0)
+                ref.lib.xkb_state_update_mask(ref.state,mods,0,0,0,0,0)
+                for evdev in range(1,248):
+                    LIB.test_xkb_key(evdev,result)
+                    self.assertEqual(result[0],ref.lib.xkb_state_key_get_one_sym(ref.state,evdev+8),(mods,evdev))
+        finally:ref.close()
+
+    def test_numeric_group_serialization_matches_named_groups(self):
+        result=(C.c_uint*3)()
+        ref=XkbReference('us,ru')
+        try:
+            text=re.sub(rb'\[Group([1-4])\]',rb'[\1]',ref.text)
+            self.assertEqual(LIB.xkb_load(text,len(text)),0)
+            for group in (0,1):
+                for mods in (0,1,2,3,4,16,17):
+                    LIB.xkb_update(mods,0,0,group)
+                    ref.lib.xkb_state_update_mask(ref.state,mods,0,0,0,0,group)
+                    for evdev in range(1,248):
+                        LIB.test_xkb_key(evdev,result)
+                        self.assertEqual(result[0],ref.lib.xkb_state_key_get_one_sym(ref.state,evdev+8),(group,mods,evdev))
+        finally:ref.close()
+
     def test_real_layouts_all_keys_and_modifier_combinations(self):
         result = (C.c_uint*3)()
         for layout, variant in [('us',None),('de',None),('fr',None),('ru',None),('us,ru',None),('us','intl')]:

@@ -2,199 +2,152 @@
 
 [中文](README.zh-CN.md) · [Documentation](docs/README.md) · [Releases](https://github.com/LIghtJUNction/ztty/releases)
 
-ztty is a native terminal for Linux, macOS and Windows. Its terminal core is
-written in Rust without the standard library. On Linux, the same live session
-can be used from a window, the CLI or an MCP client.
+ztty is a native terminal with persistent sessions, tabs, splits and MCP access.
+The current **Linux x86_64 runtime is handwritten assembly**, built with ASMR
+and GNU binutils. It talks directly to the kernel, X11 and Wayland. The terminal
+executable has no linked libraries.
 
-The existing runtime is published as **0.6.6**. Binaries and release notes are
-available on the [download page](https://github.com/LIghtJUNction/ztty/releases/tag/v0.6.6).
-
-## Install on Linux
-
-On Arch Linux: `yay -S ztty`. For a published x86_64 or AArch64 binary:
-
-```sh
-curl -fsSLO https://github.com/LIghtJUNction/ztty/releases/latest/download/install.sh
-sh install.sh
-ztty
-```
-
-The installer verifies the archive and installs to `~/.local/bin`.
-On Wayland desktops, the X11 backend runs through XWayland. Current source
-uses `--backend auto`; see [backend selection](docs/configuration.md#native-wayland-experimental)
-for its initial fallback and session compatibility rules.
+Source builds identify themselves as **0.7.0-asm**. The existing Rust runtime
+remains available for macOS, Windows and older packages. Published **0.6.6**
+archives contain that earlier implementation.
 
 ## Build and run
 
-### Linux assembly source preview
-
-An optional Linux x86_64 runtime is handwritten assembly, built with
-[ASMR](https://github.com/asmrsh/asmr) and GNU binutils. It uses raw Linux system
-calls and the X11 protocol with no linked libraries:
+Install [ASMR](https://github.com/asmrsh/asmr), GNU binutils and system fonts.
+ASMR **0.10.15** is the pinned tool used for verification. Building the assembly
+terminal needs no Cargo packages, C compiler, submodules or network access.
 
 ```sh
+git clone https://github.com/LIghtJUNction/ztty.git
+cd ztty
 asmr build --release
-asmr test
+sh install.sh --from-binary ./build/ztty
 ./build/ztty --geometry 100x28 -e /bin/bash
 ```
 
-Its VT model, PTY and X11/XWayland frontend are independently testable. This
-source preview has a narrower feature scope than the existing runtime;
-[assembly usage, architecture and compatibility](docs/assembly.md) records
-the supported paths and measurements. Cargo and published packages continue
-to use the existing runtime below.
+`make build` and `make install` select assembly on Linux x86_64. The installer
+places the selected executable in `~/.local/bin`. The kernel, display server,
+font files and child shell remain operating-system resources. Optional SSH uses
+the installed OpenSSH executable. Optional native plugins run in a separate
+worker and may have their own dependencies.
 
-### Existing cross-platform runtime
+If an earlier Rust broker is still running, launch this binary with a separate
+socket, for example `ZTTY_SOCKET="@ztty-asm-$(id -u)" ./build/ztty -e /bin/bash`.
+Use the same variable for its CLI and MCP clients. See
+[session compatibility](docs/assembly.md#launch-and-sessions).
 
-Use Rust **1.100.0**, a C compiler and a monospace font. Install the current
-Linux source's native dependencies with the command for your distribution:
+## Capabilities
+
+- Streaming UTF-8, VT state, true color, extended graphemes and primary-screen/history reflow.
+- Unicode 17 bidirectional layout, OpenType shaping, outline fonts and color emoji.
+- Direct X11/XWayland and Wayland clients with a shared software renderer.
+- Independent PTYs in tabs and split panes, detachable views and explicit input ownership.
+- Kitty keyboard input, mouse reports, bracketed paste, selection and asynchronous clipboard transfers.
+- X11 XIM input, UTF-8/COMPOUND_TEXT commits and Wayland text-input-v3.
+- Kitty graphics, Sixel, PNG/zlib decoding, animation and bounded image scenes.
+- History search, command/session palettes, shell markers, zoom and live configuration.
+- ZUI/1 native scenes and explicitly selected [text plugins](docs/text-plugins.zh-CN.md).
+- MCP over stdio or HTTP/SSE, persistent SSH sessions and validated executable reload.
+
+[Assembly usage and architecture](docs/assembly.md) describe the implementation,
+resource bounds and test coverage. Rendering uses the CPU and retained pixel
+surfaces. `renderer=auto` and `renderer=software` select it; `renderer=gpu` is
+rejected. There is no ARM64, macOS or Windows assembly port in this revision.
+
+## Sessions and workspaces
+
+Start one native window with the backend available in your desktop session:
 
 ```sh
-# Arch Linux
-sudo pacman -S --needed base-devel pkgconf libx11 libxft libxrender \
-  fontconfig freetype2 harfbuzz libglvnd ttf-dejavu
-
-# Debian / Ubuntu
-sudo apt install build-essential pkg-config libx11-dev libxft-dev libxrender-dev \
-  libfontconfig1-dev libfreetype-dev libharfbuzz-dev libegl1-mesa-dev \
-  libgles2-mesa-dev fonts-dejavu-core
+ztty --backend x11 --name work -e /bin/bash &
 ```
+
+For a native Wayland window, use `--backend wayland` in that command. Wait until
+the window and shell are ready before grouping more sessions. Run each command
+below independently, after its target pane is visible:
+
+| Ready target | Command |
+| --- | --- |
+| `work` | `ztty --tab work --name logs -e /bin/bash &` |
+| `work` | `ztty --split-right work --name build -e /bin/bash &` |
+| Newly opened `build` pane | `ztty --split-down build --name tests -e /bin/bash &` |
+
+List sessions from another shell:
 
 ```sh
-git clone --recurse-submodules https://github.com/LIghtJUNction/ztty.git
-cd ztty
-cargo build --locked --release
-./target/release/ztty --font 'monospace:size=12' --geometry 100x28
-./target/release/ztty --cwd /path/to/project -e /bin/bash
-sh install.sh --from-binary ./target/release/ztty
+ztty list
 ```
 
-For an existing clone, run `git submodule update --init --recursive` before building.
+Choose one attachment command at a time. Ctrl+] leaves an attachment running
+inside an existing terminal before another command is started.
 
-Linux/macOS use `SHELL` (falling back to `/bin/sh`); Windows uses `COMSPEC`
-(falling back to `cmd.exe`). `-e` chooses another program. Installing an update
-leaves existing brokers running their current code; see
-[broker upgrades and reload](docs/sessions.md#upgrading-a-running-broker).
-[Native build and packaging details](docs/releasing.md) cover macOS and Windows.
+```sh
+ztty attach work
+```
 
-## What it does
+Use `ztty attach --observe work` for an observing view, or `ztty mux attach work`
+for an attachment inside the current terminal.
 
-- VT sequences, true color, mouse reports, bracketed paste and Kitty keyboard input.
-- Unicode grapheme storage, history reflow and copy across wrapped lines.
-- Kitty images and Sixel; Linux adds animation, Unicode placeholders and relative placement.
-- Linux X11 Kitty file/shared-memory transport and bounded OSC 52 clipboard access.
-- Linux shared sessions; X11 tabs, splits, history search and a command palette.
-- Linux X11 GPU text shaping, Xft fallback, live configuration and XIM recovery.
-- Optional [shell integration](shell/README.md) and [trusted text actions](docs/text-plugins.zh-CN.md).
+Each worker owns a real PTY, child, terminal model and ordered input queue.
+Views use immutable session identities and attachment tokens. Panes in one
+native window share its display connection, font cache and retained framebuffer.
+Hidden panes keep draining output.
 
-The Linux X11 renderer defaults to `renderer = auto`: hardware EGL when available,
-otherwise Xft. [Configuration](docs/configuration.md) and the
-[protocol reference](docs/protocols.md) describe supported modes and limits.
+MCP-created and explicitly detached sessions survive view disconnection.
+Ordinary nonpersistent children retain their window-close policy. An observing
+view can search and copy without acquiring input. Closing a session waits for
+its child to be reaped. Ctrl+] detaches an attachment running inside an existing
+terminal.
 
-## Linux X11 controls
+The native new-tab and split actions start a fresh shell using the source
+session's saved launch environment and latest reported working directory,
+with its launch directory as fallback. The `--tab` and `--split-*` launchers
+wait for their original attachment and return the completed child's exit
+status; an explicit detach or transfer ends that wait with status 0. The exit result survives
+registry-slot reuse and compatible runtime reload.
 
-| Action | Shortcut |
+| Action | Default shortcut |
 | --- | --- |
 | Copy / paste | Ctrl+Shift+C / V |
-| Insert a newline | Shift+Enter |
-| Select text inside a mouse-driven TUI | Shift+drag |
-| Search history / open command palette | Ctrl+Shift+F / P |
-| Switch sessions | Ctrl+Shift+S |
-| New tab / split right | Ctrl+Shift+T / E |
+| Select within a mouse-reporting application | Shift+drag |
+| Search / command palette / sessions | Ctrl+Shift+F / P / S |
+| New tab / split right / split down | Ctrl+Shift+T / E / O |
 | Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
 | Increase / decrease / reset font | Ctrl+Plus / Minus / 0 |
 | Scroll history | Shift+PageUp / PageDown or mouse wheel |
-| Open a link | Ctrl+click |
+| Detach / explicitly take input control | Ctrl+Shift+D / G |
 | Reload configuration | Ctrl+Shift+R |
 
-Double-click selects a word; triple-click selects a line. The **Back to live ↓**
-button returns from history to current output.
-[Daily workflow](docs/daily-workflow.md), [workspaces](docs/workspaces.md) and
-[input compatibility](docs/input-compatibility.md) cover custom bindings and keypad behavior.
-
-`Ctrl+Shift+V` pastes text. `Ctrl+V` goes to the foreground application;
-Codex CLI 0.170.0 uses it to attach clipboard images. Since ztty 0.5.1, terminal text paste
-rejects image-only selections. See
-[image paste and format checks](docs/input-compatibility.md#clipboard-images-and-application-paste).
-
-Shift+Enter inserts a newline when the foreground app enables bracketed paste.
-When it requests Kitty report-all, the app handles the Shift+Enter key event.
-Other apps receive a line feed, which the app may treat as Enter. Text paste
-preserves indentation and blank lines, with CRLF and CR converted to LF.
-
-## Shared sessions and MCP (Linux)
-
-Linux X11 and native Wayland windows use the same session broker. Each session
-keeps its own PTY, screen and history. X11 windows also share a display connection
-and font cache.
+## MCP and SSH
 
 ```sh
-ztty --name work -e /bin/bash &
-ztty attach                     # List sessions
-ztty attach work                # Open or raise its window
-ztty attach --observe work      # Read-only view
-ztty mcp                        # MCP over stdio
+ztty mcp
 ztty mcp --transport http --host 127.0.0.1 --port 8732
-```
 
-MCP can create sessions, read output, send input, resize and close PTYs, and
-manage input ownership. MCP-created sessions survive transport disconnects;
-closing an attached view preserves their PTY. HTTP outside loopback needs a token.
-See [sessions and MCP](docs/sessions.md) for client setup, session identities,
-JSON/SSE replies and command-output reads; [observer mode](docs/ssmcp-observer.md)
-covers tools such as ssmcp.
-
-## SSH terminal multiplexing (Linux)
-
-ztty 0.6.1 keeps remote shells in a headless session broker. Closing an SSH
-connection or its window leaves those shells running; reconnecting restores
-their screen and bounded scrollback. Install ztty on both Linux machines, then:
-
-```sh
-ztty ssh dev main                         # SSH alias from ~/.ssh/config
+# Install ztty on both Linux machines for persistent remote sessions.
+ztty ssh dev main
 ztty ssh ssh://alice@host:2222 build
 ztty ssh --list dev
-ztty ssh --observe dev build              # Read-only; does not resize the writer
-ztty ssh --terminal dev main              # Attach in the current terminal
-ztty ssh --close dev build                # Explicitly terminate a remote session
+ztty ssh --observe dev build
+ztty ssh --terminal dev main
+ztty ssh --close dev build
 ```
 
-Ctrl+] detaches. Ctrl+Shift+T and the split shortcuts in an SSH window create
-independent remote sessions on the same host. OpenSSH reuses one authenticated
-connection for these panes and continues to manage keys, SSH config and host-key
-checks. Input has one owner; `--takeover` explicitly transfers it.
+MCP exposes creation, reads, input, resize, close and input ownership. Raw byte
+reads and semantic screen reads are separate interfaces. HTTP outside loopback
+requires a token. [Session protocol documentation](docs/sessions.md) describes
+the public tool shapes.
 
-[SSH sessions](docs/ssh-sessions.md) covers ports, identity/config files, native
-tabs and splits, remote commands, local headless use and the text-view scope.
+SSH uses literal argument vectors and OpenSSH host-key/authentication checks.
+A private ControlMaster directory permits connection reuse. Reconnection
+attaches the original remote worker instead of replaying its command. Related
+remote panes reuse the connection profile and create independent sessions.
+See [SSH usage](docs/ssh-sessions.md).
 
-## Reload the running executable
+## Configuration and reload
 
-A broker started from ztty 0.5.1 or later can replace its executable on Linux
-X11/XWayland or without windows. Run this inside the session you want to update:
-
-```sh
-ztty reload
-ztty reload --binary /absolute/path/to/ztty
-```
-
-`ZTTY_SOCKET` selects the broker. The default target is the executable of the CLI
-you invoked; the command does not download an update. It keeps the broker PID,
-existing shells and command PTYs, session identities, queued input, output byte
-cursors, terminal screens and history, and X11 tabs/splits. Windows are rebuilt and may
-briefly disappear. Active native Wayland views block this handover; detached
-native sessions retain their backend for later reattachment. macOS and Windows
-do not support this handover.
-
-A broker from the published 0.5.0 release safely refuses reload, even when asked
-by a newer CLI. Keep its windows until their work finishes and use a new source-built broker for new
-work; that broker can support later reloads. The
-[reload guide](docs/sessions.md#reload-the-running-broker) covers validation,
-temporary refusal, display recovery and the one-time transition.
-Ctrl+Shift+R continues to reload configuration only.
-
-## Appearance
-
-On Linux, edit `~/.config/ztty/ztty.conf`; use `--config PATH` for another file.
+The default file is `~/.config/ztty/ztty.conf`, or its `$XDG_CONFIG_HOME`
+equivalent. `--config PATH` selects another file.
 
 ```ini
 font = monospace:size=11
@@ -202,100 +155,89 @@ window-padding = 16
 background = #161a23
 foreground = #e1e7f0
 background-opacity = 92
-renderer = auto
+renderer = software
 ```
 
-Linux X11 reloads valid changes in place. [Configuration](docs/configuration.md)
-covers platform paths, colors, cursor behavior, bindings and renderer selection.
-
-## Platforms and verification
-
-| Platform | Current source |
-| --- | --- |
-| Linux X11/XWayland | GPU or Xft; shared sessions, tabs/splits, attach and MCP |
-| Linux native Wayland | Auto fallback or explicit EGL/GLES; shared sessions, attach/MCP, clipboard and text-input IME |
-| macOS | Native AppKit/CoreText window and Darwin PTY; local sessions |
-| Windows | Native Win32/GDI and ConPTY; local tabs and splits |
-
-macOS runs without X11; Windows runs without WSL. Windows supports font and
-workspace shortcuts; macOS uses Command+C/V or Ctrl+Shift+C/V for copy/paste.
-Shared sessions, attach and MCP are Linux features.
-[Platform verification](docs/protocols.md#acceptance-coverage) records the tested scope.
-
-To try the experimental native Wayland backend:
+Valid changes are applied atomically; invalid files retain the current state.
+CLI font/plugin overrides remain in effect. Shell integration is opt-in:
+`ztty shell bash`, `ztty shell zsh`, `ztty shell fish` or `ztty shell nu`
+prints the corresponding script. See [shell integration](shell/README.md).
 
 ```sh
-cargo build --locked --release --features wayland
-./target/release/ztty --backend wayland --name work
+ztty reload --binary /absolute/path/to/new/ztty
 ```
 
-The official Linux package build enables Wayland. Current source defaults to
-Auto and tries the complete X11/XWayland view before a compatible native fallback.
-Wayland rejects tabs, splits and workspace containers. [Wayland setup](docs/configuration.md#native-wayland-experimental)
-covers dependencies and the unverified physical GPU, desktop IME and scaling behavior.
+Compatible assembly runtimes can replace the broker, workers and native views
+while preserving PIDs, children, PTYs, queues, terminal state, workspace and
+configuration. Display connections and windows are recreated. The target ELF
+and complete checkpoint are validated before handoff. Layout snapshots refer
+to existing sessions; they do not recreate processes after a reboot. This is
+not a live conversion of a running Rust broker; keep existing Rust sessions
+until their work finishes. [Reload details](docs/assembly.md#mcp-ssh-and-executable-reload)
+describe the boundaries.
 
-## Performance and development
+Active OSC 52 clipboard transactions must finish before reload. A partially
+received OSC 52 string is discarded during a successful handoff.
 
-The [runtime iteration report](docs/benchmarks/runtime-iteration-20261120/report.zh-CN.md)
-records the startup marker and INCR paste fixes, Auto selection, query-safe reload,
-final native checks and installation. In its fixed Xvfb GPU-path test, lazy software
-backing pixmaps save about 3.66 MiB per window of X-server resources; this is not
-a whole-process RSS or hardware VRAM claim. Large-paste ZLE editing time remains.
+## Verification and performance
 
-After input is fully sent or explicitly cancelled, this source releases an
-input buffer whose allocated capacity exceeds 64 KiB; smaller buffers remain
-available for reuse. The [input-buffer regression](docs/benchmarks/input-buffer-memory-20261120/report.zh-CN.md)
-records an 8 MiB queue retaining 0 bytes after clearing, compared with 8 MiB
-before the change. This measures queue allocation capacity; process RSS/PSS and
-throughput were not measured for this change.
+```sh
+asmr test
+./tests/run_test.sh --help
+```
 
-<!-- terminal-benchmark:start -->
-The [2026-11-20 performance and reload report](docs/benchmarks/performance-reload-2026-11-20.md)
-includes fixed source and executable hashes, every raw sample, and test limits.
-Compared with the retained baseline, software-rendered ASCII/color throughput
-rose from 171.7 to 257.5 MiB/s with one window and from 158.5 to 229.2 MiB/s with
-ten windows. A separate scrolling Unicode test improved by 53.4% using the
-median of three paired ratios. Small negative headless ASCII results are also recorded.
+Prepare the [development fixtures](docs/assembly.md#build-and-test), including
+Fcitx5 with its pinyin engine. Set `ZTTY_TEST_UCD17` to the directory containing
+the pinned Unicode 17 `BidiTest.txt` and `BidiCharacterTest.txt` files, then run
+the full native acceptance command:
 
-The three-terminal comparison uses a private Xvfb display and GPU code paths
-under a forced Mesa software-GL environment; ztty reports llvmpipe. Ten windows stay open, with one output producer
-measured at a time. These are logical PTY/DSR timings, not physical frame rates.
+```sh
+./tests/run_test.sh --binary build/ztty --strict --unix --native \
+  --wayland-native --ssh --build-plugin-fixtures \
+  --fcitx /usr/bin/fcitx5 --unicode-dir "$ZTTY_TEST_UCD17" \
+  --output artifacts/asm/acceptance
+```
 
-| Ten-window shared session | Application PSS, MiB | Output, MiB/s |
-| --- | ---: | ---: |
-| ztty | 326.9 | 150.4 |
-| Ghostty | 809.0 | 140.1 |
-| Kitty | 354.6 | 53.0 |
+Tests use independent Unicode, font, shaping and image oracles, private Xvfb
+and Weston servers, real PTYs, an owned SSH server and executable reloads.
+Test dependencies are not linked into the production terminal.
 
-![Ten-window comparison under Xvfb and llvmpipe](docs/benchmarks/performance-reload-20261120/final-terminals.svg)
+The [2026-12-06 acceptance and performance report](docs/benchmarks/assembly-runtime-20261206/README.zh-CN.md)
+contains the final native tests, binary identities and measured results.
 
-Values are medians of three independent runs. Font metrics, pixel dimensions,
-host memory pressure and renderer choice limit generalization; the report keeps
-all ranges. Single-window ztty/Ghostty throughput overlaps and is not a stable
-ranking. Software and GPU paths also pass the recorded complete-frame tab-switch
-and synchronized-output checks; physical desktop compositors need separate validation.
-<!-- terminal-benchmark:end -->
+`tools/benchmark_asm.py` compares six correctness-checked VT workloads against
+the unmodified zterm revision in `Cargo.lock`. It compares visible cells and
+cursor before timing, then checks consumed bytes and a normalized visible-cell
+checksum in every timed run. `tools/benchmark_asm_build.py`
+records complete, one-object and unchanged builds. Reports include exact
+source/binary identities and state their cache and feature scope.
 
-Run `sh tools/check.sh` for the local development checks.
+Earlier [Rust performance reports](docs/benchmarks/performance-reload-2026-11-20.md)
+and the [initial assembly preview](docs/benchmarks/assembly-20261206/) remain
+historical evidence. Their binary sizes, renderer comparisons and timings
+apply to those earlier revisions only.
 
-## Reusable libraries
+## Existing Rust runtime and packages
 
-| Library | Role in ztty | Status |
-| --- | --- | --- |
-| [zgpui](https://github.com/LIghtJUNction/zgpui) | UI scenes and layout | Published [0.1.5](https://crates.io/crates/zgpui/0.1.5) |
-| [zinput](https://github.com/LIghtJUNction/zinput) | Keyboard, mouse and paste encoding | Published [0.1.3](https://crates.io/crates/zinput/0.1.3) |
-| [zpty](https://github.com/LIghtJUNction/zpty) | PTY / ConPTY process ownership | Published [0.2.3](https://crates.io/crates/zpty/0.2.3) |
-| [zgraphics](https://github.com/LIghtJUNction/zgraphics) | Image protocol and placement | Published [0.2.0](https://crates.io/crates/zgraphics/0.2.0) |
-| [zterm](https://github.com/LIghtJUNction/zterm) | Terminal screen and protocol state | Published [0.5.2](https://crates.io/crates/zterm/0.5.2) |
+For the existing cross-platform implementation, use Rust **1.100.0**, its
+platform libraries and the saved dependency lock:
 
-These published versions include the terminal checkpoint and PTY handover APIs
-used by ztty 0.5.2. Development builds use the libraries' GitHub default branches,
-with exact source commits recorded in Cargo.lock. Library submodule pins match
-that snapshot for independent checks; the table records published registry versions.
-The application keeps zgpui's `std` and
-`native` features disabled.
+```sh
+cargo run --locked --release --bin ztty -- --font 'monospace:size=12'
+```
 
-The [architecture](docs/architecture.md) describes the reusable Project Z libraries;
-the [documentation index](docs/README.md) links usage guides and verification records.
+The Rust implementation uses Project Z libraries including
+[zterm](https://github.com/LIghtJUNction/zterm),
+[zgraphics](https://github.com/LIghtJUNction/zgraphics),
+[zinput](https://github.com/LIghtJUNction/zinput),
+[zpty](https://github.com/LIghtJUNction/zpty) and
+[zgpui](https://github.com/LIghtJUNction/zgpui).
+These are not dependencies of the assembly target. The older
+[configuration](docs/configuration.md), [architecture](docs/architecture.md)
+and [packaging](docs/releasing.md) guides retain their Rust-platform context.
+
+Published release installers and Arch packages may still select the earlier
+Rust release. To install this assembly revision, build source and pass its
+binary explicitly to `install.sh` as shown above.
 
 MIT © LIghtJUNction

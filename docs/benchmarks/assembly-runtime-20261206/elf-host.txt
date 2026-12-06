@@ -1,0 +1,45 @@
+$ readelf -lW -dW build/ztty
+
+Elf 文件类型为 EXEC (可执行文件)
+Entry point 0x414356
+There are 8 program headers, starting at offset 64
+
+程序头：
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x000000 0x0000000000400000 0x0000000000400000 0x000200 0x000200 R   0x1000
+  LOAD           0x001000 0x0000000000401000 0x0000000000401000 0x047778 0x047778 R E 0x1000
+  LOAD           0x049000 0x0000000000449000 0x0000000000449000 0x05cf48 0x05cf48 R   0x1000
+  LOAD           0x0a6830 0x00000000004a6830 0x00000000004a6830 0x000e78 0x979ca00 RW  0x1000
+  NOTE           0x0a5f18 0x00000000004a5f18 0x00000000004a5f18 0x000030 0x000030 R   0x8
+  GNU_PROPERTY   0x0a5f18 0x00000000004a5f18 0x00000000004a5f18 0x000030 0x000030 R   0x8
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x10
+  GNU_RELRO      0x0a6830 0x00000000004a6830 0x00000000004a6830 0x0007d0 0x0007d0 R   0x1
+
+ Section to Segment mapping:
+  段节...
+   00
+   01     .text
+   02     .rodata .note.gnu.property
+   03     .data.rel.ro .data .bss
+   04     .note.gnu.property
+   05     .note.gnu.property
+   06
+   07     .data.rel.ro
+
+There is no dynamic section in this file.
+$ size build/ztty
+   text	   data	    bss	    dec	    hex	filename
+ 673468	   3704	158972800	159649972	98410b4	build/ztty
+$ as --version
+GNU 汇编器 (GNU Binutils) 2.47
+Copyright (C) 2026 Free Software Foundation, Inc.
+This program is free software; you may redistribute it under the terms of
+the GNU General Public License version 3 or later.
+This program has absolutely no warranty.
+This assembler was configured for a target of `x86_64-pc-linux-gnu'.
+$ ld --version
+GNU ld (GNU Binutils) 2.47
+Copyright (C) 2026 Free Software Foundation, Inc.
+这个程序是自由软件；您可以遵循GNU 通用公共授权版本 3 或
+(您自行选择的) 稍后版本以再次散布它。
+这个程序完全没有任何担保。

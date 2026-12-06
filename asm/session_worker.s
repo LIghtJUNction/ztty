@@ -110,6 +110,10 @@ session_worker_child_status:
     mov %eax,S_EXIT(%r8)
     lock incl S_OUT_SEQ(%r8)
     lock incl S_CHANGE(%r8)
+    sub $8,%rsp
+    call session_completion_publish
+    add $8,%rsp
+    mov session_worker_slot(%rip),%r8
     lea S_CHANGE(%r8),%rdi
     jmp session_wake
 
@@ -149,6 +153,7 @@ session_worker_output_eof:
     lock incl S_OUT_SEQ(%rbx)
     lock incq S_FRAME_REV(%rbx)
     lock incl S_CHANGE(%rbx)
+    call session_completion_publish
     lea S_CHANGE(%rbx),%rdi
     call session_wake
 1:  pop %rbx
@@ -197,6 +202,8 @@ session_worker_command:
     je .Lsw_ui_host
     cmp $SESSION_CMD_UI_ACTION,%eax
     je .Lsw_ui_action
+    cmp $SESSION_CMD_COMPLETION,%eax
+    je .Lsw_completion_page
     cmp $17,%eax
     jb 90f
     cmp $19,%eax
@@ -429,7 +436,7 @@ session_worker_command:
     call json_byte
 .Lsw_json_result:
     mov json_output_length(%rip),%rcx
-    cmp $S_SSH-S_RESPONSE,%rcx
+    cmp $SESSION_RESPONSE_CAPACITY,%rcx
     ja .Lsw_full
     mov %ecx,S_RESPONSE_LEN(%rbx)
     lea S_RESPONSE(%rbx),%rdi
@@ -450,6 +457,10 @@ session_worker_command:
 .Lsw_ui_action:
     mov %rbx,%rdi
     call session_ui_worker_action
+    jmp .Lsw_complete
+.Lsw_completion_page:
+    mov %rbx,%rdi
+    call session_completion_ensure
     jmp .Lsw_complete
 .Lsw_invalid:
     mov $-22,%eax

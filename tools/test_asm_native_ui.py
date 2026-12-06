@@ -235,6 +235,7 @@ class NativeUI(unittest.TestCase):
         self.paint()
         self.assertEqual(self.lib.frontend_pointer(2,50,145,1,0),1)
         self.assertEqual(actions,[])
+
         self.lib.frontend_pointer(1,50,145,1,0)
         C.c_uint64.in_dll(self.lib,"frontend_owner_epoch").value+=1
         self.paint()
@@ -249,6 +250,23 @@ class NativeUI(unittest.TestCase):
         self.assertEqual(self.lib.frontend_pointer(1,50,145,1,0),1)
         self.lib.frontend_pointer(2,50,145,1,0)
         self.assertEqual(actions,[])
+
+
+    def test_context_release_and_removed_scene_restore_first_input(self):
+        actions=self.capture_scene_actions()
+        self.assertEqual(self.lib.frontend_pointer(1,300,200,3,0),1)
+        self.paint()
+        self.assertEqual(self.lib.frontend_pointer(2,300,200,3,0),1)
+        self.key(0xff1b)
+        self.key(0xff1b,action=0)
+        self.apply_scene(self.scene())
+        self.paint()
+        self.assertEqual(self.lib.frontend_pointer(1,50,145,1,0),1)
+        self.assertEqual(self.lib.frontend_pointer(2,50,145,1,0),1)
+        self.assertEqual(actions,[(4,91,1)])
+        self.apply_scene(dict(v=1,op="clear",surface=91,rev=2,base_rev=1))
+        self.assertEqual(self.key(ord("z")),(1,b"z"))
+        self.assertEqual(self.key(ord("z"),action=0),(0,b""))
 
     def test_zui_empty_columns_and_clipped_buttons(self):
         actions=self.capture_scene_actions()

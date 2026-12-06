@@ -11,10 +11,13 @@ import ctypes.util
 import pathlib
 import random
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from asm_font_fixtures import resolve_font
 
 
 class Glyph(C.Structure):
@@ -48,6 +51,8 @@ class Oracle:
             "hb_font_set_ppem": (None, [C.c_void_p, C.c_uint, C.c_uint]),
             "hb_buffer_create": (C.c_void_p, []),
             "hb_buffer_add_utf8": (None, [C.c_void_p, C.c_void_p, C.c_int, C.c_uint, C.c_int]),
+            "hb_language_from_string": (C.c_void_p, [C.c_char_p, C.c_int]),
+            "hb_buffer_set_language": (None, [C.c_void_p, C.c_void_p]),
             "hb_buffer_guess_segment_properties": (None, [C.c_void_p]),
             "hb_shape": (None, [C.c_void_p, C.c_void_p, C.c_void_p, C.c_uint]),
             "hb_buffer_get_glyph_infos": (C.POINTER(HBInfo), [C.c_void_p, C.POINTER(C.c_uint)]),
@@ -72,6 +77,10 @@ class Oracle:
         data = text.encode() if isinstance(text, str) else text
         try:
             h.hb_buffer_add_utf8(buffer, data, len(data), 0, len(data))
+            # font_shape uses each script's default OpenType language system.
+            # Do not let the process locale select a different font LangSys:
+            # Noto CJK's hang/ZHS, for example, omits the jamo form features.
+            h.hb_buffer_set_language(buffer, h.hb_language_from_string(b"und", -1))
             h.hb_buffer_guess_segment_properties(buffer)
             h.hb_shape(font, buffer, None, 0)
             count = C.c_uint()
@@ -184,10 +193,9 @@ class Shaping(unittest.TestCase):
         }
         tested = 0
         for name, texts in cases.items():
-            path = pathlib.Path(name)
-            if path.exists():
-                tested += 1
-                self.compare(path, texts)
+            path = pathlib.Path(resolve_font(name))
+            tested += 1
+            self.compare(path, texts)
         self.assertGreater(tested, 0, "install one of the listed real fonts for integration tests")
 
     def test_02_gsub_single_multiple_alternate_ligature(self):
@@ -405,12 +413,10 @@ class Shaping(unittest.TestCase):
                     "feature mark { pos base a <anchor 300 700> mark @TOP; } mark;")
         generated = self.fixture(features)
         sources = [(generated, 384)]
-        installed = pathlib.Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-        if installed.exists():
-            sources.append((installed, 128))
-        installed = pathlib.Path("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf")
-        if installed.exists():
-            sources.append((installed, 64))
+        installed = pathlib.Path(resolve_font("DejaVuSans.ttf"))
+        sources.append((installed, 128))
+        installed = pathlib.Path(resolve_font("NotoSansDevanagari-Regular.ttf"))
+        sources.append((installed, 64))
         rng = random.Random(0x5A7759)
         destination = self.directory / "mutated.ttf"
         text = "abc a\u0301b office العَرَبِيَّة हिन्दी".encode()
@@ -459,9 +465,7 @@ class Shaping(unittest.TestCase):
         }
         installed = 0
         for script, texts in cases.items():
-            path = pathlib.Path("/usr/share/fonts/truetype/noto") / ("NotoSans" + script + "-Regular.ttf")
-            if not path.exists():
-                continue
+            path = pathlib.Path(resolve_font("NotoSans" + script + "-Regular.ttf"))
             installed += 1
             for text in texts:
                 for pixels in (17, 32, 100):
@@ -478,8 +482,7 @@ class Shaping(unittest.TestCase):
                             offsets.add(offset)
                             offset += len(char.encode())
                         self.assertTrue(all(g[1] in offsets for g in ours))
-        if not installed:
-            self.skipTest("install a listed Noto Indic test font")
+        self.assertEqual(installed, len(cases))
 
     def test_14_thai_lao_split_vowels(self):
         cases = {
@@ -487,9 +490,8 @@ class Shaping(unittest.TestCase):
             "Lao": ["ພາສາລາວ", "ກ່ຳ", "ນ້ຳ"],
         }
         for script, texts in cases.items():
-            path = pathlib.Path("/usr/share/fonts/truetype/noto") / ("NotoSans" + script + "-Regular.ttf")
-            if path.exists():
-                self.compare(path, texts)
+            path = pathlib.Path(resolve_font("NotoSans" + script + "-Regular.ttf"))
+            self.compare(path, texts)
 
     def test_15_khmer_myanmar_and_syriac(self):
         cases = {
@@ -500,9 +502,7 @@ class Shaping(unittest.TestCase):
             "Syriac": ["ܒܗܐ", "ܐܕܐ", "ܪܐܒ", "ܗܐܗ", "ܒܐܐ", "ܐܪܐ"],
         }
         for script, texts in cases.items():
-            path = pathlib.Path("/usr/share/fonts/truetype/noto") / ("NotoSans" + script + "-Regular.ttf")
-            if not path.exists():
-                continue
+            path = pathlib.Path(resolve_font("NotoSans" + script + "-Regular.ttf"))
             for text in texts:
                 for pixels in (17, 32, 100):
                     with self.subTest(script=script, text=text, pixels=pixels):
@@ -512,9 +512,7 @@ class Shaping(unittest.TestCase):
                                          [g[:1] + g[2:] for g in expected])
 
     def test_16_hangul_jamo_and_tone_order(self):
-        path = pathlib.Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
-        if not path.exists():
-            self.skipTest("install Noto CJK to exercise its large contextual lookup")
+        path = pathlib.Path(resolve_font("NotoSansCJK-Regular.ttc"))
         texts = ["한국어", "한국어", "가〮", "가〯", "한〮", "ᄒᆞᆫ",
                  "ᅀᆞᆷ", "가ᇹ", "가ᇹ", "〮", "〮〯", "A〮", "ᅟᅠ", "ᄀ나", "가가〯"]
         for text in texts:
@@ -524,6 +522,28 @@ class Shaping(unittest.TestCase):
                     expected = self.oracle.shape(path, text, pixels)
                     self.assertEqual([g[:1] + g[2:] for g in ours],
                                      [g[:1] + g[2:] for g in expected])
+
+    def test_17_sinhala_nonzero_nominal_mark_advance(self):
+        # Noto Sinhala 2.x stores zero nominal width for its rakar mark, but
+        # 3.x includes a nonzero-width alternate. Exercise that distinction
+        # with either installed version: GDEF mark widths are zeroed before
+        # Sinhala positioning, unlike the other Indic shaping models.
+        from fontTools.ttLib import TTFont
+        source = pathlib.Path(resolve_font("NotoSansSinhala-Regular.ttf"))
+        font = TTFont(source)
+        text = "ක්\u200dර"
+        reference = self.oracle.shape(source, text)
+        mark = font.getGlyphOrder()[reference[-1][0]]
+        self.assertEqual(font["GDEF"].table.GlyphClassDef.classDefs.get(mark), 3)
+        font["hmtx"].metrics[mark] = (818, font["hmtx"].metrics[mark][1])
+        path = self.directory / "sinhala-spacing-mark.ttf"
+        font.save(path)
+        font.close()
+        for size in (17, 32, 100):
+            with self.subTest(pixels=size):
+                expected = self.oracle.shape(path, text, size)
+                self.assertEqual(expected[-1][2], 0)
+                self.assertEqual(self.shape(path, text, size), expected)
 
 
 if __name__ == "__main__":

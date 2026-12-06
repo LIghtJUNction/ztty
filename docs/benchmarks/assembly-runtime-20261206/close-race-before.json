@@ -1,0 +1,50 @@
+{
+  "pid": 3235258,
+  "binary_sha256": "4c2b5102d62847e989e1f9468ee8a36c9f5bf3f082350b59f569128b780f5f7b",
+  "stages": [
+    {
+      "stage": "before_main_loop_session_check",
+      "rip": "0x429cf7",
+      "state": {
+        "slot": "0x7f987de01000",
+        "id": 2,
+        "used": 2,
+        "slot_id": 2,
+        "running": 1,
+        "panes": 1,
+        "result": 0
+      }
+    },
+    {
+      "stage": "broker_close_completed_while_view_paused",
+      "reply": {
+        "closed": true,
+        "running": false,
+        "attached": false
+      },
+      "state": {
+        "slot": "0x7f987de01000",
+        "id": 2,
+        "used": 0,
+        "slot_id": 2,
+        "running": 0,
+        "panes": 1,
+        "result": 0
+      }
+    },
+    {
+      "stage": "entered_Lv_disconnected",
+      "rip": "0x429eab",
+      "eax": 4294967294,
+      "state": {
+        "slot": "0x7f987de01000",
+        "id": 2,
+        "used": 0,
+        "slot_id": 2,
+        "running": 0,
+        "panes": 1,
+        "result": 0
+      }
+    }
+  ]
+}

@@ -64,6 +64,11 @@ def generate(directory, width_file, output, tests):
              "# Unicode data license: asm/UNICODE-LICENSE.txt."]
     for path in inputs:
         lines.append(f"# SHA256 {path.name}: {hashlib.sha256(path.read_bytes()).hexdigest()}")
+    for name, scalar in (("HAN", 0x4E00), ("COMBINING", 0x300)):
+        low, high, value = next(row for row in ranges if row[0] <= scalar <= row[1])
+        lines += [f".equ TERM_UNICODE_{name}_FIRST, 0x{low:x}",
+                  f".equ TERM_UNICODE_{name}_LAST, 0x{high:x}",
+                  f".equ TERM_UNICODE_{name}_VALUE, 0x{value:x}"]
     lines += [f".equ TERM_UNICODE_RANGE_COUNT, {len(ranges)}", ".section .rodata", ".balign 8",
               "term_unicode_ranges:"]
     lines += [f"    .long 0x{low:x}, 0x{high:x}; .short 0x{value:x}"

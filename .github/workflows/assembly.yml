@@ -27,14 +27,44 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            binutils gcc g++ make python3 python3-pil python3-fonttools \
+            binutils gcc g++ make ninja-build bison m4 pkg-config \
+            python3 python3-venv python3-pil python3-fonttools libglib2.0-bin desktop-file-utils \
             libharfbuzz0b libxkbcommon0 libxkbcommon-dev xkb-data \
             fonts-dejavu-core fonts-noto-core fonts-noto-cjk \
             fonts-noto-color-emoji fonts-urw-base35 \
             xvfb xauth xfonts-base x11-utils libx11-6 libx11-dev vim-tiny \
             weston wl-clipboard libxtst6 libwayland-bin libwayland-dev wayland-protocols \
+            fcitx5 fcitx5-chinese-addons dbus \
             openssh-client openssh-server
           sudo install -d -m 0755 /run/sshd
+      - name: Build the pinned independent XKB test oracle
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ztty-oracle-tools"
+          printf '%s\n' \
+            'meson==1.12.1 --hash=sha256:930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02' \
+            > "$RUNNER_TEMP/ztty-oracle-tools/requirements.txt"
+          "$RUNNER_TEMP/ztty-oracle-tools/bin/pip" install \
+            --disable-pip-version-check --require-hashes --only-binary=:all: --no-deps \
+            -r "$RUNNER_TEMP/ztty-oracle-tools/requirements.txt"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/xkbcommon-1.13.2.tar.gz" \
+            https://github.com/xkbcommon/libxkbcommon/archive/refs/tags/xkbcommon-1.13.2.tar.gz
+          printf '%s  %s\n' \
+            acc4d5f7c3cbba5f9f8d08d8bdbeede84ecede46792f47929aa9321873385528 \
+            "$RUNNER_TEMP/xkbcommon-1.13.2.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/xkbcommon-1.13.2.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/ztty-oracle-tools/bin/meson" setup \
+            "$RUNNER_TEMP/ztty-xkbcommon-build" "$RUNNER_TEMP/libxkbcommon-xkbcommon-1.13.2" \
+            -Denable-x11=false -Denable-wayland=false -Denable-xkbregistry=false \
+            -Denable-tools=false -Denable-docs=false \
+            -Dxkb-config-root=/usr/share/X11/xkb -Dx-locale-root=/usr/share/X11/locale
+          "$RUNNER_TEMP/ztty-oracle-tools/bin/meson" compile \
+            -C "$RUNNER_TEMP/ztty-xkbcommon-build" xkbcommon
+          echo "ZTTY_TEST_XKBCOMMON=$RUNNER_TEMP/ztty-xkbcommon-build/libxkbcommon.so.0.13.2" >> "$GITHUB_ENV"
+          mkdir -p artifacts/asm
+          python3 tools/generate_asm_keysym_case.py \
+            --source "$RUNNER_TEMP/libxkbcommon-xkbcommon-1.13.2/src/keysym-case-mappings.c" \
+            --check --verify-library "$RUNNER_TEMP/ztty-xkbcommon-build/libxkbcommon.so.0.13.2" \
+            --report artifacts/asm/xkb-oracle.json
       - name: Fetch the pinned ASMR build tool
         run: |
           curl -fL --retry 3 -o "$RUNNER_TEMP/asmr" \
@@ -70,6 +100,8 @@ jobs:
             --strict --unix --native --wayland-native --ssh \
             --xvfb "$(command -v Xvfb)" \
             --weston "$(command -v weston)" \
+            --fcitx "$(command -v fcitx5)" \
+            --xkbcommon-library "$ZTTY_TEST_XKBCOMMON" \
             --font-path /usr/share/fonts/X11/misc \
             --unicode-dir "$RUNNER_TEMP/ztty-unicode17" \
             --build-plugin-fixtures \

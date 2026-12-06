@@ -1,0 +1,17 @@
+test_01_two_real_pty_panes_render_and_route_input (__main__.NativeWorkspaceTests.test_01_two_real_pty_panes_render_and_route_input) ... ok
+test_02_tabs_keep_hidden_children_and_restore_pixels (__main__.NativeWorkspaceTests.test_02_tabs_keep_hidden_children_and_restore_pixels) ... ok
+test_03_popout_and_regroup_preserve_the_real_children (__main__.NativeWorkspaceTests.test_03_popout_and_regroup_preserve_the_real_children) ... ok
+test_04_native_reload_preserves_pid_forest_zoom_and_input (__main__.NativeWorkspaceTests.test_04_native_reload_preserves_pid_forest_zoom_and_input) ... ok
+test_05_restore_real_forest_after_popouts_without_restarting (__main__.NativeWorkspaceTests.test_05_restore_real_forest_after_popouts_without_restarting) ... ok
+test_06_restore_preserves_unselected_panes_and_residual_split (__main__.NativeWorkspaceTests.test_06_restore_preserves_unselected_panes_and_residual_split) ... ok
+test_07_directional_focus_and_input_control_use_the_target_pane (__main__.NativeWorkspaceTests.test_07_directional_focus_and_input_control_use_the_target_pane) ... ok
+test_08_finished_split_is_removed_without_closing_its_neighbor (__main__.NativeWorkspaceTests.test_08_finished_split_is_removed_without_closing_its_neighbor) ... ok
+test_09_related_shell_uses_original_environment_and_live_cwd_after_reload (__main__.NativeWorkspaceTests.test_09_related_shell_uses_original_environment_and_live_cwd_after_reload) ... ok
+test_10_external_close_waits_for_actual_child_reaping (__main__.NativeWorkspaceTests.test_10_external_close_waits_for_actual_child_reaping) ... ok
+test_11_popout_keeps_history_anchor_and_reaps_window_after_reload (__main__.NativeWorkspaceTests.test_11_popout_keeps_history_anchor_and_reaps_window_after_reload) ... ok
+test_12_close_between_workspace_tick_and_session_check_is_clean (__main__.NativeWorkspaceTests.test_12_close_between_workspace_tick_and_session_check_is_clean) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 12.484s
+
+OK

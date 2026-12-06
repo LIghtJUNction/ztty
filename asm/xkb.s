@@ -212,6 +212,16 @@
     jb 1f
     cmp $0x10ffff,%eax
     ja 8f
+    # Unicode names for printable Latin-1 use the canonical legacy keysyms.
+    # Unicode control characters do not name a keysym.
+    cmp $0x20,%eax
+    jb 8f
+    cmp $0x7e,%eax
+    jbe 9f
+    cmp $0xa0,%eax
+    jb 8f
+    cmp $0xff,%eax
+    jbe 9f
     or $0x01000000,%eax
     jmp 9f
 1:  cmpw $0x7830,.Lk_token(%rip)
@@ -268,7 +278,7 @@ xkb_keysym_unicode:
     ja 4f
     mov 8(%rax),%edx
     mov 4(%rax),%eax
-    ret
+    jmp .Lk_unicode_case_flags
 3:  mov %r11d,%r9d
     jmp 2b
 4:  lea 1(%r11),%r8d
@@ -277,42 +287,86 @@ xkb_keysym_unicode:
     mov %edi,%eax
     sub $0x01000000,%eax
     cmp $0x10ffff,%eax
-    jbe 9f
+    jbe .Lk_unicode_case_flags
     xor %eax,%eax
 9:  ret
+.Lk_unicode_case_flags:
+    call .Lk_case_lookup
+    mov %edx,%ecx
+    and $1,%edx
+    shl $1,%edx
+    shr $1,%ecx
+    and $1,%ecx
+    or %ecx,%edx
+    ret
 
 
 .globl xkb_keysym_upper,xkb_keysym_lower
 xkb_keysym_lower:
-    lea .Lk_upper_map(%rip),%rsi
-    mov .Lk_upper_count(%rip),%ecx
-1:  cmp 4(%rsi),%edi
-    je 2f
-    add $8,%rsi
-    loop 1b
-    mov %edi,%eax
-    ret
-2:  mov (%rsi),%eax
-    ret
+    mov $1,%esi
+    jmp .Lk_case_convert
 xkb_keysym_upper:
 .Lk_upper:
-    xor %r8d,%r8d
-    mov .Lk_upper_count(%rip),%r9d
-    lea .Lk_upper_map(%rip),%r10
-1:  cmp %r9d,%r8d
-    jae 4f
-    lea (%r8,%r9),%r11d
-    shr $1,%r11d
-    cmp (%r10,%r11,8),%edi
-    jb 2f
-    ja 3f
-    mov 4(%r10,%r11,8),%eax
+    mov $2,%esi
+.Lk_case_convert:
+    mov %edi,%eax
+    call .Lk_case_lookup
+    test %esi,%edx
+    jz 3f
+    sar $2,%edx
+    cmp $1,%esi
+    je 1f
+    neg %edx
+1:  add %edx,%eax
+    cmp $KC_UNICODE_MIN,%edi
+    jb 3f
+    cmp $KC_UNICODE_MIN,%eax
+    jae 3f
+    sub $KC_UNICODE_OFFSET,%eax
+3:  ret
+
+# Released XKB/Unicode simple case tables. Constant bounded table lookups;
+# returns packed flags+delta in edx and preserves eax/edi/esi.
+.Lk_case_lookup:
+    cmp $KC_LEGACY_MAX,%edi
+    ja 2f
+    mov %edi,%ecx
+    shr $7,%ecx
+    lea .Lkc_legacy_off2(%rip),%r8
+    movzwl (%r8,%rcx,2),%edx
+    mov %edi,%ecx
+    shr $1,%ecx
+    and $63,%ecx
+    add %edx,%ecx
+    lea .Lkc_legacy_off1(%rip),%r8
+    movzbl (%r8,%rcx),%edx
+    mov %edi,%ecx
+    and $1,%ecx
+    add %edx,%ecx
+    lea .Lkc_legacy_data(%rip),%r8
+    mov (%r8,%rcx,4),%edx
     ret
-2:  mov %r11d,%r9d
-    jmp 1b
-3:  lea 1(%r11),%r8d
-    jmp 1b
-4:  mov %edi,%eax
+2:  cmp $KC_UNICODE_MIN,%edi
+    jb 8f
+    cmp $KC_UNICODE_MAX,%edi
+    ja 8f
+    lea -KC_UNICODE_OFFSET(%rdi),%r9d
+    mov %r9d,%ecx
+    shr $8,%ecx
+    lea .Lkc_unicode_off2(%rip),%r8
+    movzwl (%r8,%rcx,2),%edx
+    mov %r9d,%ecx
+    shr $3,%ecx
+    and $31,%ecx
+    add %edx,%ecx
+    lea .Lkc_unicode_off1(%rip),%r8
+    movzwl (%r8,%rcx,2),%edx
+    and $7,%r9d
+    add %edx,%r9d
+    lea .Lkc_unicode_data(%rip),%r8
+    mov (%r8,%r9,4),%edx
+    ret
+8:  xor %edx,%edx
     ret
 
 # Find/create modifier named in token; returns its XKB mask.
@@ -574,7 +628,8 @@ xkb_keysym_upper:
     pop %rbx
     ret
 
-# Optional [GroupN] after type/symbols; default group0; leaves '=' current.
+# Optional [GroupN] or numeric [N] after type/symbols; both are emitted by
+# supported libxkbcommon XKB_V1 serializers. Default group0; leaves '=' current.
 .Lk_group:
     xor %r10d,%r10d
     call .Lk_next
@@ -582,13 +637,22 @@ xkb_keysym_upper:
     jne 2f
     call .Lk_next
     cmpl $0x756f7247,.Lk_token(%rip)
-    jne 8f
+    jne 1f
     cmpb $112,.Lk_token+4(%rip)
     jne 8f
     movzbl .Lk_token+5(%rip),%r10d
     sub $49,%r10d
     cmp $4,%r10d
     jae 8f
+    cmpb $0,.Lk_token+6(%rip)
+    jne 8f
+    jmp 11f
+1:  call .Lk_number
+    dec %eax
+    cmp $4,%eax
+    jae 8f
+    mov %eax,%r10d
+11:
     call .Lk_next
     cmp $93,%eax
     jne 8f
@@ -1168,6 +1232,7 @@ xkb_repeats:
 .balign 8
 .Lk_base_mods: .quad .Lk_shift,.Lk_lock,.Lk_control,.Lk_mod1,.Lk_mod2,.Lk_mod3,.Lk_mod4,.Lk_mod5
 .include "asm/keysyms.inc"
+.include "asm/keysyms_case.inc"
 .section .bss
 .balign 16
 .Lk_src: .skip 8

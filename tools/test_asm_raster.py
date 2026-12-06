@@ -8,6 +8,7 @@ renderer uses those records, positions, complete graphemes and font fallbacks.
 import ctypes as C
 from pathlib import Path
 import unittest
+from asm_font_fixtures import resolve_font
 
 from asm_frontend_test_support import build, var
 from test_asm_frontend import Bitmap
@@ -39,6 +40,7 @@ class RasterTests(unittest.TestCase):
         var(self.lib,'frontend_opacity',255)
 
     def font(self,path,pixels=32):
+        path=resolve_font(path)
         self.assertTrue(Path(path).is_file(),path)
         self.assertEqual(self.lib.frontend_font_config(f'{path}:pixelsize={pixels}'.encode()),0)
         self.assertEqual(self.lib.frontend_font_reload(),0)
@@ -167,7 +169,7 @@ class RasterTests(unittest.TestCase):
         h,m=hits(),misses()
         self.lib.frontend_draw_text(C.byref(s),0,0,raw,len(raw),0xffffff)
         self.assertGreater(hits(),h);self.assertEqual(misses(),m)
-        self.lib.frontend_font_config(b'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:pixelsize=33')
+        self.lib.frontend_font_config((resolve_font('DejaVuSans.ttf')+':pixelsize=33').encode())
         self.assertEqual(self.lib.frontend_font_reload(),0)
         self.lib.frontend_draw_text(C.byref(s),0,0,raw,len(raw),0xffffff)
         self.assertGreater(misses(),m)

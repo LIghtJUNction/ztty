@@ -68,7 +68,10 @@ session_workspace_state_write:
     mov $WR_FIXED,%r12d
     xor %r13d,%r13d
     lea .Lwr_record+WR_PANES(%rip),%r14
-1:  cmpl $0,P_USED(%r14)
+1:  lea session_workspace_children(%rip),%rax
+    mov (%rax,%r13,4),%eax
+    mov %eax,P_REAP_PID(%r14)
+    cmpl $0,P_USED(%r14)
     je 4f
     mov V_SLOT(%r14),%r15
     mov %r15,%rax
@@ -305,6 +308,8 @@ session_workspace_state_read:
     movl $0,.Lwr_used(%rip)
     lea .Lwr_record+WR_PANES(%rip),%r8
 .Lwr_check_pane:
+    cmpl $0,P_REAP_PID(%r8)
+    jl .Lwr_read_bad
     mov V_INPUTLEN(%r8),%eax
     lea .Lwr_lengths(%rip),%rdx
     mov %eax,(%rdx,%r15,4)
@@ -455,7 +460,10 @@ session_workspace_state_read:
     xor %r15d,%r15d
     lea .Lwr_record+WR_FIXED(%rip),%rbx
     lea session_workspace_panes(%rip),%r12
-1:  cmpl $0,P_USED(%r12)
+1:  lea session_workspace_children(%rip),%rax
+    mov P_REAP_PID(%r12),%edx
+    mov %edx,(%rax,%r15,4)
+    cmpl $0,P_USED(%r12)
     je 2f
     mov %r15d,%eax
     imul $VIEW_INPUT_CAPACITY,%eax,%eax

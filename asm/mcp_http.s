@@ -391,6 +391,10 @@ mcp_http_pending_clear:
     sub %eax,HR_WAITING(%r8)
     movl $0,HP_PID(%r9)
     movl $0,HP_WAIT(%r9)
+    test %eax,%eax
+    je 1f
+    lea HR_WAITING(%r8),%rdi
+    jmp session_wake
 1:  ret
 
 .Lhs_make_names:

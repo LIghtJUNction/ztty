@@ -193,6 +193,25 @@ term_wrap_scroll:
 .Lwrap_scroll_up_partial:
     call term_shell_invalidate
     movl term_top(%rip), %ebx
+    # The common physical span is contiguous. Move its two-byte wrap records
+    # together instead of recomputing the ring address for every single row.
+    movl %ebx, %eax
+    addl term_origin(%rip), %eax
+    cmpl term_rows(%rip), %eax
+    jb .Lwrap_scroll_up_physical
+    subl term_rows(%rip), %eax
+.Lwrap_scroll_up_physical:
+    movl term_bottom(%rip), %ecx
+    subl %ebx, %ecx
+    addl %ecx, %eax
+    cmpl term_rows(%rip), %eax
+    jae .Lwrap_scroll_up_loop
+    movl %ebx, %edi
+    call term_row_wrap_pointer
+    movq %rax, %rdi
+    leaq 2(%rax), %rsi
+    rep movsw
+    jmp .Lwrap_scroll_up_clear
 .Lwrap_scroll_up_loop:
     cmpl term_bottom(%rip), %ebx
     jae .Lwrap_scroll_up_clear

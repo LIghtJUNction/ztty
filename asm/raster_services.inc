@@ -207,17 +207,25 @@ frontend_blink_visible: .long 1
 .globl frontend_emoji_resolve
 frontend_emoji_resolve:
     push %rbx
+    push %r12
+    sub $8,%rsp
     mov %edi,%ebx
     cmpl $0,.Lr_emoji_tried(%rip)
     jne 2f
     cmpl $62,.Lr_fallback_count(%rip)
     jae 8f
     movl $1,.Lr_emoji_tried(%rip)
-    lea .Lr_emoji_path(%rip),%rdi
+    lea .Lr_emoji_paths(%rip),%r12
+1:  mov (%r12),%rdi
+    test %rdi,%rdi
+    jz 8f
     xor %esi,%esi
     call font_open
     test %rax,%rax
-    js 8f
+    jns 11f
+    add $8,%r12
+    jmp 1b
+11:
     mov %rax,.Lr_emoji_face(%rip)
     mov .Lr_fallback_count(%rip),%edx
     lea .Lr_fallbacks(%rip),%rdi
@@ -232,11 +240,20 @@ frontend_emoji_resolve:
     jz 8f
     mov %eax,%edx
     mov .Lr_emoji_face(%rip),%rax
+    add $8,%rsp
+    pop %r12
     pop %rbx
     ret
 8:  xor %eax,%eax
     xor %edx,%edx
+    add $8,%rsp
+    pop %r12
     pop %rbx
     ret
 .section .rodata
-.Lr_emoji_path: .asciz "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
+.balign 8
+.Lr_emoji_paths: .quad .Lr_emoji_debian,.Lr_emoji_arch,.Lr_emoji_fedora,.Lr_emoji_ttf,0
+.Lr_emoji_debian: .asciz "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
+.Lr_emoji_arch: .asciz "/usr/share/fonts/noto/NotoColorEmoji.ttf"
+.Lr_emoji_fedora: .asciz "/usr/share/fonts/google-noto-emoji/NotoColorEmoji.ttf"
+.Lr_emoji_ttf: .asciz "/usr/share/fonts/TTF/NotoColorEmoji.ttf"

@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "ok": true,
+  "binary_sha256": "02102f6241b868f51e0d39059b3bb218187f51d0ad99c55fc72ab561d9ef8705",
+  "scope": "real Weston headless and nested X11 backends; native Wayland client; no physical display",
+  "checks": [
+    {
+      "name": "real headless compositor accepts native Unix xdg-shell and wl_shm client",
+      "stderr": ""
+    },
+    {
+      "name": "headless compositor received real mapped buffer and configure acknowledgement"
+    },
+    {
+      "name": "real Weston compositor displays software-rendered Unicode and truecolor pixels",
+      "width": 1100,
+      "height": 700
+    },
+    {
+      "name": "real nested seat keyboard Ctrl and navigation reach the owned PTY"
+    },
+    {
+      "name": "Wayland repeat starts and stops on actual key release",
+      "bytes": 17
+    },
+    {
+      "name": "external Wayland data source transfers UTF-8 through bracketed paste"
+    },
+    {
+      "name": "OSC52 writes actual native Wayland selection",
+      "stderr": ""
+    },
+    {
+      "name": "clipboard helper lifecycle preserves native keyboard delivery"
+    },
+    {
+      "name": "persistent session reports Wayland backend and same child identity"
+    },
+    {
+      "name": "real Wayland tabs splits and native view exec preserve PTYs layout pixels and input",
+      "view_pid": 3236964,
+      "child_pids": [
+        3236967,
+        3236988,
+        3236996
+      ],
+      "width": 1100,
+      "height": 700
+    },
+    {
+      "name": "native view close exits cleanly and reaps its child",
+      "returncode": 0,
+      "child_exists": false,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "lost real compositor reports failure and reaps its PTY child",
+      "stderr": "ztty: window backend connection lost or protocol failed\n"
+    }
+  ],
+  "weston_version": "weston 15.0.1"
+}
