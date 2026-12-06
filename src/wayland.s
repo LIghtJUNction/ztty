@@ -989,6 +989,7 @@ wayland_handle:
     loop 1b
     jmp .Lw_handle_protocol
 2:  movl $0,28(%rdi)
+    call .Lw_collect_buffers
     cmpl $0,.Lw_needs_render(%rip)
     je .Lw_event_next
     orl $WL_REDRAW,.Lw_flags(%rip)
@@ -1209,6 +1210,40 @@ wayland_handle:
     pop %rbx
     ret
 
+# Keep reusable buffers at the submitted size, and every buffer still owned by
+# the compositor. Released buffers from older sizes cannot seed the current
+# frame and must not remain resident behind an earlier reusable slot.
+.Lw_collect_buffers:
+    push %rbx
+    push %r12
+    push %r13
+    mov .Lw_last_buffer(%rip),%r12
+    test %r12,%r12
+    jz 4f
+    lea .Lw_buffers(%rip),%rbx
+    mov $16,%r13d
+1:  cmp %r12,%rbx
+    je 3f
+    cmpl $0,28(%rbx)
+    jne 3f
+    cmpq $0,(%rbx)
+    je 3f
+    mov 16(%r12),%eax
+    cmp 16(%rbx),%eax
+    jne 2f
+    mov 20(%r12),%eax
+    cmp 20(%rbx),%eax
+    je 3f
+2:  mov %rbx,%rdi
+    call .Lw_buffer_destroy
+3:  add $64,%rbx
+    dec %r13d
+    jnz 1b
+4:  pop %r13
+    pop %r12
+    pop %rbx
+    ret
+
 wayland_render:
     push %rbx
     push %r12
@@ -1333,11 +1368,51 @@ wayland_render:
     movl $1,28(%rbx)
     movl $1,.Lw_frame_pending(%rip)
     movl $0,.Lw_needs_render(%rip)
+    call .Lw_collect_buffers
     call .Lw_flush
     jmp 9f
 7:  movl $1,.Lw_needs_render(%rip)
 8:  xor %eax,%eax
 9:  pop %r13
+    pop %r12
+    pop %rbx
+    ret
+
+# Drop only this fork's mappings. Protocol objects and shared pixels remain
+# owned by the parent; wl_buffer.destroy and service callbacks are forbidden.
+.globl wayland_fork_discard
+.hidden wayland_fork_discard
+wayland_fork_discard:
+    push %rbx
+    push %r12
+    lea .Lw_buffers(%rip),%rbx
+    mov $16,%r12d
+1:  mov (%rbx),%rdi
+    test %rdi,%rdi
+    jz 2f
+    mov 8(%rbx),%rsi
+    mov $11,%eax
+    syscall
+2:  add $64,%rbx
+    dec %r12d
+    jnz 1b
+    mov .Lw_cursor_buffer(%rip),%rdi
+    test %rdi,%rdi
+    jz 3f
+    mov .Lw_cursor_buffer+8(%rip),%rsi
+    mov $11,%eax
+    syscall
+3:  lea .Lw_sources(%rip),%rbx
+    mov $16,%r12d
+4:  mov 8(%rbx),%rdi
+    test %rdi,%rdi
+    jz 5f
+    mov 20(%rbx),%esi
+    mov $11,%eax
+    syscall
+5:  add $48,%rbx
+    dec %r12d
+    jnz 4b
     pop %r12
     pop %rbx
     ret

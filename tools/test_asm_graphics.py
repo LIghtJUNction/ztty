@@ -318,6 +318,25 @@ class Graphics(unittest.TestCase):
         for cut in range(len(saved)):
             self.assertLess(self.restore(saved[:cut]),0,cut);self.assertEqual(self.state(),expected,cut)
         self.apc('m=0',b'd');self.assertEqual(self.pixels(2),b'abcd')
+    def test_empty_import_releases_animated_scenes_and_slots_can_be_reused(self):
+        for kind in ('graphics', 'frame', 'terminal'):
+            with self.subTest(kind=kind):
+                self.setUp()
+                empty = self.checkpoint(kind)
+                self.apc('a=T,i=1,p=1,C=1,s=2,v=1', b'abcdwxyz')
+                self.apc('a=f,i=1,s=1,v=1,c=1', b'1234')
+                self.apc('a=t,i=2,s=1,v=1,m=1', b'abc')
+                saved, expected = self.checkpoint(kind), self.state()
+                self.assertEqual(self.restore(empty, kind), 0)
+                self.assertEqual(self.state(), ([], []))
+                self.assertFalse(any(frame.used for frame in self.frames))
+                self.assertTrue(all(not scene.count and not scene.pending for scene in self.scenes))
+                self.assertEqual(self.restore(empty, kind), 0)
+                self.apc('a=T,i=9,p=4,C=1,s=1,v=1', b'\x11\x22\x33\xff')
+                self.assertEqual(self.pixels(9), b'\x11\x22\x33\xff')
+                self.assertEqual(self.restore(saved, kind), 0)
+                self.assertEqual(self.state(), expected)
+
     def test_full_terminal_checkpoint_preserves_arbitrary_image_boundaries(self):
         payload=b'\x1b[38;2;1;2;3m'+self.wire('a=T,i=7,C=1,s=2,v=1',b'abcdefgh')+'中文👩\u200d🔬'.encode()
         for at in range(len(payload)+1):

@@ -199,7 +199,8 @@ session_create_request:
     mov %r14,%rbx
     mov %rbx,%rdi
     xor %eax,%eax
-    mov $S_INPUT/8,%ecx
+    # Payload producers publish lengths; only the control prefix needs reset.
+    mov $S_SCREEN/8,%ecx
     rep stosq
     movl $1,S_USED(%rbx)
     movl $-1,S_FRAME_FD(%rbx)
@@ -396,6 +397,13 @@ session_worker_finish:
     call session_lock
     test %eax,%eax
     js .Lsc_worker_failed
+    # Both locks exclude payload readers and slot reuse. Keep the metadata and
+    # SSH profile available to lockless list/observer paths after retirement.
+    lea S_SCREEN(%rbx),%rdi
+    mov $(S_SSH-S_SCREEN),%esi
+    mov $9,%edx                         # MADV_REMOVE: release shared memfd pages.
+    mov $28,%eax
+    syscall
     movl $0,S_USED(%rbx)
     lock incl S_CHANGE(%rbx)
     lea S_CHANGE(%rbx),%rdi

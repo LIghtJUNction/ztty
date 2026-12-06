@@ -209,8 +209,15 @@ session_read_request:
     jnz 1b
     mov %rbx,%rsi
     lea .Lsr_metadata(%rip),%rdi
-    mov $S_INPUT/8,%ecx
+    mov $S_SCREEN/8,%ecx
     rep movsq
+    # The first raw poll can follow another command's response; cap its length
+    # at the screen buffer. After SESSION_CMD_SCREEN this is the exact size.
+    mov .Lsr_metadata+S_RESPONSE_LEN(%rip),%ecx
+    mov $(S_INPUT-S_SCREEN),%eax
+    cmp %eax,%ecx
+    cmova %eax,%ecx
+    rep movsb
     cmpl $0,S_SSH_LEN(%rbx)
     je 0f
     lea S_SSH(%rbx),%rsi

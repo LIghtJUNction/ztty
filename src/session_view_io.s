@@ -9,6 +9,9 @@
 .globl session_view_render_tty,session_view_flush_output,session_view_tty_resize
 .globl session_view_input,session_view_output
 .globl session_view_signals_open,session_view_signals_close,session_view_signals_read
+.weak frontend_fork_discard,x11_fork_discard,wayland_fork_discard
+.weak term_graphics_event,gfx_release_control
+.hidden __bss_start,_end
 
 # Probe both ends before taking a mux input lease. A pipe is not an outer TTY.
 session_view_tty_probe:
@@ -253,7 +256,12 @@ session_view_watch_open:
     mov .Lvi_pipe+4(%rip),%r12d
     mov session_view_state+V_SLOT(%rip),%rbx
     mov session_view_state+V_ID(%rip),%r13
-    mov $157,%eax
+    xor %r15d,%r15d
+    cmpl $0,session_workspace_model+W_ENABLED(%rip)
+    je 1f
+    mov session_registry(%rip),%r15
+    add $R_CHANGE,%r15
+1:  mov $157,%eax
     mov $1,%edi
     mov $15,%esi
     syscall
@@ -261,6 +269,9 @@ session_view_watch_open:
     syscall
     cmp session_view_state+V_PID(%rip),%eax
     jne .Lwatch_exit
+    # The child never renders or returns to the frontend. Release inherited
+    # mapping owners before discarding their pointers and other private BSS.
+    call .Lwatch_discard
     mov $14,%eax
     mov $2,%edi
     lea .Lvi_zero(%rip),%rsi
@@ -277,10 +288,22 @@ session_view_watch_open:
     mov $-1,%esi
     xor %edx,%edx
     syscall
-    cmpl $0,session_workspace_model+W_ENABLED(%rip)
+    # Only whole .bss pages belong exclusively to zero-initialized storage.
+    # Registry/slot state lives in a separate shared mapping and stays mapped.
+    lea __bss_start(%rip),%rdi
+    add $4095,%rdi
+    and $-4096,%rdi
+    lea _end(%rip),%rsi
+    and $-4096,%rsi
+    cmp %rdi,%rsi
+    jbe 1f
+    sub %rdi,%rsi
+    mov $4,%edx # MADV_DONTNEED: discard this child's private anonymous pages.
+    mov $28,%eax
+    syscall
+1:  test %r15,%r15
     jne .Lwatch_workspace
-1:  mov S_CHANGE(%rbx),%edx
-    mov %edx,.Lvi_watch_change(%rip)
+1:  mov S_CHANGE(%rbx),%r14d
     mov $1,%eax
     mov %r12d,%edi
     lea .Lvi_notify(%rip),%rsi
@@ -295,17 +318,15 @@ session_view_watch_open:
     mov $202,%eax
     lea S_CHANGE(%rbx),%rdi
     xor %esi,%esi
-    mov .Lvi_watch_change(%rip),%edx
+    mov %r14d,%edx
     xor %r10d,%r10d
     xor %r8d,%r8d
     xor %r9d,%r9d
     syscall
     jmp 1b
 .Lwatch_workspace:
-    mov session_registry(%rip),%rbx
-    add $R_CHANGE,%rbx
-1:  mov (%rbx),%edx
-    mov %edx,.Lvi_watch_change(%rip)
+    mov %r15,%rbx
+1:  mov (%rbx),%r14d
     mov $1,%eax
     mov %r12d,%edi
     lea .Lvi_notify(%rip),%rsi
@@ -316,7 +337,7 @@ session_view_watch_open:
     mov $202,%eax
     mov %rbx,%rdi
     xor %esi,%esi
-    mov .Lvi_watch_change(%rip),%edx
+    mov %r14d,%edx
     xor %r10d,%r10d
     xor %r8d,%r8d
     xor %r9d,%r9d
@@ -327,6 +348,61 @@ session_view_watch_open:
     xor %edi,%edi
     syscall
     ud2
+
+# Child-only ownership release. No backend close/protocol, shared-registry
+# mutation or model reset is permitted after this helper returns.
+.Lwatch_discard:
+    push %rbx
+    mov frontend_fork_discard@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz 1f
+    call *%rax
+1:  mov x11_fork_discard@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz 2f
+    call *%rax
+2:  mov wayland_fork_discard@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz 3f
+    call *%rax
+3:  mov term_graphics_event@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz 4f
+    mov $1,%edi # Reset both private scenes, including every animation frame.
+    mov $1,%esi
+    xor %edx,%edx
+    xor %ecx,%ecx
+    call *%rax
+4:  mov gfx_release_control@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz 5f
+    call *%rax
+5:  mov term_storage(%rip),%rdi
+    mov term_screen_bytes(%rip),%rsi
+    add %rsi,%rsi
+    call .Lwatch_unmap
+    mov term_hist(%rip),%rdi
+    mov term_hist_bytes(%rip),%rsi
+    call .Lwatch_unmap
+    mov term_cluster_pool(%rip),%rdi
+    mov $272*16384,%esi # The fixed-capacity private grapheme pool.
+    call .Lwatch_unmap
+    mov term_links(%rip),%rdi
+    mov $2320*1024,%esi # The fixed-capacity private OSC 8 link pool.
+    call .Lwatch_unmap
+    mov session_workspace_mailbox(%rip),%rdi
+    mov $WM_SIZE,%esi
+    call .Lwatch_unmap
+    pop %rbx
+    ret
+.Lwatch_unmap:
+    test %rdi,%rdi
+    jz 1f
+    test %rsi,%rsi
+    jz 1f
+    mov $11,%eax
+    syscall
+1:  ret
 
 session_view_watch_close:
     mov session_view_state+V_WATCHPID(%rip),%edi
@@ -620,7 +696,6 @@ session_view_render_tty:
 .Lvi_raw_termios: .skip 64
 .Lvi_winsize: .skip 8
 .Lvi_pipe: .skip 8
-.Lvi_watch_change: .skip 4
 .Lvi_wait_status: .skip 4
 .Lvi_signal_info: .skip 128
 .Lvi_watch_bytes: .skip 4096

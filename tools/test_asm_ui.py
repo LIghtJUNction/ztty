@@ -185,6 +185,25 @@ class UI(unittest.TestCase):
         self.assertEqual(self.apply(self.scene(9)),0)
         self.assertEqual(self.restore(frame,False),0)
         self.assertEqual(self.event(rev=2)['event_id'],4)
+    def test_empty_checkpoint_and_absent_record_can_replace_and_restore_ui(self):
+        for full in (True, False):
+            with self.subTest(full=full):
+                self.setUp()
+                empty = self.checkpoint(full)
+                self.assertEqual(self.apply(self.scene()), 0)
+                saved, expected = self.checkpoint(full), self.state()
+                self.assertEqual(self.restore(empty, full), 0)
+                self.assertFalse(self.l.term_ui_scene())
+                self.assertFalse(self.l.term_ui_node(2))
+                self.assertIsNone(self.event())
+                self.assertEqual(self.restore(saved, full), 0)
+                self.assertEqual(self.state(), expected)
+                self.assertEqual(self.l.ui_checkpoint_prepare(-1), 0)
+                self.l.ui_checkpoint_commit()
+                self.assertFalse(self.l.term_ui_scene())
+                self.assertEqual(self.apply(self.scene(2)), 0)
+                self.assertEqual(self.node(2)['text'], '中\t🙂\n标题')
+
     def test_corrupt_ui_checkpoint_does_not_partially_replace_graphics_or_scene(self):
         self.assertEqual(self.apply(self.scene()),0)
         saved=self.checkpoint();at=saved.index(b'ZUIST001')+16

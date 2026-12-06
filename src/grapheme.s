@@ -30,6 +30,8 @@ term_grapheme_data_end:
 term_cluster_hash: .skip 131072
 term_cluster_marks: .skip 16384
 term_cluster_text: .skip 264
+# This tracks the local hash table, independently of imported pool state.
+.Lcluster_hash_dirty: .skip 4
 
 .section .text
 .global term_unicode_properties, term_unicode_width, term_utf8_encode, term_utf8_decode
@@ -573,10 +575,15 @@ term_grapheme_reset:
     movl $0, term_cluster_count(%rip)
     movl $0, term_cluster_bytes(%rip)
     movl $0, term_cluster_free(%rip)
+.Lcluster_hash_reset:
+    cmpl $0, .Lcluster_hash_dirty(%rip)
+    je .Lcluster_hash_clean
     leaq term_cluster_hash(%rip), %rdi
     movl $16384, %ecx
     xorl %eax, %eax
     rep stosq
+    movl $0, .Lcluster_hash_dirty(%rip)
+.Lcluster_hash_clean:
     ret
 
 # Hash immutable text, hyperlink and underline color together; cell copies
@@ -697,6 +704,7 @@ term_cluster_intern:
     movl 4(%rsp), %eax
     leaq term_cluster_hash(%rip), %rdx
     movl %eax, (%rdx,%rbx,4)
+    movl $1, .Lcluster_hash_dirty(%rip)
     jmp .Lintern_return
 .Lintern_collect:
     cmpl $0, 0(%rsp)
@@ -725,6 +733,8 @@ term_cluster_intern:
 # are zero, and every overwritten slot is a complete row, so this is safe and
 # includes cached alternate cells without materializing a second text snapshot.
 term_cluster_collect:
+    cmpl $0, term_cluster_count(%rip)
+    je .Lcollect_empty
     pushq %rbx
     pushq %r12
     subq $8, %rsp
@@ -741,10 +751,7 @@ term_cluster_collect:
     movl term_hist_capacity(%rip), %esi
     imull term_cols(%rip), %esi
     call term_cluster_mark_cells
-    leaq term_cluster_hash(%rip), %rdi
-    movl $16384, %ecx
-    xorl %eax, %eax
-    rep stosq
+    call .Lcluster_hash_reset
     movl $0, term_cluster_bytes(%rip)
     movl $0, term_cluster_free(%rip)
     movq term_cluster_pool(%rip), %r12
@@ -772,6 +779,7 @@ term_cluster_collect:
 .Lcollect_hash_store:
     leal 1(%rbx), %ecx
     movl %ecx, (%rdx,%rax,4)
+    movl $1, .Lcluster_hash_dirty(%rip)
     jmp .Lcollect_next
 .Lcollect_free:
     movl term_cluster_free(%rip), %eax
@@ -788,6 +796,12 @@ term_cluster_collect:
     popq %r12
     popq %rbx
     ret
+.Lcollect_empty:
+    movl $0, term_cluster_bytes(%rip)
+    movl $0, term_cluster_free(%rip)
+    # An ASCII import can replace a nonempty pool; clear its stale IDs once.
+    jmp .Lcluster_hash_reset
+
 term_cluster_mark_cells:
     testq %rdi, %rdi
     jz .Lmark_cells_done

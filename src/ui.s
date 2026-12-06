@@ -1054,7 +1054,9 @@ ui_checkpoint_prepare: # fd or -1 for an absent record; no live-state mutation
     mov %edi,%ebx
     lea ui_stage(%rip),%rdi
     xor %eax,%eax
-    mov $UI_SIZE/8,%ecx
+    # Absent records contain only the header. ui_pack initializes the full
+    # body when a present record passes validation.
+    mov $UI_HEADER/8,%ecx
     rep stosq
     cmp $-1,%ebx
     je .Luc_good
@@ -1142,8 +1144,11 @@ ui_checkpoint_prepare: # fd or -1 for an absent record; no live-state mutation
 ui_checkpoint_commit:
     lea term_ui_state(%rip),%rdi
     lea ui_stage(%rip),%rsi
+    mov $UI_HEADER/8,%ecx
+    cmpl $0,UI_PRESENT(%rsi)
+    je 1f
     mov $UI_SIZE/8,%ecx
-    rep movsq
+1:  rep movsq
     ret
 
 .section .rodata

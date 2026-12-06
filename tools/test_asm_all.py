@@ -162,6 +162,7 @@ def suites(args, output):
         Suite("compound-text", "tools/test_asm_compound_text.py", ["-v"]),
         Suite("shaped-raster", "tools/test_asm_raster.py", ["-v"]),
         Suite("native-ui-logic", "tools/test_asm_native_ui.py", ["-v"]),
+        Suite("x11-image-wire", "tools/test_asm_x11_image.py", ["-v"]),
         Suite("wayland-wire", "tools/test_asm_wayland.py", ["-v"]),
         Suite("configuration", "tools/test_asm_config.py", ["-v"]),
         Suite("configuration-checkpoint", "tools/test_asm_config_state.py", ["-v"]),

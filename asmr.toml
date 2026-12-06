@@ -15,7 +15,7 @@ repository = "https://github.com/LIghtJUNction/ztty"
 imagecodecs = "0.1.0"
 compound-text = "0.1.0"
 xkb-lite = "0.1.1"
-sfnt = "0.1.0"
+sfnt = "0.1.1"
 unicode = "0.1.0"
 
 [build]

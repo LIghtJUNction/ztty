@@ -2,6 +2,28 @@
 .section .text
 .globl frontend_font_reload,frontend_config_changed,frontend_tick
 .extern monotonic_ms,term_cursor_blink
+# A notification-only fork must not retain private font snapshots or bitmap
+# caches. Unlike reload, this never opens a font, changes metrics or wakes UI.
+.globl frontend_fork_discard
+.hidden frontend_fork_discard
+frontend_fork_discard:
+    push %rbx
+    mov frontend_font_face(%rip),%rdi
+    call font_close
+    movq $0,frontend_font_face(%rip)
+    xor %ebx,%ebx
+1:  cmp .Lr_fallback_count(%rip),%ebx
+    jae 2f
+    lea .Lr_fallbacks(%rip),%rax
+    mov (%rax,%rbx,8),%rdi
+    call font_close
+    inc %ebx
+    jmp 1b
+2:  movl $0,.Lr_fallback_count(%rip)
+    movq $0,.Lr_emoji_face(%rip) # An alias of an entry in .Lr_fallbacks.
+    pop %rbx
+    ret
+
 frontend_font_reload:
     cmpq $0,frontend_font_face(%rip)
     jne 1f

@@ -572,6 +572,55 @@ class WaylandTests(unittest.TestCase):
         self.assertEqual(var(LIB,'frontend_raster_pixels'),metrics[0])
         self.assertEqual(tuple(var(LIB,n) for n in ('frontend_font_pixels','frontend_cell_width','frontend_cell_height')),metrics)
 
+    def test_released_old_buffers_are_reclaimed_after_resize_and_scale(self):
+        server=self.open(scale=150);server.hold_frames=True
+        self.feed('Retain the current frame; release obsolete buffers.')
+
+        def render():
+            before=server.commits
+            self.assertEqual(LIB.wayland_render(),0)
+            self.pump(.1,lambda:bool(server.pending_frames))
+            self.assertEqual(server.commits,before+1)
+            buffer,frame=server.pending_frames.pop(0)
+            self.assertTrue(frame)
+            # A frame callback permits another commit while the compositor
+            # continues to own the old buffer until its separate release.
+            server.send(frame,0,u(1234));server.delete(frame)
+            self.pump(.03)
+            return buffer
+
+        def resize(width,height,scale):
+            server.configure(width,height);server.preferred_scale(scale)
+            self.pump(.03)
+            self.assertEqual(LIB.term_resize(var(LIB,'wayland_cols'),var(LIB,'wayland_rows')),0)
+
+        first=render();second=render()
+        self.assertNotEqual(first,second)
+        server.send(first,0);server.send(second,0);self.pump(.03)
+        self.assertIn(first,server.images);self.assertIn(second,server.images)
+
+        # Both old buffers are free. Allocation replaces the first slot; the
+        # later free slot must also be destroyed after the new-size commit.
+        resize(803,457,180)
+        third=render()
+        self.pump(.1,lambda:first not in server.images and second not in server.images)
+        self.assertNotIn(first,server.images);self.assertNotIn(second,server.images)
+        self.assertEqual(server.images[third][1:3],(1205,686))
+
+        # The previous-size buffer is still in use during another resize.
+        # Its release must reclaim it even when no further frame is rendered.
+        resize(799,451,120)
+        current=render()
+        self.assertIn(third,server.images)
+        self.assertEqual(server.images[current][1:3],(799,451))
+        pixels=server.images[current][0][:]
+        server.send(third,0)
+        self.pump(.1,lambda:third not in server.images)
+        self.assertNotIn(third,server.images)
+        self.assertEqual(server.images[current][0][:],pixels)
+        server.send(current,0);self.pump(.03)
+        self.assertIn(current,server.images)
+
     def test_fractional_requires_both_protocols_otherwise_preserves_one_to_one(self):
         for scale,viewporter in ((None,None),(150,False),(None,True)):
             with self.subTest(scale=scale,viewporter=viewporter):

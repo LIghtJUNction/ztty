@@ -273,6 +273,34 @@ session_workspace_store_frame:
     test %rax,%rax
     js .Lws_cache_failed
     mov %r13,.Lws_copy_left(%rip)
+    # Both descriptors are memfds. Keep their offsets in sync so a partial
+    # kernel copy can continue in the existing read/write fallback unchanged.
+.Lws_copy_file:
+    mov .Lws_copy_left(%rip),%r8
+    mov %r12d,%edi
+    xor %esi,%esi
+    mov %r14d,%edx
+    xor %r10d,%r10d
+    xor %r9d,%r9d
+    mov $326,%eax
+    syscall
+    test %rax,%rax
+    jle .Lws_copy_fallback
+    sub %rax,.Lws_copy_left(%rip)
+    jnz .Lws_copy_file
+    jmp 3f
+.Lws_copy_fallback:
+    je 1f
+    cmp $-4,%rax
+    je .Lws_copy_file
+    cmp $-38,%rax
+    je 1f
+    cmp $-95,%rax
+    je 1f
+    cmp $-18,%rax
+    je 1f
+    cmp $-22,%rax
+    jne .Lws_cache_failed
 1:  mov .Lws_copy_left(%rip),%rdx
     test %rdx,%rdx
     jz 3f

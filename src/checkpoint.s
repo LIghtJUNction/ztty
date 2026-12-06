@@ -433,6 +433,11 @@ ck_dynamic_addresses:
 # Enumerate only records used by visible cells. Mapping arrays are bounded and
 # reusable; no terminal state is mutated while taking a frame snapshot.
 ck_frame_plan:
+    # ck_initialize zeroed the planned counts. Both live pools must be empty:
+    # an unused OSC8 link is still visited by ck_frame_copy.
+    movl term_cluster_count(%rip),%eax
+    orl term_link_count(%rip),%eax
+    jz .Lck_plan_done
     pushq %rbx
     pushq %r12
     pushq %r13
@@ -485,6 +490,7 @@ ck_frame_plan:
     popq %r13
     popq %r12
     popq %rbx
+.Lck_plan_done:
     ret
 
 ck_frame_copy:

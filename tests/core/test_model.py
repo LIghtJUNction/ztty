@@ -578,6 +578,42 @@ class Model(unittest.TestCase):
                       "term_modes", "term_wrap", "term_alt_active", "term_keyboard_flags", "term_active_link")),
                 C.string_at(C.addressof((C.c_char * 256).in_dll(self.lib, "term_title"))))
 
+    def test_frame_empty_pools_and_unused_link_after_complex_frame(self):
+        for source, links in (("ASCII", 0), ("\33[4mASCII", 0),
+                              ("ASCII\33[58:2::9:8:7m", 0),
+                              ("ASCII\33]8;;https://unused.test/\7", 1)):
+            with self.subTest(source=source):
+                self.lib.term_init(20, 4)
+                self.feed("\33]8;;https://example.test/frame\7\33[58:2::9:8:7m👩🏽‍💻X")
+                rich_frame = self.export_snapshot(True)
+                self.lib.term_init(20, 4)
+                self.feed(source)
+                self.assertEqual(self.val("term_cluster_count"), 0)
+                self.assertEqual(self.val("term_link_count"), links)
+                cells = tuple(self.cell(x, y) for y in range(4) for x in range(20))
+                state = (self.visible_state(), self.val("term_active_link"),
+                         self.val("term_underline_color"), self.val("term_link_count"))
+                frame = self.export_snapshot(True)
+                self.assertEqual(struct.unpack_from("<II", frame, 40), (0, 0))
+                self.assertEqual((self.visible_state(), self.val("term_active_link"),
+                                  self.val("term_underline_color"), self.val("term_link_count")), state)
+                self.lib.term_init(1, 1)
+                self.assertEqual(self.import_snapshot(frame, True), 0)
+                self.assertEqual(tuple(self.cell(x, y) for y in range(4) for x in range(20)), cells)
+                self.assertEqual(self.val("term_cluster_count"), 0)
+                self.assertEqual(self.val("term_link_count"), 0)
+
+        self.assertEqual(self.import_snapshot(rich_frame, True), 0)
+        self.assertEqual(self.cluster(0), "👩🏽‍💻")
+        self.assertEqual(self.cluster(2), "X")
+        self.lib.term_cell_link_id.argtypes = [C.c_void_p]
+        self.lib.term_cell_underline.argtypes = [C.c_void_p]
+        for column in (0, 2):
+            address = self.lib.term_row(0) + column * 24
+            link = self.lib.term_cell_link_id(address)
+            self.assertEqual(self.lib.term_link_uri(link), b"https://example.test/frame")
+            self.assertEqual(self.lib.term_cell_underline(address), 0x1090807)
+
     def test_checkpoint_primary_alternate_and_metadata(self):
         self.lib.term_init(8, 3)
         self.lib.term_history_rows(32)
@@ -647,6 +683,50 @@ class Model(unittest.TestCase):
         self.assertEqual(self.lib.term_graphics_history(), 7)
         self.assertEqual(self.val("term_cursor_visible"), 0)
         self.assertEqual(self.val("checkpoint_reads"), before_reads)
+
+    def test_cluster_hash_after_ascii_snapshot_import(self):
+        for frame in (False, True):
+            with self.subTest(frame=frame):
+                self.lib.term_init(20, 4)
+                self.feed("ASCII")
+                plain = self.export_snapshot(frame)
+                self.lib.term_init(20, 4)
+                self.feed("👩🏽‍💻🇺🇳")
+                self.lib.term_cluster_collect()
+                self.assertGreater(self.val("term_cluster_count"), 0)
+                self.assertEqual(self.import_snapshot(plain, frame), 0)
+                self.assertTrue(self.text().startswith("ASCII"))
+                for name in ("term_cluster_count", "term_cluster_bytes", "term_cluster_free"):
+                    self.assertEqual(self.val(name), 0)
+                self.lib.term_cluster_collect()
+                self.feed("\r👩🏽‍💻🇺🇳X")
+                self.assertEqual(self.cluster(0), "👩🏽‍💻")
+                self.assertEqual(self.cluster(2), "🇺🇳")
+                self.assertEqual(self.cluster(4), "X")
+                self.lib.term_cluster_collect()
+                self.assertEqual(self.cluster(0), "👩🏽‍💻")
+                self.assertEqual(self.cluster(2), "🇺🇳")
+
+    def test_cluster_hash_after_import_reset_and_empty_collection(self):
+        self.feed("👩🏽‍💻🇺🇳")
+        complex_frame = self.export_snapshot(True)
+        for reset in ("term_reset", "term_init"):
+            with self.subTest(reset=reset):
+                self.lib.term_init(20, 4)
+                self.assertEqual(self.import_snapshot(complex_frame, True), 0)
+                self.assertEqual(self.cluster(0), "👩🏽‍💻")
+                if reset == "term_init":
+                    self.lib.term_init(20, 4)
+                else:
+                    self.lib.term_reset()
+                for name in ("term_cluster_count", "term_cluster_bytes", "term_cluster_free"):
+                    self.assertEqual(self.val(name), 0)
+                self.lib.term_cluster_collect()
+                self.lib.term_cluster_collect()
+                self.feed("👩🏽‍💻🇺🇳X")
+                self.assertEqual(self.cluster(0), "👩🏽‍💻")
+                self.assertEqual(self.cluster(2), "🇺🇳")
+                self.assertEqual(self.cluster(4), "X")
 
     @staticmethod
     def snapshot_rehash(data):

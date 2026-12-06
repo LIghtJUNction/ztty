@@ -228,6 +228,28 @@ class BrokerTests(unittest.TestCase):
         self.assertEqual(value["next_cursor"], value["first_cursor"] + 65536)
         self.assertEqual(base64.b64decode(value["output_base64"]), b"x" * 65536)
 
+        registry = next(fd for fd in Path(f"/proc/{self.broker_pid}/fd").iterdir()
+                        if "memfd:ztty-sessions-v1" in str(fd.readlink()))
+        allocated = registry.stat().st_blocks * 512
+        self.rpc(dict(op="close", session=created["uri"]))
+        deadline = time.monotonic() + 3
+        remaining = registry.stat().st_blocks * 512
+        while remaining > allocated - 262144 and time.monotonic() < deadline:
+            time.sleep(.01)
+            remaining = registry.stat().st_blocks * 512
+        self.assertLessEqual(remaining, allocated - 262144,
+                             "retired raw ring still occupies shared memfd pages")
+
+        replacement = self.create(["/bin/sh", "-c", "printf NEW; exec /bin/sleep 20"],
+                                  name=created["name"])
+        self.assertEqual(replacement["uri"], created["uri"])
+        self.assertNotEqual(replacement["id"], created["id"])
+        value = self.read_until(replacement, lambda v: v["output"] == "NEW")
+        self.assertEqual(base64.b64decode(value["output_base64"]), b"NEW")
+        self.assertEqual(value["screen"].rstrip("\n"), "NEW")
+        self.rpc(dict(op="read", session=replacement["uri"],
+                      expected_session=self.identity(created)), error=True)
+
     def test_input_backpressure_reacquire_keeps_accepted_bytes(self):
         ready = self.root / ("ready-" + secrets.token_hex(4))
         release = self.root / ("drain-" + secrets.token_hex(4))

@@ -1,5 +1,5 @@
 # Shared standalone font/image renderer with bounded asynchronous PutImage.
-# The CPU frame is immutable until every stripe has entered the wire queue.
+# The CPU frame is immutable until every stripe has reached the wire or queue.
 .section .text
 .extern frontend_init,frontend_font_config,frontend_paint,frontend_cell_width
 .extern frontend_cell_height,frontend_ascent,frontend_padding
@@ -45,6 +45,10 @@
 8:  mov $-95,%rax
 9:  ret
 
+# Fork children discard only their local mapping; no X11 request is emitted.
+.globl x11_fork_discard
+.hidden x11_fork_discard
+.set x11_fork_discard,.Limage_release
 .Limage_release:
     mov .Limage_pixels(%rip),%rdi
     test %rdi,%rdi
@@ -147,21 +151,22 @@
     push %r12
     push %r13
     push %r14
+    push %r15
     cmpl $0,.Limage_state(%rip)
     je 7f
     call .Lflush
     test %rax,%rax
     js 9f
+    # A partial older request must reach the wire before the next image batch.
+    cmpl $0,.Lout_used(%rip)
+    jne 71f
     cmpl $2,.Limage_state(%rip)
     je 6f
-    mov $4,%ebx # At most256KiB of new image requests per event-loop turn.
+    xor %ebx,%ebx
+    xor %r15d,%r15d
 1:  mov .Limage_y(%rip),%eax
     cmp .Limage_height(%rip),%eax
-    jae 5f
-    mov .Lout_used(%rip),%eax
-    sub .Lout_pos(%rip),%eax
-    cmp $X11_OUT_CAP-131072,%eax
-    ja 71f
+    jae .Limage_batch_send
     mov .Limage_limit(%rip),%r12d
     sub $24,%r12d
     shr $2,%r12d
@@ -184,7 +189,9 @@
     sub .Limage_y(%rip),%eax
     cmp %eax,%r13d
     cmova %eax,%r13d
-2:  lea .Limage_request(%rip),%rdi
+2:  imul $24,%ebx,%eax
+    lea .Limage_request(%rip),%rdi
+    add %rax,%rdi
     movl $0x00000248,(%rdi) # PutImage ZPixmap
     mov .Lpixmap(%rip),%eax
     mov %eax,4(%rdi)
@@ -202,42 +209,49 @@
     mov %r12d,%eax
     imul %r13d,%eax
     lea 24(,%rax,4),%r14d
-    shr $2,%r14d
-    mov %r14w,2(%rdi)
-    shl $2,%r14d
-    add $24,%rdi
+    mov %r14d,%eax
+    shr $2,%eax
+    mov %ax,2(%rdi)
+    # Multirow stripes span the full width; every pixel span is contiguous.
+    mov %ebx,%ecx
+    shl $5,%ecx
+    lea .Limage_iov(%rip),%rdx
+    add %rcx,%rdx
+    mov %rdi,(%rdx)
+    movq $24,8(%rdx)
     mov .Limage_y(%rip),%eax
     imul .Limage_width(%rip),%eax
     add .Limage_x(%rip),%eax
     shl $2,%rax
     add .Limage_pixels(%rip),%rax
-    mov %rax,%rsi
-    mov %r13d,%edx
-3:  lea (,%r12,4),%ecx
-    push %rsi
-    rep movsb
-    pop %rsi
-    mov .Limage_surface+16(%rip),%eax
-    add %rax,%rsi
-    dec %edx
-    jnz 3b
-    lea .Limage_request(%rip),%rdi
-    mov %r14d,%esi
-    call .Lemit
-    test %rax,%rax
-    js 9f
+    mov %rax,16(%rdx)
+    lea -24(%r14),%eax
+    mov %rax,24(%rdx)
+    add %r14d,%r15d
     add %r12d,.Limage_x(%rip)
     mov .Limage_x(%rip),%eax
     cmp .Limage_width(%rip),%eax
     jb 4f
     movl $0,.Limage_x(%rip)
     add %r13d,.Limage_y(%rip)
-4:  dec %ebx
-    jnz 1b
-    call .Lflush
+4:  inc %ebx
+    cmp $4,%ebx # Keep the existing four-request / 256KiB progress budget.
+    jb 1b
+.Limage_batch_send:
+    test %ebx,%ebx
+    jz 5f
+    lea .Limage_iov(%rip),%rdi
+    lea (%rbx,%rbx),%esi
+    mov %r15d,%edx
+    call .Limage_send
     test %rax,%rax
     js 9f
-    jmp 71f
+    add %bx,.Lsequence(%rip)
+    cmpl $0,.Lout_used(%rip)
+    jne 71f
+    mov .Limage_y(%rip),%eax
+    cmp .Limage_height(%rip),%eax
+    jb 71f
 5:  movl $0x0007003e,.Lrequest(%rip)
     mov .Lpixmap(%rip),%eax
     mov %eax,.Lrequest+4(%rip)
@@ -270,11 +284,80 @@
     jmp 9f
 71: orl $4,x11_wanted_events(%rip)
     xor %eax,%eax
-9:  pop %r14
+9:  pop %r15
+    pop %r14
     pop %r13
     pop %r12
     pop %rbx
     ret
+
+# Send up to four header/pixel pairs from the immutable CPU frame. The caller
+# drained older output first. Only an unsent suffix enters the ordinary queue,
+# so later control requests retain exactly the same stream ordering.
+# rdi=iov, esi=count, edx=bytes (at most 256KiB).
+.Limage_send:
+    push %rbx
+    push %r12
+    push %r13
+    mov %rdi,%r12
+    mov %esi,%ebx
+    mov %edx,%r13d
+    movq $0,.Limage_msg(%rip)
+    movq $0,.Limage_msg+8(%rip)
+    mov %r12,.Limage_msg+16(%rip)
+    mov %rbx,.Limage_msg+24(%rip)
+    movq $0,.Limage_msg+32(%rip)
+    movq $0,.Limage_msg+40(%rip)
+    movq $0,.Limage_msg+48(%rip)
+.Limage_send_retry:
+    mov $46,%eax
+    mov x11_fd(%rip),%edi
+    lea .Limage_msg(%rip),%rsi
+    mov $0x4040,%edx # MSG_DONTWAIT | MSG_NOSIGNAL
+    syscall
+    cmp $-4,%rax
+    je .Limage_send_retry
+    cmp $-11,%rax
+    je .Limage_queue_all
+    test %rax,%rax
+    js .Limage_send_return
+    jz .Limage_send_closed
+    cmp %r13,%rax
+    je .Limage_send_done
+    mov %rax,%r8
+    jmp .Limage_queue_remaining
+.Limage_queue_all:
+    xor %r8d,%r8d
+.Limage_queue_remaining:
+    mov %r13d,%eax
+    sub %r8d,%eax
+    mov %eax,.Lout_used(%rip)
+    movl $0,.Lout_pos(%rip)
+    lea .Lout(%rip),%rdi
+1:  mov 8(%r12),%rcx
+    cmp %rcx,%r8
+    jb 2f
+    sub %rcx,%r8
+    jmp 3f
+2:  mov (%r12),%rsi
+    add %r8,%rsi
+    sub %r8,%rcx
+    xor %r8d,%r8d
+    rep movsb
+3:  add $16,%r12
+    dec %ebx
+    jnz 1b
+    orl $4,x11_wanted_events(%rip)
+.Limage_send_done:
+    xor %eax,%eax
+.Limage_send_return:
+    pop %r13
+    pop %r12
+    pop %rbx
+    ret
+.Limage_send_closed:
+    mov $-32,%rax
+    jmp .Limage_send_return
 
 .section .bss
 .balign 8
@@ -291,7 +374,9 @@
 .Limage_pixels: .skip 8
 .Limage_bytes: .skip 8
 .Limage_surface: .skip 40
-.Limage_request: .skip 65536
+.Limage_request: .skip 4*24
+.Limage_iov: .skip 8*16
+.Limage_msg: .skip 56
 
 .section .text
 .Lnative_tick:

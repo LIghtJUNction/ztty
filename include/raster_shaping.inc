@@ -175,8 +175,8 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     xor %ebx,%ebx
 61: cmp .Lr_catalog_count(%rip),%ebx
     jae 7f
-    mov %ebx,%eax
-    shl $10,%eax
+    lea .Lr_catalog_offsets(%rip),%rdi
+    mov (%rdi,%rbx,4),%eax
     lea .Lr_catalog(%rip),%rdi
     add %rax,%rdi
     xor %esi,%esi

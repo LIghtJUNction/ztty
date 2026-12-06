@@ -204,13 +204,19 @@ frontend_font_config:
 5:  mov .Lr_catalog_count(%rip),%eax
     cmp $2048,%eax
     jae 8f
-    shl $10,%eax
-    lea .Lr_catalog(%rip),%rdi
-    add %rax,%rdi
-    lea 8192(%rsp),%rsi
     mov 9220(%rsp),%ecx
     add 9224(%rsp),%ecx
     add $2,%ecx
+    mov .Lr_catalog_bytes(%rip),%edx
+    lea (%rdx,%rcx),%r8d
+    cmp $2048*1024,%r8d
+    ja 8f
+    lea .Lr_catalog_offsets(%rip),%rdi
+    mov %edx,(%rdi,%rax,4)
+    mov %r8d,.Lr_catalog_bytes(%rip)
+    lea .Lr_catalog(%rip),%rdi
+    add %rdx,%rdi
+    lea 8192(%rsp),%rsi
     rep movsb
     incl .Lr_catalog_count(%rip)
     jmp 7f
@@ -363,8 +369,8 @@ frontend_init:
     xor %ebx,%ebx
 2:  cmp .Lr_catalog_count(%rip),%ebx
     jae 3f
-    mov %ebx,%eax
-    shl $10,%eax
+    lea .Lr_catalog_offsets(%rip),%rdi
+    mov (%rdi,%rbx,4),%eax
     lea .Lr_catalog(%rip),%rdi
     add %rax,%rdi
     xor %esi,%esi
@@ -531,8 +537,8 @@ frontend_resolve_text:
     xor %ebx,%ebx
 5:  cmp .Lr_catalog_count(%rip),%ebx
     jae 6f
-    mov %ebx,%eax
-    shl $10,%eax
+    lea .Lr_catalog_offsets(%rip),%rdi
+    mov (%rdi,%rbx,4),%eax
     lea .Lr_catalog(%rip),%rdi
     add %rax,%rdi
     xor %esi,%esi
@@ -1247,6 +1253,7 @@ frontend_paint_active: .long 1
 .Lr_points: .skip 4
 .Lr_catalog_ready: .skip 4
 .Lr_catalog_count: .skip 4
+.Lr_catalog_bytes: .skip 4
 .Lr_fallback_count: .skip 4
 .Lr_cjk_tried: .skip 4
 .Lr_plain: .skip 4
@@ -1268,6 +1275,8 @@ frontend_preedit: .skip 4096
 .Lr_surface: .skip 8
 .Lr_fallbacks: .skip 64*8
 .Lr_resolved: .skip 4096*16
+# Paths keep discovery order; only their packed bytes become resident.
+.Lr_catalog_offsets: .skip 2048*4
 .Lr_catalog: .skip 2048*1024
 .Lr_cluster_bytes: .skip 256
 .section .note.GNU-stack,"",@progbits

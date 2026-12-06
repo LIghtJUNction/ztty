@@ -3,6 +3,8 @@
 from __future__ import annotations
 import argparse
 import copy
+import ctypes as C
+import errno
 import os
 from pathlib import Path
 import random
@@ -312,6 +314,214 @@ class WorkspaceTreeTests(unittest.TestCase):
                 operation = (op,)
             operations.append(operation)
         self.check_operations(operations)
+
+
+# Run the production cache-copy routine against real memfds. Only its
+# copy_file_range syscall is wrapped, to exercise partial/error returns.
+CACHE_BRIDGE = r"""
+.text
+.globl test_cache_init,test_cache_state
+test_cache_init:
+ mov %edi,session_workspace_panes+P_CACHEFD(%rip)
+ mov %esi,session_workspace_panes+P_CACHEBYTES(%rip)
+ mov %rdx,session_workspace_cache_bytes(%rip)
+ movl $0,session_workspace_panes+P_DIRTY(%rip)
+ ret
+test_cache_state:
+ movslq session_workspace_panes+P_CACHEFD(%rip),%rax
+ mov %rax,(%rdi)
+ mov session_workspace_panes+P_CACHEBYTES(%rip),%eax
+ mov %rax,8(%rdi)
+ mov session_workspace_cache_bytes(%rip),%rax
+ mov %rax,16(%rdi)
+ mov session_workspace_panes+P_DIRTY(%rip),%eax
+ mov %rax,24(%rdi)
+ ret
+test_copy_syscall:
+ mov %r10,%rcx
+ jmp test_copy_file_range
+.section .rodata
+.Lws_frame_name: .asciz "ztty-pane-frame"
+.bss
+.balign 16
+session_workspace_model: .skip W_SIZE
+session_workspace_panes: .skip P_SIZE
+session_workspace_cache_bytes: .skip 8
+.Lws_stat: .skip 144
+.Lws_copy_left: .skip 8
+.globl test_cache_buffer
+test_cache_buffer:
+.Lws_copy_buffer: .skip 65536
+.section .note.GNU-stack,"",@progbits
+"""
+CACHE_ADAPTER = r"""
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stddef.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+long test_calls, test_copies, test_eintr, test_fault_after = -1;
+long test_fault, test_limit, test_destination = -1;
+long test_copy_file_range(int src, void *in, int dst, void *out,
+                          size_t count, unsigned flags) {
+    ++test_calls;
+    test_destination = dst;
+    if (test_eintr) { --test_eintr; return -EINTR; }
+    if (test_fault_after >= 0 && test_copies >= test_fault_after)
+        return test_fault;
+    if (test_limit > 0 && count > (size_t)test_limit) count = test_limit;
+    long result = syscall(SYS_copy_file_range, src, in, dst, out, count, flags);
+    if (result > 0) ++test_copies;
+    return result < 0 ? -errno : result;
+}
+"""
+
+
+class WorkspaceFrameCacheTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory(prefix="ztty-workspace-cache-")
+        cls.addClassCleanup(cls.temp.cleanup)
+        directory = Path(cls.temp.name)
+        source = (ROOT / "src/session_workspace.s").read_text()
+        start = source.index("session_workspace_store_frame:\n")
+        stop = source.index("\nsession_workspace_refresh:", start)
+        body = source[start:stop]
+        syscall = "    mov $326,%eax\n    syscall\n"
+        if body.count(syscall) != 1:
+            raise AssertionError("expected one cache copy_file_range syscall")
+        body = body.replace(syscall, "    mov $326,%eax\n    call test_copy_syscall\n")
+        common = (ROOT / "src/common.s").read_text()
+        start = common.index("write_all:\n")
+        stop = common.index(".size write_all,", start)
+        harness = directory / "cache.s"
+        harness.write_text('.include "session_workspace.inc"\n.text\n'
+                           '.globl session_workspace_store_frame\n' + body +
+                           common[start:stop] + CACHE_BRIDGE)
+        adapter = directory / "adapter.c"
+        adapter.write_text(CACHE_ADAPTER)
+        shared = directory / "cache.so"
+        subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic",
+                        "-Wa,--fatal-warnings,-I" + str(ROOT / "include"),
+                        str(harness), str(adapter), "-o", str(shared)], check=True)
+        cls.lib = C.CDLL(str(shared))
+        cls.lib.session_workspace_store_frame.argtypes = [C.c_int]
+        cls.lib.session_workspace_store_frame.restype = C.c_int
+        cls.lib.test_cache_init.argtypes = [C.c_int, C.c_uint, C.c_ulonglong]
+        cls.lib.test_cache_state.argtypes = [C.POINTER(C.c_longlong)]
+        cls.buffer = (C.c_ubyte * 65536).in_dll(cls.lib, "test_cache_buffer")
+        cls.payload = bytes(range(256)) * 1024 + b"last-frame-byte"
+
+    def value(self, name, value=None):
+        cell = C.c_long.in_dll(self.lib, "test_" + name)
+        if value is not None:
+            cell.value = value
+        return cell.value
+
+    def close_fds(self):
+        for fd in self.fds:
+            try:
+                os.close(fd)
+            except OSError as error:
+                if error.errno != errno.EBADF:
+                    raise
+        self.fds.clear()
+
+    def prepare(self):
+        self.close_fds()
+        self.old = os.memfd_create("old-cache", os.MFD_CLOEXEC)
+        self.source = os.memfd_create("worker-frame", os.MFD_CLOEXEC)
+        self.fds.update((self.old, self.source))
+        self.old_bytes = b"previous complete pane frame"
+        os.write(self.old, self.old_bytes)
+        os.write(self.source, self.payload)
+        os.lseek(self.source, 17, os.SEEK_SET)
+        self.lib.test_cache_init(self.old, len(self.old_bytes), len(self.old_bytes) + 987)
+        for name, value in (("calls", 0), ("copies", 0), ("eintr", 0),
+                            ("fault_after", -1), ("fault", 0), ("limit", 0),
+                            ("destination", -1)):
+            self.value(name, value)
+        C.memset(C.addressof(self.buffer), 0xa5, len(self.buffer))
+
+    def setUp(self):
+        self.fds = set()
+        self.addCleanup(self.close_fds)
+        self.prepare()
+
+    def state(self):
+        result = (C.c_longlong * 4)()
+        self.lib.test_cache_state(result)
+        return tuple(result)
+
+    def check_success(self):
+        self.assertEqual(self.lib.session_workspace_store_frame(self.source), 0)
+        fd, size, total, dirty = self.state()
+        self.fds.add(fd)
+        self.assertNotEqual(fd, self.old)
+        self.assertEqual((size, total, dirty), (len(self.payload), len(self.payload) + 987, 1))
+        self.assertEqual(os.pread(fd, size + 1, 0), self.payload)
+        self.assertEqual(os.lseek(self.source, 0, os.SEEK_CUR), size)
+        self.assertEqual(os.lseek(fd, 0, os.SEEK_CUR), size)
+        with self.assertRaises(OSError) as closed:
+            os.fstat(self.old)
+        self.assertEqual(closed.exception.errno, errno.EBADF)
+
+    def test_real_copy_preserves_bytes_offsets_and_skips_user_buffer(self):
+        self.check_success()
+        self.assertGreater(self.value("calls"), 0)
+        if self.value("copies"):
+            self.assertEqual(bytes(self.buffer), b"\xa5" * len(self.buffer))
+
+    def test_unsupported_and_zero_use_the_existing_copy_loop(self):
+        for fault in (0, -errno.ENOSYS, -errno.EOPNOTSUPP, -errno.EXDEV, -errno.EINVAL):
+            with self.subTest(fault=fault):
+                self.prepare()
+                self.value("fault_after", 0)
+                self.value("fault", fault)
+                self.check_success()
+                self.assertEqual(self.value("calls"), 1)
+                self.assertNotEqual(bytes(self.buffer), b"\xa5" * len(self.buffer))
+
+    def test_short_copy_eintr_and_fallback_continue_current_offsets(self):
+        self.value("limit", 8193)
+        self.value("eintr", 1)
+        self.check_success()
+        if not self.value("copies"):
+            self.skipTest("kernel does not support memfd copy_file_range")
+        self.assertGreater(self.value("copies"), 1)
+        self.assertEqual(self.value("calls"), self.value("copies") + 1)
+        self.assertEqual(bytes(self.buffer), b"\xa5" * len(self.buffer))
+        for fault in (0, -errno.ENOSYS, -errno.EOPNOTSUPP, -errno.EXDEV, -errno.EINVAL):
+            with self.subTest(fault=fault):
+                self.prepare()
+                self.value("limit", 8193)
+                self.value("eintr", 1)
+                self.value("fault_after", 1)
+                self.value("fault", fault)
+                self.check_success()
+                self.assertEqual((self.value("copies"), self.value("calls")), (1, 3))
+
+    def test_failed_copy_keeps_old_frame_and_closes_unpublished_fd(self):
+        for prefix in (False, True):
+            with self.subTest(partial=prefix):
+                self.prepare()
+                self.value("limit", 8193)
+                self.value("fault_after", int(prefix))
+                self.value("fault", -errno.EIO)
+                result = self.lib.session_workspace_store_frame(self.source)
+                if prefix and not self.value("copies"):
+                    # An older kernel took the verified read/write fallback.
+                    self.fds.add(self.state()[0])
+                    self.assertEqual(result, 0)
+                    continue
+                self.assertEqual(result, -errno.EIO)
+                self.assertEqual(self.state(), (self.old, len(self.old_bytes),
+                                               len(self.old_bytes) + 987, 0))
+                self.assertEqual(os.pread(self.old, 1024, 0), self.old_bytes)
+                self.assertEqual(os.lseek(self.source, 0, os.SEEK_CUR), 8193 if prefix else 0)
+                with self.assertRaises(OSError) as closed:
+                    os.fstat(self.value("destination"))
+                self.assertEqual(closed.exception.errno, errno.EBADF)
 
 if __name__ == "__main__":
     unittest.main()

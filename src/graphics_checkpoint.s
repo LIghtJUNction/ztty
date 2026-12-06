@@ -898,6 +898,13 @@ gck_read:
 7:  add $GF_SIZE,%rdi
     dec %ecx
     jnz 5b
+    # Old live records have been released above. An empty staged scene has
+    # no owned records to install; leave unused image/placement/frame storage
+    # untouched so a text-only view does not fault 148 KiB of zero pages.
+    mov gck_header+24(%rip),%eax
+    or gck_header+28(%rip),%eax
+    or gck_header+32(%rip),%eax
+    jz .Lck_read_copy_scenes
     lea CK_IMAGES(%r12),%rsi
     lea gfx_images(%rip),%rdi
     mov $20480/8,%ecx
@@ -910,6 +917,7 @@ gck_read:
     lea gfx_frames(%rip),%rdi
     mov $32768/8,%ecx
     rep movsq
+.Lck_read_copy_scenes:
     lea CK_SCENES(%r12),%rsi
     lea gfx_scenes(%rip),%rdi
     mov $1088/8,%ecx

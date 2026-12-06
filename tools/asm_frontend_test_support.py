@@ -12,7 +12,7 @@ CORE = "terminal text_protocol grapheme reflow".split()
 GRAPHICS = "graphics graphics_scene graphics_sixel graphics_event graphics_paint graphics_io graphics_inspect graphics_animation graphics_query graphics_placeholder graphics_checkpoint".split()
 TEMP = []
 
-def build(frontend=True, extra=()):
+def build(frontend=True, extra=(), overrides=None):
     temp = tempfile.TemporaryDirectory(prefix="ztty-frontend-")
     TEMP.append(temp)
     work = Path(temp.name)
@@ -44,6 +44,8 @@ test_xkb_key:
     objects=[]
     for name in modules:
         source = Path(name) if "/" in name or name.endswith(".wip") else ROOT/"src"/(name+".s")
+        if overrides and name in overrides:
+            source = Path(overrides[name])
         obj=work/(source.stem+".o")
         subprocess.run(["as", "--fatal-warnings", "-I.", "-Iinclude", "-I.asmr/include", str(source), "-o", str(obj)], cwd=ROOT, check=True, capture_output=True)
         objects.append(str(obj))
