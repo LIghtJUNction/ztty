@@ -277,6 +277,21 @@ its actual preferred-scale events. Weston 15.0.1 in the test environment does
 not advertise the fractional scale manager; its [native acceptance run](../tools/test_asm_wayland_native.py)
 covers the 1× fallback, clipboard, input and persistent workspaces.
 
+The aggregate runner registers this external-compositor fixture as
+`wayland-scale-native`. Enable it from a Wayland session whose compositor
+advertises the expected density, using 150 for 125%:
+
+```sh
+./tests/run_test.sh --strict --suite wayland-scale-native --wayland-scale120 150
+```
+
+The runner forwards the session's `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR`
+explicitly before isolating test runtime files. This fixture opens one temporary
+window on that compositor and writes `wayland-scale-native.json` in the output
+directory. Without `--wayland-scale120`, the aggregate report marks it as
+skipped with an enablement reason. Standard CI still runs the wire-protocol,
+raster and isolated Weston checks; it does not require an existing desktop.
+
 A resized buffer can receive an already queued release after the client sends
 its destroy request. ztty retains the retired object ID until the compositor's
 delete acknowledgement, accepts only a valid late release, and keeps replacement

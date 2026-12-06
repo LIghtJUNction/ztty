@@ -3,8 +3,10 @@
 
 Default runs use isolated authenticated TCP brokers where Unix sockets are
 restricted. --unix adds the original Unix transport gates; --native, --ssh,
---wayland-native and --plugins-dir enable their real external fixtures. Each
-suite gets a log, a timeout, source/binary hashes and an explicit result.
+--wayland-native and --plugins-dir enable their real external fixtures.
+--wayland-scale120 checks the compositor selected by WAYLAND_DISPLAY and
+XDG_RUNTIME_DIR. Each suite gets a log, a timeout, source/binary hashes and
+an explicit result.
 """
 from __future__ import annotations
 
@@ -225,6 +227,15 @@ def suites(args, output):
                "--xvfb", xvfb, "--output", str(output / "wayland-native")]
     if args.font_path:
         wayland += ["--font-path", args.font_path]
+    wayland_scale = ["--output", str(output / "wayland-scale-native.json")]
+    if args.wayland_scale120 is not None:
+        wayland_scale += ["--expected-scale120", str(args.wayland_scale120)]
+        # Capture the desktop endpoint before run_suite isolates XDG_RUNTIME_DIR.
+        for option, variable in (("--display", "WAYLAND_DISPLAY"),
+                                 ("--runtime-dir", "XDG_RUNTIME_DIR")):
+            value = os.environ.get(variable)
+            if value:
+                wayland_scale += [option, value]
     basic += [
         Suite("x11-gui", "tools/test_asm_gui.py", gui, timeout=240, category="native",
               enabled=args.native, disabled_reason="enable --native", requirements=("Xvfb", "xauth")),
@@ -244,6 +255,11 @@ def suites(args, output):
               timeout=240, category="native", enabled=args.wayland_native,
               disabled_reason="enable --wayland-native", requirements=("weston", "Xvfb", "unix"),
               result=output / "wayland-native/report.json"),
+        Suite("wayland-scale-native", "tools/test_asm_wayland_scale_native.py", wayland_scale,
+              timeout=180, category="native", enabled=args.wayland_scale120 is not None,
+              disabled_reason="provide --wayland-scale120 for the compositor in WAYLAND_DISPLAY",
+              requirements=("as", "ld", "cc", "unix"),
+              result=output / "wayland-scale-native.json"),
         Suite("ssh-real", "tests/ssh_mux.py", ["--binary", binary, "--output", str(output / "ssh-real.json")],
               timeout=420, category="ssh", enabled=args.ssh, disabled_reason="enable --ssh",
               transport="unix" if args.unix else "tcp", result=output / "ssh-real.json",
@@ -469,6 +485,8 @@ def main():
     parser.add_argument("--unix", "--require-unix", dest="unix", action="store_true")
     parser.add_argument("--native", action="store_true", help="real isolated Xvfb GUI and workspace gates")
     parser.add_argument("--wayland-native", action="store_true", help="real isolated Weston compositor gate")
+    parser.add_argument("--wayland-scale120", type=int,
+                        help="test current WAYLAND_DISPLAY at scale/120 density (150 means 1.25x)")
     parser.add_argument("--ssh", action="store_true", help="original real SSH server/mux acceptance")
     parser.add_argument("--plugins-dir", type=Path)
     parser.add_argument("--build-plugin-fixtures", action="store_true", help="build only independent Rust test libraries")
@@ -487,6 +505,16 @@ def main():
     args = parser.parse_args()
     if args.fcitx and not args.native:
         parser.error("--fcitx requires --native so the requested IM engine is actually tested")
+    if args.wayland_scale120 is not None:
+        if args.wayland_scale120 <= 0:
+            parser.error("--wayland-scale120 must be positive")
+        display = os.environ.get("WAYLAND_DISPLAY")
+        if not display:
+            parser.error("--wayland-scale120 requires WAYLAND_DISPLAY")
+        if not display.startswith("/") and not os.environ.get("XDG_RUNTIME_DIR"):
+            parser.error("a relative WAYLAND_DISPLAY requires XDG_RUNTIME_DIR")
+    elif args.suite and "wayland-scale-native" in args.suite:
+        parser.error("--suite wayland-scale-native requires --wayland-scale120")
     if args.xkbcommon_library:
         os.environ["ZTTY_TEST_XKBCOMMON"] = str(args.xkbcommon_library.resolve())
     if not 1 <= args.max_seconds <= 7200 or not .1 <= args.timeout_scale <= 10:
