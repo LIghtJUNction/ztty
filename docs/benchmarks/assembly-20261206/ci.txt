@@ -1,0 +1,18 @@
+2026-12-06T00:57:09.1272193Z /home/runner/work/_temp/asmr: OK
+2026-12-06T00:57:09.1681219Z Built build/ztty (41696 bytes)
+2026-12-06T00:57:09.1992210Z Built build/ztty (41696 bytes)
+2026-12-06T00:57:09.5535202Z Ran 62 tests in 0.305s
+2026-12-06T00:57:09.5535412Z OK
+2026-12-06T00:57:09.5604337Z Tests: 1 passed, 0 failed (361 ms)
+2026-12-06T00:57:10.2216091Z PASS: authenticated native Unix-socket startup
+2026-12-06T00:57:10.4994948Z PASS: real text/color frame 584x360; font cells 7x14
+2026-12-06T00:57:10.6872204Z PASS: wheel history and server-keymap Shift/Ctrl/Alt/navigation/function keys
+2026-12-06T00:57:10.7688547Z PASS: drag selection, PRIMARY and explicit CLIPBOARD copy
+2026-12-06T00:57:10.7893034Z PASS: UTF-8 paste, newline normalization and bracket boundaries
+2026-12-06T00:57:11.6895778Z PASS: 560000-byte INCR paste survives PTY backpressure; resize reaches TIOCGWINSZ
+2026-12-06T00:57:11.8817009Z PASS: large self-paste preserves subsequent keyboard subscriptions
+2026-12-06T00:57:11.9925474Z PASS: abandoned/destroyed clipboard requestors leave the terminal usable
+2026-12-06T00:57:12.3266510Z PASS: keyboard serviced during 8MiB output flood (0.000s observed)
+2026-12-06T00:57:12.3422262Z PASS: WM_DELETE_WINDOW cleanly reaps the PTY child; backend stdout/stderr empty
+2026-12-06T00:57:23.2344978Z PASS: abandoned owner and INCR timeouts permit clean subsequent paste
+2026-12-06T00:57:23.7598505Z PASS: real Vim alternate-screen edit, save and clean exit

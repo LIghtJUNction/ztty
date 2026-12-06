@@ -137,8 +137,14 @@ ELF 检查要求无动态加载器、无链接库、栈不可执行，且可写�
 精确为预期字节，退出码为 0。
 
 此云端沙箱禁止创建 AF_UNIX socket，因此该轮完整 GUI 测试使用 loopback TCP；
-正常 Unix socket 启动明确记为跳过。新增的 `Assembly terminal` CI 使用
-`--require-unix` 强制补齐该路径，运行结果以对应提交的 GitHub Actions 为准。
+正常 Unix socket 启动在该轮明确记为跳过。随后，`Assembly terminal` CI 在
+Ubuntu 24.04 上使用 `--require-unix`，于提交
+[`deb22687`](https://github.com/LIghtJUNction/ztty/commit/deb22687ae644a3496bee66fb0b8fce4903739c3)
+通过完整构建、62 项测试、经过认证的 Unix socket 启动和整套 GUI／Vim 验收。
+[CI 运行](https://github.com/LIghtJUNction/ztty/actions/runs/47590479339)、
+[验收记录](ci.json)和[关键日志](ci.txt)保留该结果。
+[构建产物](https://github.com/LIghtJUNction/ztty/actions/runs/47590479339/artifacts/15961868533)
+包含二进制与截图；其 ZIP digest 不等于本文基准 ELF 的 digest。
 SSMCP 当前仅暴露 Android shell，保存的开发机地址连接超时；本报告不表示已经
 在用户电脑安装或通过其真实桌面验收。
 
