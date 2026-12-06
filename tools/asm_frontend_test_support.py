@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = "terminal text_protocol grapheme reflow".split()
-GRAPHICS = "inflate png sixel graphics graphics_scene graphics_sixel graphics_event graphics_paint graphics_io graphics_inspect graphics_animation graphics_query graphics_placeholder graphics_checkpoint".split()
+GRAPHICS = "graphics graphics_scene graphics_sixel graphics_event graphics_paint graphics_io graphics_inspect graphics_animation graphics_query graphics_placeholder graphics_checkpoint".split()
 TEMP = []
 
 def build(frontend=True, extra=()):
@@ -37,18 +37,18 @@ test_xkb_key:
     ret
 .section .note.GNU-stack,"",@progbits
 ''')
-    modules = ["font", "input", "xkb", "common"] + CORE + GRAPHICS
+    modules = ["font", "input", "common"] + CORE + GRAPHICS
     if frontend:
-        modules += ["raster", "wayland", "x11", "frontend_ui_state", "frontend_ui", "frontend_scene", "frontend_image", "ui", "mcp_json", "bidi", "shaping", "compound_text"]
+        modules += ["raster", "wayland", "x11", "frontend_ui_state", "frontend_ui", "frontend_scene", "frontend_image", "ui", "mcp_json", "bidi", "shaping"]
     modules += list(extra)
     objects=[]
     for name in modules:
-        source = Path(name) if "/" in name or name.endswith(".wip") else ROOT/"asm"/(name+".s")
+        source = Path(name) if "/" in name or name.endswith(".wip") else ROOT/"src"/(name+".s")
         obj=work/(source.stem+".o")
-        subprocess.run(["as", "--fatal-warnings", "-I.", "-Iasm", str(source), "-o", str(obj)], cwd=ROOT, check=True, capture_output=True)
+        subprocess.run(["as", "--fatal-warnings", "-I.", "-Iinclude", str(source), "-o", str(obj)], cwd=ROOT, check=True, capture_output=True)
         objects.append(str(obj))
     output = work / "frontend.so"
-    subprocess.run([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-Wl,-Bsymbolic", *objects, str(adapter), str(bridge), "-o", str(output)], cwd=ROOT, check=True, capture_output=True)
+    subprocess.run([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-Wl,-Bsymbolic", *objects, str(adapter), str(bridge), "-Wl,--whole-archive", *[str(ROOT / ".asmr/lib" / ("lib"+n+".a")) for n in ("imagecodecs","compound-text","xkb-lite")], "-Wl,--no-whole-archive", "-o", str(output)], cwd=ROOT, check=True, capture_output=True)
     lib=C.CDLL(str(output))
     lib.test_xkb_key.argtypes=[C.c_uint,C.c_void_p]
     lib.xkb_load.argtypes=[C.c_void_p,C.c_size_t]

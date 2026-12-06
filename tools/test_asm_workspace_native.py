@@ -569,18 +569,18 @@ while os.read(0,65536):pass
         source_root=Path(__file__).resolve().parents[1]
         build=self.root/'close-gate-build'
         environment=dict(os.environ,ZTTY_BUILD_DIR=str(build))
-        result=subprocess.run(['sh',str(source_root/'asm/build.sh'),'--release'],
+        result=subprocess.run(['sh',str(source_root/'scripts/build.sh'),'--release'],
                               cwd=source_root,env=environment,capture_output=True,text=True,timeout=60)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         shim=build/'close-gate.s';shim.write_text(CLOSE_GATE)
         shim_object=build/'close-gate.o'
         subprocess.run(['as','--64','--fatal-warnings','-o',str(shim_object),str(shim)],check=True,capture_output=True)
-        objects=[build/'asm'/f'{source.stem}.o' for source in sorted((source_root/'asm').glob('*.s'))]
+        objects=[build/'obj'/f'{source.stem}.o' for source in sorted((source_root/"src").glob('*.s'))]
         gated=build/'ztty-close-gated'
         subprocess.run(['ld','-nostdlib','-static','--build-id=none','--gc-sections',
                         '-z','noexecstack','-z','separate-code','-s',
                         '--wrap=session_workspace_tick',*[str(path) for path in objects],
-                        str(shim_object),'-o',str(gated)],check=True,capture_output=True)
+                        str(shim_object),'--whole-archive',*[str(source_root/'.asmr/lib'/('lib'+n+'.a')) for n in ('imagecodecs','compound-text','xkb-lite')],'--no-whole-archive','-o',str(gated)],check=True,capture_output=True)
         fd=os.memfd_create('ztty-owned-close-gate',os.MFD_CLOEXEC)
         os.ftruncate(fd,4096)
         try:

@@ -2,7 +2,7 @@
 """Exercise the production font, XKB and keyboard assembly against references.
 
 Libraries in this process are test oracles/adapters only. The shipped program is
-still assembled and statically linked directly by asm/build.sh.
+still assembled and statically linked directly by scripts/build.sh.
 """
 import ctypes as C
 import hashlib

@@ -67,10 +67,10 @@ class Graphics(unittest.TestCase):
     def setUpClass(cls):
         cls.folder=tempfile.TemporaryDirectory(prefix='ztty-graphics-')
         folder=Path(cls.folder.name);(folder/'adapter.c').write_text(ADAPTER)
-        names=('common','terminal','text_protocol','grapheme','reflow','checkpoint','inflate','png','sixel')
-        sources=[ROOT/'asm'/(n+'.s')for n in names]+sorted((ROOT/'asm').glob('graphics*.s'))
+        names=('common','terminal','text_protocol','grapheme','reflow','checkpoint')
+        sources=[ROOT/"src"/(n+'.s')for n in names]+sorted((ROOT/"src").glob('graphics*.s'))
         subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wl,-z,notext',
-            '-Wa,-I'+str(ROOT/'asm'),*map(str,sources),str(folder/'adapter.c'),
+            '-Wa,-I'+str(ROOT / "include"),*map(str,sources),str(ROOT/".asmr/lib/libimagecodecs.a"),str(folder/'adapter.c'),
             '-o',str(folder/'graphics.so')],check=True,capture_output=True)
         cls.l=C.CDLL(str(folder/'graphics.so'));cls.l.setup()
         cls.l.term_feed.argtypes=[C.c_void_p,C.c_size_t]

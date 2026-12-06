@@ -7,7 +7,7 @@
 /.asmr/
 /artifacts/
 *.core
-core
+/core
 
 __pycache__/
 *.py[cod]
@@ -24,3 +24,6 @@ __pycache__/
 /docs/measurements/**/*.bin
 /docs/reports/**/*.png
 /docs/reports/**/*.gz
+
+/build/
+/.ssmcp/

@@ -18,10 +18,10 @@ class UI(unittest.TestCase):
         cls.folder=tempfile.TemporaryDirectory(prefix='ztty-ui-')
         p=Path(cls.folder.name);(p/'adapter.c').write_text(ADAPTER)
         names=('common','terminal','text_protocol','grapheme','reflow','checkpoint',
-               'inflate','png','sixel','mcp_json','ui')
-        sources=[ROOT/'asm'/(n+'.s')for n in names]+sorted((ROOT/'asm').glob('graphics*.s'))
+               'mcp_json','ui')
+        sources=[ROOT/"src"/(n+'.s')for n in names]+sorted((ROOT/"src").glob('graphics*.s'))
         subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wl,-z,notext',
-            '-Wa,-I'+str(ROOT/'asm'),*map(str,sources),str(p/'adapter.c'),'-o',str(p/'ui.so')],
+            '-Wa,-I'+str(ROOT / "include"),*map(str,sources),str(ROOT/".asmr/lib/libimagecodecs.a"),str(p/'adapter.c'),'-o',str(p/'ui.so')],
             check=True,capture_output=True)
         cls.l=C.CDLL(str(p/'ui.so'));cls.l.setup()
         cls.l.term_feed.argtypes=[C.c_void_p,C.c_size_t]

@@ -47,8 +47,8 @@ def main():
               "library_sha256": {name: digest(path) for name, path in libraries.items()},
               "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
               "source_sha256": {name: digest(ROOT / name) for name in (
-                  "src/plugin_host.rs", "crates/ztty-plugin-api/src/lib.rs",
-                  "tests/fixtures/text-plugin/src/lib.rs", "tests/plugin_cli.py")}}
+                  "src/plugin_host.s", "src/plugin/worker.s",
+                  "tests/fixtures/text-plugin.c", "tests/plugin_cli.py")}}
     # Adopt only this test's orphaned fault-fixture descendants, so even the
     # deliberate channel-leak and parent-death tests leave no zombies behind.
     assert ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0
@@ -110,7 +110,7 @@ def main():
             check("empty-output", valid, data=b"empty", expected=b"")
             check("invalid-result-count", valid, data=b"invalid-count", error="output exceeds")
             check("invalid-output-utf8", valid, data=b"invalid-utf8", error="invalid UTF-8")
-            check("caught-plugin-panic", valid, data=b"panic", error="Panicked")
+            check("reported-plugin-panic-status", valid, data=b"panic", error="Panicked")
             check("native-plugin-crash", valid, data=b"crash", error="exited abnormally")
             check("wall-clock-timeout", valid, data=b"timeout", error="timed out")
             check("cpu-limit", valid, data=b"cpu", error="exited abnormally")

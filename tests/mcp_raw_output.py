@@ -27,7 +27,7 @@ def main():
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
               "source_sha256": {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in (
-                  "src/session.rs", "src/output_tail.rs", "tests/mcp_sessions.py", "tests/mcp_raw_output.py")}}
+                  "src/session_read.s", "src/session_worker.s", "tests/mcp_sessions.py", "tests/mcp_raw_output.py")}}
     stdio = http = None
     sessions = []
     with tempfile.TemporaryDirectory(prefix="ztty-native-raw-") as temporary:

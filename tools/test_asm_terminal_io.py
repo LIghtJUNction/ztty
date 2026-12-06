@@ -41,9 +41,9 @@ class TerminalIO(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix='ztty-terminal-io-')
         path=pathlib.Path(cls.temp.name);(path/'adapter.c').write_text(ADAPTER)
-        sources=[ROOT/'asm'/(n+'.s')for n in ('common','terminal','text_protocol',
+        sources=[ROOT/"src"/(n+'.s')for n in ('common','terminal','text_protocol',
             'grapheme','reflow','theme','mcp_json','clipboard_protocol','session_vt','session_terminal_frame')]
-        subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wa,-I'+str(ROOT/'asm'),
+        subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wa,-I'+str(ROOT / "include"),
             *map(str,sources),str(path/'adapter.c'),'-o',str(path/'io.so')],check=True,capture_output=True)
         cls.l=C.CDLL(str(path/'io.so'));cls.l.setup()
         cls.l.term_feed.argtypes=[C.c_void_p,C.c_size_t]

@@ -1,7 +1,7 @@
 # Linux assembly runtime
 
 Current Linux x86_64 source builds a native terminal in handwritten assembly.
-ASMR invokes GNU `as` and `ld`; `asmr.toml` has no dependencies. The resulting
+ASMR invokes GNU as and ld and resolves three statically linked assembly libraries from asmr.lock. The resulting
 `build/ztty` has neither `PT_INTERP` nor `DT_NEEDED`: it does not link libc,
 Xlib, libwayland, FreeType, HarfBuzz, Fontconfig, libpng, zlib or a Rust runtime.
 `make build` and `make install` select this implementation on Linux x86_64.
@@ -12,17 +12,15 @@ executable. An explicitly selected native text plugin runs in a separate
 assembly worker; the system ELF interpreter loads that plugin and any libraries
 it requires. None of those plugin libraries enter the terminal process.
 
-The source version is `0.7.0-asm`. The Rust sources remain available through
-Cargo for other platforms and earlier packages. Published `0.6.6` archives are
-historical Rust binaries, not the output of this assembly build.
+Starting with 0.7.0, Linux x86-64 is the only supported platform. More operating systems and architectures are planned. The earlier Rust sources and release workflows are preserved at [rust-archive-20261206](https://github.com/LIghtJUNction/ztty/tree/rust-archive-20261206), not in the active source tree.
 
 ## Build and test
 
 On Linux x86_64, install [ASMR](https://github.com/asmrsh/asmr), GNU binutils and
-font files. Verification uses ASMR `0.10.15`. No submodules, package resolution,
-C compiler or network download are required to build the terminal.
+font files. Verification uses ASMR `0.10.15`. No submodules, Rust toolchain or C compiler are required for the terminal build. Run asmr sync to fetch the pinned static archives; subsequent builds reuse the local dependency cache.
 
 ```sh
+asmr sync
 asmr build --release
 sh install.sh --from-binary ./build/ztty
 ./build/ztty --geometry 100x28 -e /bin/bash
@@ -39,21 +37,20 @@ The build assembles modules independently, tracks includes, selected tool paths 
 links only the current source list and atomically replaces successful outputs.
 An unchanged build reuses its objects. `asmr build --debug` retains symbols.
 `make ASMR=/absolute/path/to/asmr build` selects a particular installed tool.
-`ZTTY_BUILD_DIR=artifacts/asm/debug sh asm/build.sh --debug` gives a separate
+`ZTTY_BUILD_DIR=artifacts/asm/debug sh scripts/build.sh --debug` gives a separate
 output directory inside the same checkout, without another branch or worktree.
 
 The test runner is Python. Some independent oracles use a C compiler, Pillow,
 FontTools, HarfBuzz and libxkbcommon; GUI drivers use libX11, Xvfb and Weston.
 These dependencies belong to tests. The executable under test still has zero
-linked libraries. The original Rust text-plugin fixtures are optional and
-require Cargo only to build those fixtures.
+linked libraries. Optional native plugin fixtures use a test-only C compiler, with no Rust toolchain.
 
 Exact keyboard comparisons use the released libxkbcommon **1.13.2** mappings.
 On systems with an older library, `--xkbcommon-library /path/to/libxkbcommon.so`
 selects a test-only build without changing the system library or terminal.
 `ZTTY_TEST_XKBCOMMON` selects the same oracle for `asmr test` and direct test
 invocations.
-The [manual workflow](../.github/workflows/assembly.yml) records the official
+The [assembly CI workflow](../.github/workflows/assembly.yml) records the official
 source archive, hashes and isolated build commands. Font fixtures must retain
 their original filenames; `ZTTY_TEST_FONT_DIR` can point to additional fixture
 directories. A missing fixture is a test error, not a substituted font.
@@ -87,8 +84,7 @@ exactly one matching denial message from `tools/test_asm_gui.py`. All TCP checks
 must still pass; other explicit skips remain strict failures. The omitted Unix
 check stays visible in the report and is covered by the native `--unix` run.
 
-The assembly workflow is manual (`workflow_dispatch`). Routine development
-acceptance runs locally.
+Assembly CI runs on main pushes, pull requests and manual dispatch.
 
 ## Launch and sessions
 
@@ -148,7 +144,7 @@ printf '\033[31mred\033[0m\r\n' | ./build/ztty --dump-json --geometry 20x4
 ```
 
 When an earlier Rust broker is still running, use a separate socket name for
-the new runtime, for example
+the new runtime. The default is now @ztty-asm-UID, for example
 `ZTTY_SOCKET="@ztty-asm-$(id -u)" ./build/ztty --backend x11 -e /bin/bash`.
 Use that same variable for its `list`, `attach` and MCP clients. The two runtimes
 do not share an internal mapped-state ABI, and this build does not convert
@@ -166,7 +162,7 @@ epoch, which acts as a generation number for pending input and asynchronous
 actions. A native view rechecks the epoch while holding the session lock before
 submitting bytes; bytes gathered under an earlier owner are discarded. An
 observer can search, select and copy without acquiring input. See the
-[view input path](../asm/session_view.s) and
+[view input path](../src/session_view.s) and
 [ownership regressions](../tools/test_asm_workspace_native.py).
 
 Raw output and semantic screen reads serve different consumers. Raw reads
@@ -193,8 +189,8 @@ per-session close policy.
 The close path has a bounded wait and reports a failure if reaping does not
 complete. Each view reaps only its own watch helper and recorded child windows;
 plugin workers keep their separate supervision. The
-[lifecycle helper](../asm/session_lifecycle.s),
-[child-window reaper](../asm/session_workspace_children.s) and
+[lifecycle helper](../src/session_lifecycle.s),
+[child-window reaper](../src/session_workspace_children.s) and
 [native regressions](../tools/test_asm_workspace_native.py) define these cases.
 
 ### Related shells and workspace state
@@ -215,7 +211,7 @@ terminators. A larger launch request fails instead of truncating variables.
 The environment stays with the session across detach, transfer and compatible
 reload. A session from an older format without this saved field falls back to
 the current view's environment. The
-[environment module](../asm/session_environment.s) and
+[environment module](../src/session_environment.s) and
 [related-shell regression](../tools/test_asm_workspace_native.py) cover this
 contract.
 
@@ -230,7 +226,7 @@ snapshots are rejected before changes. A concurrent session closure or display
 failure during transfer can leave a partially rearranged workspace and returns
 an error. Layout JSON references live sessions and cannot recreate them after
 the broker or machine has stopped. See the
-[restore coordinator](../asm/session_workspace_restore.s) and
+[restore coordinator](../src/session_workspace_restore.s) and
 [real-window restore cases](../tools/test_asm_workspace_native.py).
 
 ### Grouped launcher lifetime
@@ -432,7 +428,7 @@ own read-only mapping. Grow and shrink seals fix the file size while allowing
 the worker to update status.
 
 The file is 4,096 bytes, with a 64-byte little-endian record defined in
-[`session_completion.inc`](../asm/session_completion.inc):
+[`session_completion.inc`](../include/session_completion.inc):
 
 | Offset | Field | Type and meaning |
 | --- | --- | --- |
@@ -455,7 +451,7 @@ The file is 4,096 bytes, with a 64-byte little-endian record defined in
 and `session_completion_publish()` copies the worker's current state before
 waking waiters. Restore performs no publication, so the reload validator can
 inspect the page without changing the live result. These routines are in
-[`session_completion.s`](../asm/session_completion.s); launcher cleanup releases
+[`session_completion.s`](../src/session_completion.s); launcher cleanup releases
 its mapping independently of registry-slot reuse.
 
 ## Compatibility and limits
@@ -497,34 +493,13 @@ The GUI tests create their own authenticated displays and children rather than
 using unrelated user sessions. Native tests cover pixels and actual input,
 including large clipboard transfers and a real Vim edit/save cycle.
 
-`tools/benchmark_asm.py` uses the unmodified zterm revision from `Cargo.lock`
-through a measurement-only Rust adapter. Both sides read the same corpus in
-64 KiB chunks on an 80×24 grid. Before timing each corpus, the runner compares
-all 1,920 visible cells and the cursor. Each timed run then verifies consumed
-bytes and a checksum over 46,080 bytes of normalized visible-cell data. That
-checksum covers cell contents; the cursor and complete history are outside it.
-Theme colors are aligned explicitly. Both histories have an 8 MiB cell budget;
-the assembly budget also includes two bytes of wrap metadata per retained row.
-Their different cell layouts result in different maximum history row counts.
+The earlier Rust-comparison methodology and its tools remain in the archive
+tag. The dated runtime report describes the pre-layout-migration executable;
+those measurements are historical rather than a benchmark of every new build.
+For current build performance, run:
 
-Preparing the independent Rust reference requires Rust 1.100.0 and Cargo and
-may fetch locked dependencies. Its actual Cargo-produced executable is checked
-and recorded even when Cargo uses a shared target directory. For timing, select
-an available CPU with `--cpu`; the recorded runs used CPU 0:
+    python3 tools/benchmark_asm_build.py --rounds 11 --json artifacts/asm/build-benchmark.json
 
-```sh
-python3 tools/benchmark_asm.py --prepare-reference
-python3 tools/benchmark_asm.py --mib 16 --rounds 7 --cpu 0 \
-  --json artifacts/asm/core-benchmark.json
-python3 tools/benchmark_asm_build.py --rounds 11 \
-  --json artifacts/asm/build-benchmark.json
-```
-
-Those measurements include startup, stdin, VT/screen/history work and the final
-checksum. They do not measure GPU speed, physical input latency, all Unicode
-scripts, or establish a ranking against Ghostty and Rex. Build measurements
-state whether objects and filesystem caches were warm; binary-size comparisons
-identify the exact earlier executable and its different renderer/platform scope.
-Historical preview measurements in `benchmarks/assembly-20261206/` apply only
-to that older preview. The current runtime's report carries its own executable
-and source identities.
+The release build checks the strict 1 MiB executable budget. The measurements
+do not establish a ranking against other terminal emulators or measure physical
+input latency.

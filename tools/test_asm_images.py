@@ -121,13 +121,9 @@ png_result: .skip 32
 def build():
     BUILD.mkdir(parents=True, exist_ok=True)
     (BUILD / "harness.s").write_text(HARNESS)
-    for source, target in [(BUILD / "harness.s", BUILD / "harness.o"),
-                           (ROOT / "asm/inflate.s", BUILD / "inflate.o"),
-                           (ROOT / "asm/png.s", BUILD / "png.o"),
-                           (ROOT / "asm/sixel.s", BUILD / "sixel.o")]:
-        subprocess.run(["as", "--64", "--fatal-warnings", "-o", str(target), str(source)], check=True)
+    subprocess.run(["as", "--64", "--fatal-warnings", "-o", str(BUILD / "harness.o"), str(BUILD / "harness.s")], check=True)
     subprocess.run(["ld", "-nostdlib", "-static", "-z", "noexecstack", "-o", str(BUILD / "decode"),
-                    str(BUILD / "harness.o"), str(BUILD / "inflate.o"), str(BUILD / "png.o"), str(BUILD / "sixel.o")], check=True)
+                    str(BUILD / "harness.o"), str(ROOT / ".asmr/lib/libimagecodecs.a")], check=True)
 
 
 def decode(data, mode="inflate", success=True):

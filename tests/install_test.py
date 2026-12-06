@@ -190,7 +190,7 @@ class InstallerTests(unittest.TestCase):
         result = subprocess.run([str(binary), '--version'], env=self.env,
                                 capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(result.stdout, r'^ztty [0-9]+\.[0-9]+\.[0-9]+-asm \(Linux x86_64, no linked libraries\)\n$')
+        self.assertRegex(result.stdout, r'^ztty [0-9]+\.[0-9]+\.[0-9]+\n$')
         return binary, result.stdout
 
     def test_verified_latest_download_and_desktop_entry(self):
@@ -497,44 +497,6 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(launch.read_text().splitlines(), ["0.2.1", str(destination / "ztty")])
 
 
-    def cargo_build_fixture(self, *, exit_code=0, executable=True):
-        # The legacy Cargo artifact path is selected on non-assembly targets.
-        # Keep the installer itself on this real Linux host for executable tests.
-        real_uname = shutil.which('uname')
-        self.assertIsNotNone(real_uname)
-        selector = self.mock_bin / 'uname'
-        selector.write_text(
-            '#!' + sys.executable + '\nimport os,sys\n'
-            'if sys.argv[1:]==["-sm"]:print("Linux aarch64")\n'
-            f'else:os.execv({real_uname!r},[{real_uname!r},*sys.argv[1:]])\n',
-        )
-        selector.chmod(0o755)
-        binary = self.root / "shared target" / "native-triple" / "release" / "ztty"
-        binary.parent.mkdir(parents=True)
-        shutil.copyfile(self.new, binary)
-        binary.chmod(0o755)
-        messages = [{
-            "reason": "compiler-artifact", "executable": "/unrelated/other-program",
-            "target": {"name": "other-program", "kind": ["bin"]},
-        }]
-        if executable:
-            messages.append({
-                "reason": "compiler-artifact", "executable": str(binary),
-                "target": {"name": "ztty", "kind": ["bin"]},
-            })
-        messages.append({"reason": "build-finished", "success": exit_code == 0})
-        calls = self.root / "cargo.calls"
-        mock = self.mock_bin / "cargo"
-        mock.write_text(
-            "#!" + sys.executable + "\n"
-            "import pathlib, sys\n"
-            f"with pathlib.Path({str(calls)!r}).open('a') as log: log.write('build\\n')\n"
-            + "".join(f"print({json.dumps(message)!r})\n" for message in messages)
-            + f"raise SystemExit({exit_code})\n",
-        )
-        mock.chmod(0o755)
-        return calls
-
     def test_make_install_selects_assembly_build_and_actual_artifact(self):
         binary, version = self.assembly()
         build_dir = self.root / 'private assembly output'
@@ -560,38 +522,12 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual((installed.returncode, installed.stdout), (0, version), installed.stderr)
         self.assertFalse(self.curl_log.exists())
 
-    def test_make_install_uses_cargo_artifact_outside_the_workspace(self):
-        calls = self.cargo_build_fixture()
-        result = subprocess.run(
-            ["make", "install"], cwd=ROOT, env=self.env,
-            capture_output=True, text=True, timeout=20,
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assert_installed(self.target)
-        self.assertEqual(calls.read_text().splitlines(), ["build"])
-        self.assertFalse(self.curl_log.exists())
-
-    def test_make_install_rejects_artifact_from_failed_cargo_build(self):
-        self.cargo_build_fixture(exit_code=7)
-        result = subprocess.run(
-            ["make", "install"], cwd=ROOT, env=self.env,
-            capture_output=True, text=True, timeout=20,
-        )
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+    def test_unsupported_architecture_rejected(self):
+        mock = self.mock_bin / "uname"
+        mock.write_text("#!/bin/sh\necho 'Linux aarch64'\n")
+        mock.chmod(0o755)
+        self.run_install("--from-binary", self.new, success=False)
         self.assertFalse(self.target.exists())
-        self.assertFalse(self.desktop.exists())
-        self.assertFalse(self.curl_log.exists())
-
-    def test_make_install_rejects_missing_ztty_artifact(self):
-        self.cargo_build_fixture(executable=False)
-        result = subprocess.run(
-            ["make", "install"], cwd=ROOT, env=self.env,
-            capture_output=True, text=True, timeout=20,
-        )
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Cargo did not report exactly one ztty executable", result.stderr)
-        self.assertFalse(self.target.exists())
-        self.assertFalse(self.curl_log.exists())
 
     def test_make_install_and_uninstall_respect_prefix_and_destdir(self):
         prefix = self.root / "final prefix"

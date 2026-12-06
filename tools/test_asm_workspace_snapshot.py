@@ -63,14 +63,14 @@ class Snapshots(unittest.TestCase):
         directory = Path(cls.temp.name)
         adapter = directory / "adapter.c"
         adapter.write_text(ADAPTER)
-        snapshot = ROOT / "asm/session_workspace_snapshot.s"
+        snapshot = ROOT / "src/session_workspace_snapshot.s"
         if not snapshot.exists():
             snapshot = snapshot.with_suffix(".s.wip")
         shared = directory / "snapshot.so"
         subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic",
-                        "-Wa,-I" + str(ROOT / "asm"), "-x", "assembler",
-                        str(snapshot), str(ROOT / "asm/mcp_json.s"),
-                        str(ROOT / "asm/session_workspace_tree.s"),
+                        "-Wa,-I" + str(ROOT / "include"), "-x", "assembler",
+                        str(snapshot), str(ROOT / "src/mcp_json.s"),
+                        str(ROOT / "src/session_workspace_tree.s"),
                         "-x", "c", str(adapter), "-o", str(shared)], check=True)
         cls.lib = C.CDLL(str(shared))
         cls.lib.json_parse.argtypes = [C.c_char_p, C.c_size_t]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify native shaping-to-pixels integration, cell geometry, and cache invalidation.
 
-The shaper itself has independent HarfBuzz/FriBidi coverage in asm/tests. This
+The shaper itself has independent HarfBuzz/FriBidi coverage in tests/core. This
 suite composes its public glyph records independently to verify that the native
 renderer uses those records, positions, complete graphemes and font fallbacks.
 """

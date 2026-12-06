@@ -24,8 +24,8 @@ class ConfigState(unittest.TestCase):
                            "char *window_title, *config_cli_path, *display_name;\n")
         names = ("common", "mcp_json", "clipboard_protocol", "config", "config_actions",
                  "config_bindings", "config_io", "config_state")
-        subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic", "-Wa,-I" + str(ROOT / "asm"),
-                        *[str(ROOT / "asm" / (n + ".s")) for n in names], str(adapter),
+        subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic", "-Wa,-I" + str(ROOT / "include"),
+                        *[str(ROOT/"src" / (n + ".s")) for n in names], str(adapter),
                         "-o", str(cls.root / "state.so")], check=True, capture_output=True)
         cls.lib = C.CDLL(str(cls.root / "state.so"))
         cls.lib.setup()

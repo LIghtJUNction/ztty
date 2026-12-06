@@ -29,9 +29,10 @@ def record(path):
 
 
 def sources():
-    paths = {ROOT / 'asm/build.sh', ROOT / 'asmr.toml', ROOT / 'asm/plugin/worker.s'}
-    paths |= set((ROOT / 'asm').glob('*.s')) | set((ROOT / 'asm').glob('*.inc'))
+    paths = {ROOT / 'scripts/build.sh', ROOT / 'asmr.toml', ROOT / 'asmr.lock', ROOT / 'src/plugin/worker.s'}
+    paths |= set((ROOT/"src").glob('*.s')) | set((ROOT/'include').glob('*.inc'))
     paths |= set((ROOT / 'shell').glob('ztty.*'))
+    paths |= set((ROOT / '.asmr/lib').glob('*.a'))
     return {str(p.relative_to(ROOT)): record(p) for p in sorted(paths)}
 
 
@@ -62,7 +63,7 @@ def main():
             env['ZTTY_BUILD_DIR'] = str(build)
             for kind in ('complete', 'unchanged', 'one_object'):
                 if kind == 'one_object':
-                    (build / 'asm/main.o').unlink()
+                    (build / 'obj/main.o').unlink()
                 started = time.perf_counter_ns()
                 result = subprocess.run([executable, 'build', '--release'], cwd=ROOT, env=env,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -90,7 +91,7 @@ def main():
         'platform': platform.platform(), 'cpu_affinity': sorted(os.sched_getaffinity(0)),
         'command': ['asmr', 'build', '--release'], 'rounds': args.rounds,
         'cache': 'no object cache for complete builds; filesystem/page caches not flushed',
-        'one_object': 'remove only generated asm/main.o; assembler and linker rerun',
+        'one_object': 'remove only generated obj/main.o; assembler and linker rerun',
         'tools': {name: tool(path, '--version') for name, path in selected_tools.items()},
         'tool_binaries': tool_records, 'binary': binary,
         'sources': initial, 'samples': samples, 'summary': summary,

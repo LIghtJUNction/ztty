@@ -25,13 +25,9 @@ DESTDIR           Optional package staging root; launchers use the final path.
 
 An upgrade keeps one verified binary or original symlink at ztty.previous.
 
-Official Linux builds support X11 (default) and Wayland.
-Local Linux x86_64 assembly builds have no linked-library dependencies;
-the operating system still provides the display server and font files.
-Earlier Rust release builds require their platform runtime libraries.
-Wayland runtime packages for those Rust builds:
-  Debian/Ubuntu: libwayland-client0 libwayland-egl1 libwayland-cursor0 libxkbcommon0
-  Arch: wayland libxkbcommon
+Current platform: Linux x86-64 only. More platforms are planned.
+The executable uses direct Linux system calls, X11 and Wayland protocols,
+with no linked runtime libraries. A display server and fonts are still needed.
 USAGE
         exit 0 ;;
     2)
@@ -41,42 +37,22 @@ USAGE
     *) fail 'Usage: sh install.sh [--from-binary PATH]' ;;
 esac
 
-system=$(uname -s)
-case "$system" in
-    Linux) ;;
-    Darwin)
-        [ -n "$source_binary" ] || fail 'Use a native macOS build with --from-binary; release downloads here support Linux.' ;;
-    *) fail 'This installer supports Linux releases and local Linux/macOS builds.' ;;
-esac
+[ "$(uname -sm)" = "Linux x86_64" ] ||
+    fail 'ztty currently supports Linux x86-64 only.'
 
-# The BSD and GNU options both replace the link itself, including a link to a
-# directory. Staging in the target directory keeps the rename on one filesystem.
 atomic_move() {
-    if [ "$system" = Darwin ]; then
-        mv -fh "$1" "$2"
-    else
-        mv -fT -- "$1" "$2"
-    fi
+    mv -fT -- "$1" "$2"
 }
 
 digest() {
-    if [ "$system" = Darwin ]; then
-        checksum=$(shasum -a 256 < "$1") || return 1
-    else
-        checksum=$(sha256sum < "$1") || return 1
-    fi
+    checksum=$(sha256sum < "$1") || return 1
     printf '%s\n' "${checksum%% *}"
 }
 
 native_binary() {
     [ -f "$1" ] && [ ! -L "$1" ] || return 1
     magic=$(od -An -tx1 -N4 "$1" | tr -d ' \n')
-    case "$system:$magic" in
-        Linux:7f454c46 | Darwin:feedface | Darwin:cefaedfe | \
-        Darwin:feedfacf | Darwin:cffaedfe | Darwin:cafebabe | \
-        Darwin:bebafeca | Darwin:cafebabf | Darwin:bfbafeca) return 0 ;;
-        *) return 1 ;;
-    esac
+    [ "$magic" = 7f454c46 ]
 }
 
 temporary=
@@ -96,11 +72,7 @@ trap 'exit 143' HUP TERM
 
 version=${ZTTY_VERSION:-latest}
 if [ -z "$source_binary" ]; then
-    case $(uname -m) in
-        x86_64|amd64) arch=x86_64 ;;
-        aarch64|arm64) arch=aarch64 ;;
-        *) fail 'ztty supports Linux x86_64 and aarch64.' ;;
-    esac
+    arch=x86_64
     base=https://github.com/LIghtJUNction/ztty/releases
     case "$version" in
         latest) assets=$base/latest/download ;;
@@ -165,17 +137,12 @@ staged_hash=$(digest "$binary_stage") || fail 'Could not calculate the staged ex
 [ "$source_hash" = "$staged_hash" ] ||
     fail 'ztty staging checksum mismatch.'
 if ! installed_version=$("$binary_stage" --version); then
-    fail 'ztty could not run. Check the executable architecture and operating-system compatibility. Earlier Rust builds also require their platform runtime libraries (see --help).'
+    fail 'ztty could not run. Check the executable architecture and operating-system compatibility.'
 fi
 case "$installed_version" in *'
 '*) fail 'The executable returned an invalid ztty version.' ;; esac
-# Downloaded archives retain the release-tag contract. A local assembly build
-# has a distinct, explicit version line and is accepted only by --from-binary.
-if ! printf '%s\n' "$installed_version" | grep -Eq '^ztty [0-9]+\.[0-9]+\.[0-9]+$'; then
-    [ -z "$temporary" ] && [ "$system" = Linux ] &&
-        printf '%s\n' "$installed_version" | grep -Eq '^ztty [0-9]+\.[0-9]+\.[0-9]+-asm \(Linux x86_64, no linked libraries\)$' ||
-        fail 'The executable returned an invalid ztty version.'
-fi
+printf '%s\n' "$installed_version" | grep -Eq '^ztty [0-9]+\.[0-9]+\.[0-9]+$' ||
+    fail 'The executable returned an invalid ztty version.'
 if [ -n "$temporary" ] && [ "$version" != latest ]; then
     [ "$installed_version" = "ztty ${version#v}" ] ||
         fail 'The downloaded executable version does not match ZTTY_VERSION.'

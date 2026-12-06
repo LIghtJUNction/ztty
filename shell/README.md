@@ -45,65 +45,15 @@ metadata. They do not authenticate a shell, grant control, or authorize access
 to a directory. A frontend must validate the URI host and decoded absolute path
 before inheriting a working directory.
 
-## Terminal model API
+## Runtime and verification
 
-`zterm::Terminal` exposes:
-
-| API | Result |
-| --- | --- |
-| `commands()` | Records from oldest to newest; also supports reverse iteration |
-| `shell_phase()` | Unknown, prompt, input, or output |
-| `command_scroll_offset(id)` | A scrollback offset for a retained prompt, or None |
-| `command_input(id, max_bytes)` | Rendered input between B and C |
-| `command_output(id, max_bytes)` | Rendered output between C and D/the next prompt |
-
-A record contains a stable session-local ID, absolute line/column boundaries,
-an optional exit status, and an availability flag. A text result contains
-`text`, `complete`, and `truncated`.
-The terminal retains at most 128 metadata records and allocates no record
-buffer until a marker arrives. Text reads reuse the existing primary screen
-and scrollback, allocate only their result, and return at most 65,536 UTF-8
-bytes without splitting a character.
-
-Extraction follows physical screen lines and trims trailing blank cells.
-It is the current rendered text, not an immutable stdout archive. History
-eviction and byte limits report truncation. A width change or destructive
-screen operation that invalidates a recorded range returns empty text with
-truncation rather than selecting unrelated cells. Vertical scrolling and
-height-only resizing preserve retained anchors. Reset clears all records
-without reusing their IDs. Alternate-screen OSC 133 messages are ignored;
-a TUI's alternate-screen contents are not included in a primary command range.
-
-The terminal does not infer an enclosing-command hierarchy for nested shells.
-Each source installation reports the visible shell's markers. SSH, sudo,
-containers, process restoration, and asynchronous prompt frameworks require
-their own end-to-end acceptance before their corresponding roadmap items
-can be marked complete.
-
-## Verify
-
-Build the probe before running the PTY acceptance test:
-
-```sh
-cargo test --locked -p zterm --lib
-cargo build --locked -p zterm --example shell_probe
-python3 tests/shell_integration.py --report tests/shell_integration_linux.json
-```
-
-The Python runner starts fresh Bash/Zsh/Fish/Nushell processes in private PTYs
-without loading the user's startup files or writing command history. It sources
-the adapter twice, preserves a pre-existing prompt/hook, runs successful and
-failing commands, checks UTF-8 output, and changes into a directory containing
-spaces and Unicode. Its terminal replies come from the live production zterm
-parser, including accurate cursor-position reports. A stale probe is rejected
-before starting shells.
-
-The report records each shell's status and version plus the size and SHA-256
-of its PTY transcript. Raw transcripts remain under the ignored
-`artifacts/shell-integration/` directory. Missing shell executables are
-reported as blocked, and the runner exits unsuccessfully until every requested
-shell passes. This test exercises real Linux PTYs; it does not replace native
-macOS/Windows GUI, input-method, SSH, or container acceptance.
+The assembly terminal parses the shell markers directly. For current behavior
+and regression checks see the [runtime guide](../docs/assembly.md). Run
+asmr sync, asmr build --release and asmr test on Linux x86-64.
+The earlier Rust model API and shell probe are preserved in
+[rust-archive-20261206](https://github.com/LIghtJUNction/ztty/tree/rust-archive-20261206).
+Historical cross-platform shell instructions do not imply current terminal
+support for those operating systems.
 
 ## Protocol sources
 

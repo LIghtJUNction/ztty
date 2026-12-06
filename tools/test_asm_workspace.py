@@ -225,8 +225,8 @@ class WorkspaceTreeTests(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory(prefix="ztty-workspace-tree-")
         path = Path(cls.temporary.name)
         (path / "harness.s").write_text(HARNESS)
-        for source, output in [(ROOT / "asm/session_workspace_tree.s", path / "tree.o"), (path / "harness.s", path / "harness.o")]:
-            subprocess.run(["as","--fatal-warnings","-I",str(ROOT / "asm"),"-o",str(output),str(source)],check=True)
+        for source, output in [(ROOT / "src/session_workspace_tree.s", path / "tree.o"), (path / "harness.s", path / "harness.o")]:
+            subprocess.run(["as","--fatal-warnings","-I",str(ROOT / "include"),"-o",str(output),str(source)],check=True)
         cls.binary = path / "tree"
         subprocess.run(["ld","-z","noexecstack","-o",str(cls.binary),str(path/"harness.o"),str(path/"tree.o")],check=True)
 

@@ -76,15 +76,16 @@ def artifact(path):
 
 
 def source_hashes():
-    paths = set((ROOT / "asm").glob("*.s")) | set((ROOT / "asm").glob("*.inc"))
-    paths |= set((ROOT / "asm/tests").glob("*.py")) | set((ROOT / "tools").glob("test_asm*.py"))
+    paths = set((ROOT/"src").rglob("*.s")) | set((ROOT/"include").glob("*.inc"))
+    paths |= set((ROOT / "tests/core").glob("*.py")) | set((ROOT / "tools").glob("test_asm*.py"))
     paths |= set((ROOT / "tools").glob("asm_*.py")) | set((ROOT / "tools").glob("generate_asm*.py"))
     paths |= set((ROOT / "shell").glob("ztty.*"))
-    paths |= {ROOT / name for name in ("asm/build.sh", "asmr.toml", "rust-toolchain.toml",
-              "asm/plugin/worker.s", "Cargo.lock", "Cargo.toml", "Makefile", "install.sh", "tests/install_test.py",
+    paths |= {ROOT / name for name in ("scripts/build.sh", "asmr.toml", "asmr.lock",
+              "src/plugin/worker.s", "tests/fixtures/text-plugin.c", "Makefile", "install.sh", "tests/install_test.py",
               "tests/run_test.sh", "tests/plugin_cli.py", "tests/build_text_plugins.py",
-              "tests/ssh_mux.py", "tools/asm_frontend_test_support.py", "asm/tests/grapheme_break.txt")}
+              "tests/ssh_mux.py", "tools/asm_frontend_test_support.py", "tests/core/grapheme_break.txt")}
     paths |= set((ROOT / "tests").glob("mcp_*.py"))
+    paths |= set((ROOT / ".asmr/lib").glob("*.a"))
     return {str(p.relative_to(ROOT)): digest(p) for p in sorted(paths) if p.is_file()}
 
 
@@ -120,7 +121,7 @@ def library_oracle(name, version_symbol, selected=None):
 def capabilities():
     answer = {"system": platform.system(), "machine": platform.machine(),
               "python": platform.python_version(), "tools": {}, "oracles": {}}
-    for tool in ("as", "ld", "cc", "make", "gio", "desktop-file-validate", "Xvfb", "xauth", "weston", "ssh", "ssh-keygen", "sshd", "cargo", "rustc", "asmr",
+    for tool in ("as", "ld", "cc", "make", "gio", "desktop-file-validate", "Xvfb", "xauth", "weston", "ssh", "ssh-keygen", "sshd", "asmr",
                  "fcitx5", "fcitx5-remote", "dbus-daemon"):
         path = shutil.which(tool)
         if not path and tool == "sshd" and Path("/usr/sbin/sshd").is_file():
@@ -148,10 +149,10 @@ def suites(args, output):
     basic = [
         Suite("cli-pty-elf", "tools/test_asm.py", ["--binary", binary]),
         Suite("installer", "tests/install_test.py", ["--binary", binary], requirements=("cc", "make", "gio", "desktop-file-validate")),
-        Suite("terminal-model", "asm/tests/test_model.py", ["-v"]),
-        Suite("bidi", "asm/tests/test_bidi.py", (["--ucd", str(args.unicode_dir)] if args.unicode_dir else []) + ["-v"],
+        Suite("terminal-model", "tests/core/test_model.py", ["-v"]),
+        Suite("bidi", "tests/core/test_bidi.py", (["--ucd", str(args.unicode_dir)] if args.unicode_dir else []) + ["-v"],
               allowed_skips=0 if args.unicode_dir else 2),
-        Suite("shaping", "asm/tests/test_shaping.py", ["-v"]),
+        Suite("shaping", "tests/core/test_shaping.py", ["-v"]),
         Suite("image-decoders", "tools/test_asm_images.py", ["-v"]),
         Suite("graphics", "tools/test_asm_graphics.py", ["-v"]),
         Suite("terminal-ui-protocol", "tools/test_asm_ui.py", ["-v"]),
@@ -193,7 +194,7 @@ def suites(args, output):
     plugin_enabled = bool(args.plugins_dir or args.build_plugin_fixtures)
     if args.build_plugin_fixtures:
         basic.append(Suite("build-plugin-fixtures", "tests/build_text_plugins.py", ["--output", str(plugin_dir)],
-                           timeout=900, category="plugins", result=plugin_dir / "libraries.json", requirements=("cargo",)))
+                           timeout=900, category="plugins", result=plugin_dir / "libraries.json", requirements=("cc",)))
     basic.append(Suite("plugin-cli", "tests/plugin_cli.py",
                        ["--binary", binary, "--example", str(plugin_dir / "example.so"),
                         "--fixtures", str(plugin_dir), "--output", str(output / "plugin-cli.json")],
@@ -496,7 +497,7 @@ def main():
     if args.suite and set(args.suite) - known:
         parser.error("unknown suites: " + ", ".join(sorted(set(args.suite) - known)))
     inventory = {str(p.relative_to(ROOT)) for p in (ROOT / "tools").glob("test_asm*.py")}
-    inventory |= {str(p.relative_to(ROOT)) for p in (ROOT / "asm/tests").glob("test_*.py")}
+    inventory |= {str(p.relative_to(ROOT)) for p in (ROOT / "tests/core").glob("test_*.py")}
     unregistered = sorted(inventory - {s.script for s in catalog} - {"tools/test_asm_all.py"})
     if args.list:
         print(json.dumps({"suites": [{"name": s.name, "script": s.script, "enabled": s.enabled,

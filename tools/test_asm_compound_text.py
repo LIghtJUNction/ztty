@@ -5,7 +5,6 @@ Python codecs, ctypes libX11 and libc mmap are test oracles only. The module
 under test is assembled directly and has no external/runtime-library symbols.
 """
 import ctypes as C
-import importlib.util
 import locale
 import os
 from pathlib import Path
@@ -15,9 +14,12 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("ct_data", ROOT / "tools/generate_asm_compound_text.py")
-DATA = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(DATA)
+ISO_FINALS = {1: "A", 2: "B", 3: "C", 4: "D", 5: "L", 6: "G", 7: "F", 8: "H",
+              9: "M", 10: "V", 11: "T", 13: "Y", 14: "_", 15: "b", 16: "f"}
+MULTIBYTE = (("gb2312", "gb2312", b""), ("jis0208", "euc_jp", b""),
+             ("ksc5601", "cp949", b""), ("jis0212", "euc_jp", b"\x8f"))
+from types import SimpleNamespace
+DATA=SimpleNamespace(ISO_FINALS=ISO_FINALS, MULTIBYTE=MULTIBYTE)
 
 
 def segment(text, width=0, name=b"utf-8"):
@@ -31,11 +33,10 @@ class CompoundText(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix="ztty-compound-text-")
         path = Path(cls.temp.name)
-        source = ROOT / "asm/compound_text.s"
-        subprocess.run(["as", "--64", "--fatal-warnings", "-I", str(ROOT / "asm"),
-                        "-o", str(path / "ct.o"), str(source)], check=True)
-        subprocess.run(["ld", "-shared", "-Bsymbolic", "-o", str(path / "ct.so"), str(path / "ct.o")], check=True)
-        assert subprocess.check_output(["nm", "-u", str(path / "ct.o")]) == b""
+        archive = ROOT / ".asmr/lib/libcompound-text.a"
+        subprocess.run(["ld", "-shared", "-Bsymbolic", "--whole-archive", str(archive), "--no-whole-archive",
+                        "-o", str(path / "ct.so")], check=True)
+        assert not any(" U " in line for line in subprocess.check_output(["nm", "-u", str(archive)], text=True).splitlines())
         cls.lib = C.CDLL(str(path / "ct.so"))
         cls.convert_native = cls.lib.ct_utf8
         cls.convert_native.argtypes = [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]

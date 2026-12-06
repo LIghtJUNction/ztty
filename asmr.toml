@@ -2,12 +2,19 @@
 name = "ztty"
 version = "0.7.0"
 kind = "bin"
+entry = "src/main.s"
 arch = ["x86_64"]
 os = ["linux"]
 abi = "sysv"
 assembler = "gas"
+description = "A sub-1 MiB native Linux terminal written in assembly."
+license = "MIT"
+repository = "https://github.com/LIghtJUNction/ztty"
 
 [dependencies]
+imagecodecs = "0.1.0"
+compound-text = "0.1.0"
+xkb-lite = "0.1.0"
 
 [build]
-script = "./asm/build.sh"
+script = "./scripts/build.sh"
