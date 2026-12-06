@@ -53,6 +53,15 @@ GPU/Hyprland behavior remains unverified; cloud acceptance uses Xvfb/Mesa.
 
 ## Unreleased
 
+- Add an opt-in Linux x86_64 assembly runtime built with ASMR and GNU binutils.
+  The executable links no libraries and implements a VT model, real PTYs,
+  direct X11/XWayland rendering, keyboard/mouse input and bounded text clipboard
+  transfers. The existing Cargo runtime and published packages remain the
+  default while cross-platform features and desktop acceptance are migrated.
+- Add executable VT/PTY/ELF tests, authenticated Xvfb and Vim integration tests,
+  and a paired benchmark against the existing pinned Rust terminal model.
+  See [assembly usage](docs/assembly.md) and the
+  [dated measurements](docs/benchmarks/assembly-20261206/report.zh-CN.md).
 - Use zconv for JSON string and object-key escaping while retaining one output buffer, insertion order, original number text and lowercase `\u0008` / `\u000c` bytes. Keep the existing session/checkpoint parsing limits and errors.
 - Pin the portable zgpui dependency to 0.1.5 and align its source with the
   Project Z snapshot, together with the zinput and zgraphics submodules.

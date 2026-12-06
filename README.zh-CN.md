@@ -1,12 +1,28 @@
 # ztty
 
+## Linux 汇编源码预览
+
+仓库新增 Linux x86_64 的手写汇编运行路径，使用
+[ASMR](https://github.com/asmrsh/asmr) 和 GNU binutils 构建，直接调用 Linux
+系统调用与 X11 协议，可在 X11/XWayland 中开窗，不链接任何运行库。
+
+```sh
+asmr build --release
+asmr test
+./build/ztty --geometry 100x28 -e /bin/bash
+```
+
+这是功能范围明确的源码预览。终端核心、PTY 与窗口路径都有独立测试；完整能力、
+构建方式和性能测量见[汇编运行路径](docs/assembly.md)。原有 Cargo 构建和正式发布
+继续使用现有跨平台运行时，完整功能迁移与真实桌面验收通过后再调整默认入口。
+
 [English](README.md) · [文档](docs/README.md) · [下载](https://github.com/LIghtJUNction/ztty/releases)
 
 ztty 是面向 Linux、macOS 和 Windows 的原生终端，核心用不依赖标准库的
 Rust 编写。Linux 上，同一个运行中的会话可以通过窗口、命令行或 MCP 客户端使用。
 
-本页说明 **0.6.1**。已发布的二进制及对应变更记录见
-[下载页](https://github.com/LIghtJUNction/ztty/releases/tag/v0.6.1)。
+现有运行时已发布 **0.6.6**。二进制及对应变更记录见
+[下载页](https://github.com/LIghtJUNction/ztty/releases/tag/v0.6.6)。
 
 ## Linux 安装
 

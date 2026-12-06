@@ -1,4 +1,10 @@
 /target/
+/build/asm/
+/build/asm-reference/
+/build/assembly-benchmark*.json
+/build/ztty
+/build/ztty.tmp
+/.asmr/
 /artifacts/
 *.core
 core

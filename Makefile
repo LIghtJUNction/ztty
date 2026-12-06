@@ -2,10 +2,16 @@ PREFIX ?= $(HOME)/.local
 BINARY ?=
 export PREFIX DESTDIR BINARY
 
-.PHONY: build check bench benchmark-terminals install uninstall
+.PHONY: build check bench benchmark-terminals asm check-asm install uninstall
 
 build:
 	cargo build --locked --release
+
+asm:
+	asmr build --release
+
+check-asm:
+	asmr test
 
 check:
 	sh tools/check.sh

@@ -1,0 +1,14 @@
+{
+  "binary_sha256": "ec2899abe72a78d2e0367937f0af304f83558ef8e7ff9b7cb8e5b7792901a4de",
+  "scope": "one idle headless terminal parent; child and display-server memory excluded; no filled history",
+  "status": {
+    "VmSize": "9568 kB",
+    "VmRSS": "168 kB",
+    "RssAnon": "132 kB",
+    "RssFile": "36 kB",
+    "Threads": "1"
+  },
+  "sample_seconds": 0.5001377850021527,
+  "cpu_ticks": 0,
+  "clock_ticks_per_second": 100
+}

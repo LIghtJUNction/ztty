@@ -6,8 +6,8 @@ ztty is a native terminal for Linux, macOS and Windows. Its terminal core is
 written in Rust without the standard library. On Linux, the same live session
 can be used from a window, the CLI or an MCP client.
 
-This page documents **0.6.1**. Published binaries and their release notes are
-available on the [download page](https://github.com/LIghtJUNction/ztty/releases/tag/v0.6.1).
+The existing runtime is published as **0.6.6**. Binaries and release notes are
+available on the [download page](https://github.com/LIghtJUNction/ztty/releases/tag/v0.6.6).
 
 ## Install on Linux
 
@@ -25,6 +25,26 @@ uses `--backend auto`; see [backend selection](docs/configuration.md#native-wayl
 for its initial fallback and session compatibility rules.
 
 ## Build and run
+
+### Linux assembly source preview
+
+An optional Linux x86_64 runtime is handwritten assembly, built with
+[ASMR](https://github.com/asmrsh/asmr) and GNU binutils. It uses raw Linux system
+calls and the X11 protocol with no linked libraries:
+
+```sh
+asmr build --release
+asmr test
+./build/ztty --geometry 100x28 -e /bin/bash
+```
+
+Its VT model, PTY and X11/XWayland frontend are independently testable. This
+source preview has a narrower feature scope than the existing runtime;
+[assembly usage, architecture and compatibility](docs/assembly.md) records
+the supported paths and measurements. Cargo and published packages continue
+to use the existing runtime below.
+
+### Existing cross-platform runtime
 
 Use Rust **1.100.0**, a C compiler and a monospace font. Install the current
 Linux source's native dependencies with the command for your distribution:

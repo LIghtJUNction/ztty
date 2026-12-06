@@ -1,0 +1,13 @@
+[package]
+name = "ztty"
+version = "0.6.6"
+kind = "bin"
+arch = ["x86_64"]
+os = ["linux"]
+abi = "sysv"
+assembler = "gas"
+
+[dependencies]
+
+[build]
+script = "./asm/build.sh"

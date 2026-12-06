@@ -1,0 +1,33 @@
+{
+  "binary_sha256": "ec2899abe72a78d2e0367937f0af304f83558ef8e7ff9b7cb8e5b7792901a4de",
+  "unit_and_integration": {
+    "total": 62,
+    "core": 39,
+    "pty": 14,
+    "cli": 6,
+    "elf": 3,
+    "result": "pass"
+  },
+  "gui": {
+    "result": "pass",
+    "transport": "MIT-MAGIC-COOKIE-1 authenticated loopback TCP X11",
+    "native_unix_socket": "skipped: sandbox denies AF_UNIX creation; required separately by CI",
+    "scenarios": [
+      "invalid cookie rejection",
+      "real pixels and colors",
+      "history wheel",
+      "keyboard mapping and function keys",
+      "PRIMARY/CLIPBOARD selection",
+      "UTF-8/newline/bracketed paste",
+      "560000-byte INCR under PTY backpressure and resize",
+      "large self-paste followed by keyboard input",
+      "destroyed clipboard requestor recovery",
+      "input under output flood",
+      "WM_DELETE and child cleanup",
+      "owner/INCR idle timeout and retry",
+      "Vim insert, save, clean exit"
+    ],
+    "screenshot_sha256": "31a65b8ba5eafc57ddf0140ccdb8bc2038fe0d4a93c2d0a5c3a7de3b235f9705"
+  },
+  "physical_desktop": "not tested: SSMCP exposes Android shell; saved development PC connection timed out"
+}

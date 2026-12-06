@@ -1,0 +1,2573 @@
+# ztty terminal model. Linux x86-64, SysV ABI, no runtime libraries.
+# Parser state survives every term_feed call. All allocation is bounded.
+.include "terminal.inc"
+.section .data
+.balign 8
+.global term_cols, term_rows, term_cursor_x, term_cursor_y, term_origin
+.global term_cells, term_dirty, term_cursor_visible, term_alt_active
+.global term_modes, term_title, term_status, term_sync_active
+.global term_view_offset
+term_cols: .long 0
+term_rows: .long 0
+term_cursor_x: .long 0
+term_cursor_y: .long 0
+term_origin: .long 0
+term_cursor_visible: .long 1
+term_alt_active: .long 0
+term_modes: .long TERM_MODE_WRAP
+term_sync_active: .long 0
+term_view_offset: .long 0
+term_fg: .long TERM_DEFAULT_FG
+term_bg: .long TERM_DEFAULT_BG
+term_attr: .long 0
+term_wrap: .long 0
+term_top: .long 0
+term_bottom: .long 0
+term_saved_x: .long 0
+term_saved_y: .long 0
+term_saved_fg: .long TERM_DEFAULT_FG
+term_saved_bg: .long TERM_DEFAULT_BG
+term_saved_attr: .long 0
+term_saved_charset: .long 0
+term_main_x: .long 0
+term_main_y: .long 0
+term_main_fg: .long TERM_DEFAULT_FG
+term_main_bg: .long TERM_DEFAULT_BG
+term_main_attr: .long 0
+term_main_origin: .long 0
+term_alt_origin: .long 0
+term_charset: .long 0
+term_g0: .long 0
+term_g1: .long 0
+term_shift: .long 0
+term_state: .long 0
+term_utf_left: .long 0
+term_utf_cp: .long 0
+term_utf_min: .long 0
+term_csi_count: .long 0
+term_csi_private: .long 0
+term_csi_invalid: .long 0
+term_csi_colon: .long 0
+term_osc_len: .long 0
+term_osc_overflow: .long 0
+term_hist_capacity: .long 0
+term_hist_count: .long 0
+term_hist_start: .long 0
+.balign 8
+term_cells: .quad 0
+term_storage: .quad 0
+term_screen_bytes: .quad 0
+term_hist: .quad 0
+term_hist_bytes: .quad 0
+
+.section .bss
+.balign 16
+term_dirty: .skip 256
+term_title: .skip 256
+term_status: .skip 64
+term_csi: .skip 128
+term_osc: .skip 4096
+term_response: .skip 64
+
+.section .text
+.global term_init, term_resize, term_reset, term_feed, term_row
+.global term_view_row, term_scroll_view
+
+# y -> cell pointer; invalid y returns NULL.
+term_row:
+    cmpl term_rows(%rip), %edi
+    jae .Lrow_bad
+    movl %edi, %eax
+    addl term_origin(%rip), %eax
+    cmpl term_rows(%rip), %eax
+    jb .Lrow_index
+    subl term_rows(%rip), %eax
+.Lrow_index:
+    imull term_cols(%rip), %eax
+    imulq $24, %rax, %rax
+    addq term_cells(%rip), %rax
+    ret
+.Lrow_bad:
+    xorl %eax, %eax
+    ret
+
+term_view_row:
+    cmpl term_rows(%rip), %edi
+    jae .Lrow_bad
+    cmpl $0, term_alt_active(%rip)
+    jne term_row
+    movl %edi, %eax
+    subl term_view_offset(%rip), %eax
+    jns .Lview_live
+    addl term_hist_count(%rip), %eax
+    js .Lrow_bad
+    addl term_hist_start(%rip), %eax
+    cmpl term_hist_capacity(%rip), %eax
+    jb .Lview_hist
+    subl term_hist_capacity(%rip), %eax
+.Lview_hist:
+    imull term_cols(%rip), %eax
+    imulq $24, %rax, %rax
+    addq term_hist(%rip), %rax
+    ret
+.Lview_live:
+    movl %eax, %edi
+    jmp term_row
+
+term_scroll_view:
+    cmpl $0, term_alt_active(%rip)
+    jne .Lscroll_view_done
+    movslq term_view_offset(%rip), %rax
+    addq %rdi, %rax
+    jns .Lscroll_view_max
+    xorl %eax, %eax
+.Lscroll_view_max:
+    movl term_hist_count(%rip), %edx
+    cmpq %rdx, %rax
+    cmovaq %rdx, %rax
+    movl %eax, term_view_offset(%rip)
+    jmp term_mark_all
+.Lscroll_view_done:
+    ret
+
+term_mark_all:
+    leaq term_dirty(%rip), %rdi
+    movl term_rows(%rip), %ecx
+    movb $1, %al
+    rep stosb
+    ret
+
+# Fill count cells using current erase colors. The caller bounds the range.
+term_clear_cells:
+    movq term_fg(%rip), %rdx
+    testq %rsi, %rsi
+    jz .Lclear_cells_done
+.Lclear_cells_loop:
+    movq $32, 0(%rdi)
+    movl $0, 8(%rdi)
+    movq %rdx, 12(%rdi)
+    movl $0x10000, 20(%rdi)
+    addq $24, %rdi
+    decq %rsi
+    jnz .Lclear_cells_loop
+.Lclear_cells_done:
+    ret
+
+term_clear_row:
+    pushq %rbx
+    movl %edi, %ebx
+    call term_row
+    testq %rax, %rax
+    jz .Lclear_row_done
+    movq %rax, %rdi
+    movl term_cols(%rip), %esi
+    call term_clear_cells
+    leaq term_dirty(%rip), %rax
+    movb $1, (%rax,%rbx)
+.Lclear_row_done:
+    popq %rbx
+    ret
+
+term_init:
+    pushq %rbx
+    call term_resize
+    testq %rax, %rax
+    jnz .Linit_done
+    call term_reset
+    xorl %eax, %eax
+.Linit_done:
+    popq %rbx
+    ret
+
+# Allocate both screens before touching the old state; resize retains cells.
+term_resize:
+    testl %edi, %edi
+    jle .Lresize_invalid
+    cmpl $512, %edi
+    ja .Lresize_invalid
+    testl %esi, %esi
+    jle .Lresize_invalid
+    cmpl $256, %esi
+    ja .Lresize_invalid
+    pushq %rbp
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    subq $8, %rsp
+    movl %edi, %r12d
+    movl %esi, %r13d
+    movl %edi, %r14d
+    imulq %rsi, %r14
+    imulq $24, %r14, %r14
+    leaq (%r14,%r14), %rsi
+    xorl %edi, %edi
+    movl $3, %edx
+    movl $0x22, %r10d
+    movq $-1, %r8
+    xorl %r9d, %r9d
+    movl $9, %eax
+    syscall
+    cmpq $-4095, %rax
+    jae .Lresize_exit
+    movq %rax, %r15
+    movq %rax, %rdi
+    movl %r12d, %esi
+    imulq %r13, %rsi
+    addq %rsi, %rsi
+    call term_clear_cells
+    cmpq $0, term_storage(%rip)
+    je .Lresize_install
+    movl term_origin(%rip), %eax
+    cmpl $0, term_alt_active(%rip)
+    jne .Lresize_alt_origin
+    movl %eax, term_main_origin(%rip)
+    jmp .Lresize_copy_start
+.Lresize_alt_origin:
+    movl %eax, term_alt_origin(%rip)
+.Lresize_copy_start:
+    xorl %ebx, %ebx
+.Lresize_screen:
+    xorl %ebp, %ebp
+.Lresize_row:
+    cmpl %r13d, %ebp
+    jae .Lresize_next_screen
+    cmpl term_rows(%rip), %ebp
+    jae .Lresize_next_screen
+    movl term_main_origin(%rip), %eax
+    testl %ebx, %ebx
+    jz .Lresize_source_row
+    movl term_alt_origin(%rip), %eax
+.Lresize_source_row:
+    addl %ebp, %eax
+    cmpl term_rows(%rip), %eax
+    jb .Lresize_source_offset
+    subl term_rows(%rip), %eax
+.Lresize_source_offset:
+    imull term_cols(%rip), %eax
+    imulq $24, %rax, %rax
+    movq term_screen_bytes(%rip), %rsi
+    imulq %rbx, %rsi
+    addq %rax, %rsi
+    addq term_storage(%rip), %rsi
+    movl %ebp, %eax
+    imulq %r12, %rax
+    imulq $24, %rax, %rdi
+    movq %r14, %rax
+    imulq %rbx, %rax
+    addq %rax, %rdi
+    addq %r15, %rdi
+    movl term_cols(%rip), %ecx
+    cmpl %r12d, %ecx
+    cmoval %r12d, %ecx
+    leaq (%rcx,%rcx,2), %rcx
+    rep movsq
+    # A narrowed row must not end in an orphan wide-character head.
+    movl %ebp, %eax
+    imulq %r12, %rax
+    addq %r12, %rax
+    imulq $24, %rax, %rdi
+    addq %r15, %rdi
+    movq %r14, %rax
+    imulq %rbx, %rax
+    addq %rax, %rdi
+    subq $24, %rdi
+    cmpb $2, 22(%rdi)
+    jne .Lresize_row_next
+    movl $32, (%rdi)
+    movl $0, 4(%rdi)
+    movl $0, 8(%rdi)
+    movb $1, 22(%rdi)
+.Lresize_row_next:
+    incl %ebp
+    jmp .Lresize_row
+.Lresize_next_screen:
+    incl %ebx
+    cmpl $2, %ebx
+    jb .Lresize_screen
+    movq term_storage(%rip), %rdi
+    movq term_screen_bytes(%rip), %rsi
+    addq %rsi, %rsi
+    movl $11, %eax
+    syscall
+.Lresize_install:
+    movq %r15, term_storage(%rip)
+    movq %r14, term_screen_bytes(%rip)
+    cmpl $0, term_alt_active(%rip)
+    je .Lresize_active
+    addq %r14, %r15
+.Lresize_active:
+    movq %r15, term_cells(%rip)
+    movl %r12d, term_cols(%rip)
+    movl %r13d, term_rows(%rip)
+    movl $0, term_origin(%rip)
+    movl $0, term_main_origin(%rip)
+    movl $0, term_alt_origin(%rip)
+    movl $0, term_top(%rip)
+    movl %r13d, %eax
+    decl %eax
+    movl %eax, term_bottom(%rip)
+    cmpl %eax, term_cursor_y(%rip)
+    jbe .Lresize_x
+    movl %eax, term_cursor_y(%rip)
+.Lresize_x:
+    movl %r12d, %eax
+    decl %eax
+    cmpl %eax, term_cursor_x(%rip)
+    jbe .Lresize_finish
+    movl %eax, term_cursor_x(%rip)
+.Lresize_finish:
+    movl $0, term_wrap(%rip)
+    call term_clear_history
+    call term_mark_all
+    xorl %eax, %eax
+.Lresize_exit:
+    addq $8, %rsp
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    popq %rbp
+    ret
+.Lresize_invalid:
+    movq $-22, %rax
+    ret
+
+term_clear_history:
+    movq term_hist(%rip), %rdi
+    testq %rdi, %rdi
+    jz .Lhistory_cleared
+    movq term_hist_bytes(%rip), %rsi
+    movl $11, %eax
+    syscall
+.Lhistory_cleared:
+    movq $0, term_hist(%rip)
+    movq $0, term_hist_bytes(%rip)
+    movl $0, term_hist_capacity(%rip)
+    movl $0, term_hist_count(%rip)
+    movl $0, term_hist_start(%rip)
+    movl $0, term_view_offset(%rip)
+    ret
+
+term_reset:
+    pushq %rbx
+    movl $0, term_cursor_x(%rip)
+    movl $0, term_cursor_y(%rip)
+    movl $0, term_saved_x(%rip)
+    movl $0, term_saved_y(%rip)
+    movl $0, term_origin(%rip)
+    movl $0, term_main_origin(%rip)
+    movl $0, term_alt_origin(%rip)
+    movl $0, term_alt_active(%rip)
+    movl $TERM_MODE_WRAP, term_modes(%rip)
+    movl $1, term_cursor_visible(%rip)
+    movl $0, term_sync_active(%rip)
+    movl $0, term_state(%rip)
+    movl $0, term_utf_left(%rip)
+    movl $0, term_wrap(%rip)
+    movl $0, term_charset(%rip)
+    movl $0, term_g0(%rip)
+    movl $0, term_g1(%rip)
+    movl $0, term_shift(%rip)
+    movl $0, term_top(%rip)
+    movl term_rows(%rip), %eax
+    decl %eax
+    movl %eax, term_bottom(%rip)
+    movl $TERM_DEFAULT_FG, term_fg(%rip)
+    movl $TERM_DEFAULT_BG, term_bg(%rip)
+    movl $0, term_attr(%rip)
+    movl $TERM_DEFAULT_FG, term_saved_fg(%rip)
+    movl $TERM_DEFAULT_BG, term_saved_bg(%rip)
+    movl $0, term_saved_attr(%rip)
+    movl $0, term_saved_charset(%rip)
+    movb $0, term_title(%rip)
+    movb $0, term_status(%rip)
+    movq term_storage(%rip), %rdi
+    movq %rdi, term_cells(%rip)
+    movl term_cols(%rip), %esi
+    imull term_rows(%rip), %esi
+    addq %rsi, %rsi
+    call term_clear_cells
+    call term_clear_history
+    call term_mark_all
+    popq %rbx
+    ret
+
+# Save a row of main-screen history. Lazy allocation is bounded to 8 MiB.
+term_history_push:
+    cmpl $0, term_alt_active(%rip)
+    jne .Lhist_done
+    pushq %rbx
+    cmpq $0, term_hist(%rip)
+    jne .Lhist_allocated
+    movl term_cols(%rip), %ebx
+    imull $24, %ebx, %ebx
+    movl $8388608, %eax
+    xorl %edx, %edx
+    divl %ebx
+    movl %eax, term_hist_capacity(%rip)
+    imulq %rbx, %rax
+    movq %rax, term_hist_bytes(%rip)
+    movq %rax, %rsi
+    xorl %edi, %edi
+    movl $3, %edx
+    movl $0x22, %r10d
+    movq $-1, %r8
+    xorl %r9d, %r9d
+    movl $9, %eax
+    syscall
+    cmpq $-4095, %rax
+    jae .Lhist_pop
+    movq %rax, term_hist(%rip)
+.Lhist_allocated:
+    movl term_hist_count(%rip), %ebx
+    cmpl term_hist_capacity(%rip), %ebx
+    jb .Lhist_append
+    movl term_hist_start(%rip), %ebx
+    leal 1(%rbx), %eax
+    cmpl term_hist_capacity(%rip), %eax
+    jb .Lhist_start_valid
+    xorl %eax, %eax
+.Lhist_start_valid:
+    movl %eax, term_hist_start(%rip)
+    jmp .Lhist_copy
+.Lhist_append:
+    incl term_hist_count(%rip)
+    addl term_hist_start(%rip), %ebx
+    cmpl term_hist_capacity(%rip), %ebx
+    jb .Lhist_copy
+    subl term_hist_capacity(%rip), %ebx
+.Lhist_copy:
+    xorl %edi, %edi
+    call term_row
+    movq %rax, %rsi
+    movl %ebx, %edi
+    imull term_cols(%rip), %edi
+    imulq $24, %rdi, %rdi
+    addq term_hist(%rip), %rdi
+    movl term_cols(%rip), %ecx
+    leaq (%rcx,%rcx,2), %rcx
+    rep movsq
+    cmpl $0, term_view_offset(%rip)
+    je .Lhist_pop
+    movl term_view_offset(%rip), %eax
+    incl %eax
+    cmpl term_hist_count(%rip), %eax
+    jbe .Lhist_view
+    movl term_hist_count(%rip), %eax
+.Lhist_view:
+    movl %eax, term_view_offset(%rip)
+.Lhist_pop:
+    popq %rbx
+.Lhist_done:
+    ret
+
+# Scroll current margins upward by one row. Full-screen scrolling rotates.
+term_scroll_up:
+    pushq %rbx
+    pushq %r12
+    subq $8, %rsp
+    cmpl $0, term_top(%rip)
+    jne .Lscroll_up_partial
+    movl term_rows(%rip), %eax
+    decl %eax
+    cmpl term_bottom(%rip), %eax
+    jne .Lscroll_up_partial
+    call term_history_push
+    movl term_origin(%rip), %eax
+    incl %eax
+    cmpl term_rows(%rip), %eax
+    jb .Lscroll_up_origin
+    xorl %eax, %eax
+.Lscroll_up_origin:
+    movl %eax, term_origin(%rip)
+    jmp .Lscroll_up_clear
+.Lscroll_up_partial:
+    # A region that does not cross the physical ring boundary is one move.
+    movl term_top(%rip), %eax
+    addl term_origin(%rip), %eax
+    cmpl term_rows(%rip), %eax
+    jb .Lscroll_up_physical
+    subl term_rows(%rip), %eax
+.Lscroll_up_physical:
+    movl term_bottom(%rip), %edx
+    subl term_top(%rip), %edx
+    addl %edx, %eax
+    cmpl term_rows(%rip), %eax
+    jae .Lscroll_up_fragmented
+    movl term_top(%rip), %edi
+    call term_row
+    movq %rax, %rdi
+    movl term_cols(%rip), %ecx
+    imulq $24, %rcx, %rcx
+    leaq (%rax,%rcx), %rsi
+    movl term_bottom(%rip), %ecx
+    subl term_top(%rip), %ecx
+    imull term_cols(%rip), %ecx
+    leaq (%rcx,%rcx,2), %rcx
+    rep movsq
+    jmp .Lscroll_up_clear
+.Lscroll_up_fragmented:
+    movl term_top(%rip), %ebx
+.Lscroll_up_rows:
+    cmpl term_bottom(%rip), %ebx
+    jae .Lscroll_up_clear
+    movl %ebx, %edi
+    call term_row
+    movq %rax, %r12
+    leal 1(%rbx), %edi
+    call term_row
+    movq %rax, %rsi
+    movq %r12, %rdi
+    movl term_cols(%rip), %ecx
+    leaq (%rcx,%rcx,2), %rcx
+    rep movsq
+    incl %ebx
+    jmp .Lscroll_up_rows
+.Lscroll_up_clear:
+    movl term_bottom(%rip), %edi
+    call term_clear_row
+    call term_mark_all
+    addq $8, %rsp
+    popq %r12
+    popq %rbx
+    ret
+
+term_scroll_down:
+    pushq %rbx
+    pushq %r12
+    subq $8, %rsp
+    movl term_top(%rip), %eax
+    addl term_origin(%rip), %eax
+    cmpl term_rows(%rip), %eax
+    jb .Lscroll_down_physical
+    subl term_rows(%rip), %eax
+.Lscroll_down_physical:
+    movl term_bottom(%rip), %edx
+    subl term_top(%rip), %edx
+    addl %edx, %eax
+    cmpl term_rows(%rip), %eax
+    jae .Lscroll_down_fragmented
+    movl term_bottom(%rip), %edi
+    call term_row
+    movl term_cols(%rip), %ecx
+    imulq $24, %rcx, %rcx
+    leaq -8(%rax,%rcx), %rdi
+    leaq -8(%rax), %rsi
+    movl term_bottom(%rip), %ecx
+    subl term_top(%rip), %ecx
+    imull term_cols(%rip), %ecx
+    leaq (%rcx,%rcx,2), %rcx
+    std
+    rep movsq
+    cld
+    jmp .Lscroll_down_clear
+.Lscroll_down_fragmented:
+    movl term_bottom(%rip), %ebx
+.Lscroll_down_rows:
+    cmpl term_top(%rip), %ebx
+    jbe .Lscroll_down_clear
+    movl %ebx, %edi
+    call term_row
+    movq %rax, %r12
+    leal -1(%rbx), %edi
+    call term_row
+    movq %rax, %rsi
+    movq %r12, %rdi
+    movl term_cols(%rip), %ecx
+    leaq (%rcx,%rcx,2), %rcx
+    rep movsq
+    decl %ebx
+    jmp .Lscroll_down_rows
+.Lscroll_down_clear:
+    movl term_top(%rip), %edi
+    call term_clear_row
+    call term_mark_all
+    addq $8, %rsp
+    popq %r12
+    popq %rbx
+    ret
+
+term_lf:
+    movl $0, term_wrap(%rip)
+    movl term_cursor_y(%rip), %eax
+    cmpl term_bottom(%rip), %eax
+    je term_scroll_up
+    incl %eax
+    cmpl term_rows(%rip), %eax
+    jae .Llf_done
+    movl %eax, term_cursor_y(%rip)
+.Llf_done:
+    ret
+
+term_reverse_index:
+    movl $0, term_wrap(%rip)
+    movl term_cursor_y(%rip), %eax
+    cmpl term_top(%rip), %eax
+    je term_scroll_down
+    testl %eax, %eax
+    jz .Llf_done
+    decl %eax
+    movl %eax, term_cursor_y(%rip)
+    ret
+
+# Repair a row after shifts, erases or narrow overwrites.
+term_repair_row:
+    pushq %rbx
+    movl %edi, %ebx
+    call term_row
+    testq %rax, %rax
+    jz .Lrepair_done
+    movq %rax, %rdi
+    movl term_cols(%rip), %ecx
+    xorl %edx, %edx
+.Lrepair_loop:
+    movzbl 22(%rdi), %eax
+    cmpl $2, %eax
+    je .Lrepair_wide
+    testl %eax, %eax
+    jnz .Lrepair_regular
+    testl %edx, %edx
+    jnz .Lrepair_regular
+    movq $32, (%rdi)
+    movl $0, 8(%rdi)
+    movb $1, 22(%rdi)
+.Lrepair_regular:
+    xorl %edx, %edx
+    jmp .Lrepair_next
+.Lrepair_wide:
+    cmpl $1, %ecx
+    jbe .Lrepair_bad_wide
+    cmpb $0, 46(%rdi)
+    jne .Lrepair_bad_wide
+    movl $1, %edx
+    jmp .Lrepair_next
+.Lrepair_bad_wide:
+    movq $32, (%rdi)
+    movl $0, 8(%rdi)
+    movb $1, 22(%rdi)
+    xorl %edx, %edx
+.Lrepair_next:
+    addq $24, %rdi
+    decl %ecx
+    jnz .Lrepair_loop
+    leaq term_dirty(%rip), %rax
+    movb $1, (%rax,%rbx)
+.Lrepair_done:
+    popq %rbx
+    ret
+
+# cp -> width. Combining, variation and common East Asian ranges.
+term_width:
+    cmpl $0x300, %edi
+    jb .Lwidth_one
+    cmpl $0x36f, %edi
+    jbe .Lwidth_zero
+    cmpl $0x1ab0, %edi
+    jb .Lwidth_more
+    cmpl $0x1aff, %edi
+    jbe .Lwidth_zero
+.Lwidth_more:
+    cmpl $0x1dc0, %edi
+    jb .Lwidth_join
+    cmpl $0x1dff, %edi
+    jbe .Lwidth_zero
+.Lwidth_join:
+    cmpl $0x200b, %edi
+    jb .Lwidth_marks
+    cmpl $0x200f, %edi
+    jbe .Lwidth_zero
+.Lwidth_marks:
+    cmpl $0x20d0, %edi
+    jb .Lwidth_variation
+    cmpl $0x20ff, %edi
+    jbe .Lwidth_zero
+.Lwidth_variation:
+    cmpl $0xfe00, %edi
+    jb .Lwidth_combhalf
+    cmpl $0xfe0f, %edi
+    jbe .Lwidth_zero
+.Lwidth_combhalf:
+    cmpl $0xfe20, %edi
+    jb .Lwidth_hangul
+    cmpl $0xfe2f, %edi
+    jbe .Lwidth_zero
+.Lwidth_hangul:
+    cmpl $0x1100, %edi
+    jb .Lwidth_one
+    cmpl $0x115f, %edi
+    jbe .Lwidth_two
+    cmpl $0x2329, %edi
+    je .Lwidth_two
+    cmpl $0x232a, %edi
+    je .Lwidth_two
+    cmpl $0x2e80, %edi
+    jb .Lwidth_other
+    cmpl $0xa4cf, %edi
+    jbe .Lwidth_two
+    cmpl $0xac00, %edi
+    jb .Lwidth_other
+    cmpl $0xd7a3, %edi
+    jbe .Lwidth_two
+    cmpl $0xf900, %edi
+    jb .Lwidth_other
+    cmpl $0xfaff, %edi
+    jbe .Lwidth_two
+    cmpl $0xfe10, %edi
+    jb .Lwidth_other
+    cmpl $0xfe19, %edi
+    jbe .Lwidth_two
+    cmpl $0xfe30, %edi
+    jb .Lwidth_other
+    cmpl $0xfe6f, %edi
+    jbe .Lwidth_two
+    cmpl $0xff01, %edi
+    jb .Lwidth_other
+    cmpl $0xff60, %edi
+    jbe .Lwidth_two
+    cmpl $0xffe0, %edi
+    jb .Lwidth_other
+    cmpl $0xffe6, %edi
+    jbe .Lwidth_two
+.Lwidth_other:
+    cmpl $0x1f300, %edi
+    jb .Lwidth_one
+    cmpl $0x1faff, %edi
+    jbe .Lwidth_two
+    cmpl $0x20000, %edi
+    jb .Lwidth_one
+    cmpl $0x3fffd, %edi
+    jbe .Lwidth_two
+.Lwidth_one:
+    movl $1, %eax
+    ret
+.Lwidth_zero:
+    xorl %eax, %eax
+    ret
+.Lwidth_two:
+    movl $2, %eax
+    ret
+
+# Printable codepoint slow path; protects wide-cell boundaries.
+term_put_cp:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    subq $8, %rsp
+    movl %edi, %r12d
+    call term_width
+    movl %eax, %r13d
+    testl %eax, %eax
+    jz .Lput_combining
+    cmpl $0, term_wrap(%rip)
+    je .Lput_space
+    testl $TERM_MODE_WRAP, term_modes(%rip)
+    jz .Lput_space
+    movl $0, term_cursor_x(%rip)
+    call term_lf
+.Lput_space:
+    movl $0, term_wrap(%rip)
+    cmpl $2, %r13d
+    jne .Lput_insert
+    cmpl $1, term_cols(%rip)
+    jne .Lput_wide_fit
+    movl $0xfffd, %r12d
+    movl $1, %r13d
+    jmp .Lput_insert
+.Lput_wide_fit:
+    movl term_cursor_x(%rip), %eax
+    incl %eax
+    cmpl term_cols(%rip), %eax
+    jb .Lput_insert
+    testl $TERM_MODE_WRAP, term_modes(%rip)
+    jz .Lput_wide_replace
+    movl term_cursor_x(%rip), %edi
+    movl term_cols(%rip), %esi
+    call term_erase_range
+    movl $0, term_cursor_x(%rip)
+    call term_lf
+    jmp .Lput_insert
+.Lput_wide_replace:
+    movl $0xfffd, %r12d
+    movl $1, %r13d
+.Lput_insert:
+    testl $TERM_MODE_INSERT, term_modes(%rip)
+    jz .Lput_address
+    movl %r13d, %edi
+    call term_insert_chars
+.Lput_address:
+    movl term_cursor_y(%rip), %edi
+    call term_row
+    movq %rax, %rbx
+    movl term_cursor_x(%rip), %eax
+    imulq $24, %rax, %rax
+    addq %rax, %rbx
+    cmpb $0, 22(%rbx)
+    jne .Lput_write
+    cmpl $0, term_cursor_x(%rip)
+    je .Lput_write
+    leaq -24(%rbx), %rdi
+    movl $1, %esi
+    call term_clear_cells
+.Lput_write:
+    movl %r12d, (%rbx)
+    movq $0, 4(%rbx)
+    movq term_fg(%rip), %rax
+    movq %rax, 12(%rbx)
+    movl term_attr(%rip), %eax
+    movw %ax, 20(%rbx)
+    movb %r13b, 22(%rbx)
+    cmpl $2, %r13d
+    jne .Lput_advance
+    movq $0, 24(%rbx)
+    movl $0, 32(%rbx)
+    movq term_fg(%rip), %rax
+    movq %rax, 36(%rbx)
+    movl $0, 44(%rbx)
+.Lput_advance:
+    # Only the far boundary can retain an orphaned old wide-cell tail.
+    movl term_cursor_x(%rip), %eax
+    addl %r13d, %eax
+    cmpl term_cols(%rip), %eax
+    jae .Lput_dirty
+    imulq $24, %r13, %rax
+    leaq (%rbx,%rax), %rdi
+    cmpb $0, 22(%rdi)
+    jne .Lput_dirty
+    movl $1, %esi
+    call term_clear_cells
+.Lput_dirty:
+    movl term_cursor_y(%rip), %eax
+    leaq term_dirty(%rip), %rdx
+    movb $1, (%rdx,%rax)
+    movl term_cursor_x(%rip), %eax
+    addl %r13d, %eax
+    cmpl term_cols(%rip), %eax
+    jb .Lput_cursor
+    movl term_cols(%rip), %eax
+    decl %eax
+    movl $1, term_wrap(%rip)
+.Lput_cursor:
+    movl %eax, term_cursor_x(%rip)
+    jmp .Lput_done
+.Lput_combining:
+    movl term_cursor_x(%rip), %r14d
+    cmpl $0, term_wrap(%rip)
+    jne .Lput_comb_row
+    testl %r14d, %r14d
+    jz .Lput_done
+    decl %r14d
+.Lput_comb_row:
+    movl term_cursor_y(%rip), %edi
+    call term_row
+    imulq $24, %r14, %r14
+    addq %r14, %rax
+    cmpb $0, 22(%rax)
+    jne .Lput_comb_store
+    testl %r14d, %r14d
+    jz .Lput_done
+    subq $24, %rax
+.Lput_comb_store:
+    cmpl $0, 4(%rax)
+    jne .Lput_comb_second
+    movl %r12d, 4(%rax)
+    jmp .Lput_comb_dirty
+.Lput_comb_second:
+    movl %r12d, 8(%rax)
+.Lput_comb_dirty:
+    movl term_cursor_y(%rip), %eax
+    leaq term_dirty(%rip), %rdx
+    movb $1, (%rdx,%rax)
+.Lput_done:
+    addq $8, %rsp
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+# ASCII run fast path: row-level state checks and direct cell stores.
+term_print_ascii:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rdi, %r12
+    movq %rsi, %r13
+.Lascii_next:
+    testq %r13, %r13
+    jz .Lascii_done
+    cmpl $0, term_charset(%rip)
+    jne .Lascii_slow
+    testl $TERM_MODE_INSERT, term_modes(%rip)
+    jnz .Lascii_slow
+    cmpl $0, term_wrap(%rip)
+    je .Lascii_address
+    testl $TERM_MODE_WRAP, term_modes(%rip)
+    jz .Lascii_no_wrap
+    movl $0, term_cursor_x(%rip)
+    call term_lf
+    jmp .Lascii_address
+.Lascii_no_wrap:
+    movzbl (%r12), %edi
+    call term_put_cp
+    incq %r12
+    decq %r13
+    jmp .Lascii_next
+.Lascii_address:
+    movl $0, term_wrap(%rip)
+    movl term_cursor_y(%rip), %edi
+    call term_row
+    movq %rax, %rbx
+    movl term_cursor_x(%rip), %eax
+    imulq $24, %rax, %rax
+    addq %rax, %rbx
+    cmpb $0, 22(%rbx)
+    jne .Lascii_count
+    cmpl $0, term_cursor_x(%rip)
+    je .Lascii_count
+    leaq -24(%rbx), %rdi
+    movl $1, %esi
+    call term_clear_cells
+.Lascii_count:
+    movl term_cols(%rip), %r14d
+    subl term_cursor_x(%rip), %r14d
+    cmpq %r13, %r14
+    cmovaq %r13, %r14
+    movq %r14, %r15
+    movq term_fg(%rip), %rdx
+    movl term_attr(%rip), %r8d
+    orl $0x10000, %r8d
+.Lascii_fill:
+    movzbl (%r12), %eax
+    movl %eax, (%rbx)
+    movq $0, 4(%rbx)
+    movq %rdx, 12(%rbx)
+    movl %r8d, 20(%rbx)
+    incq %r12
+    addq $24, %rbx
+    decq %r15
+    jnz .Lascii_fill
+    subq %r14, %r13
+    addl %r14d, term_cursor_x(%rip)
+    movl term_cursor_x(%rip), %eax
+    cmpl term_cols(%rip), %eax
+    jae .Lascii_dirty
+    cmpb $0, 22(%rbx)
+    jne .Lascii_dirty
+    movq %rbx, %rdi
+    movl $1, %esi
+    call term_clear_cells
+.Lascii_dirty:
+    movl term_cursor_y(%rip), %eax
+    leaq term_dirty(%rip), %rdx
+    movb $1, (%rdx,%rax)
+    movl term_cursor_x(%rip), %eax
+    cmpl term_cols(%rip), %eax
+    jb .Lascii_next
+    decl %eax
+    movl %eax, term_cursor_x(%rip)
+    movl $1, term_wrap(%rip)
+    jmp .Lascii_next
+.Lascii_slow:
+    movzbl (%r12), %edi
+    cmpl $0, term_charset(%rip)
+    je .Lascii_slow_put
+    cmpl $0x60, %edi
+    jb .Lascii_slow_put
+    cmpl $0x7e, %edi
+    ja .Lascii_slow_put
+    subl $0x60, %edi
+    leaq term_dec_graphics(%rip), %rax
+    movl (%rax,%rdi,4), %edi
+.Lascii_slow_put:
+    call term_put_cp
+    incq %r12
+    decq %r13
+    jmp .Lascii_next
+.Lascii_done:
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+.section .rodata
+.balign 4
+term_dec_graphics:
+    .long 0x25c6,0x2592,0x2409,0x240c,0x240d,0x240a,0xb0,0xb1
+    .long 0x2424,0x240b,0x2518,0x2510,0x250c,0x2514,0x253c,0x23ba
+    .long 0x23bb,0x2500,0x23bc,0x23bd,0x251c,0x2524,0x2534,0x252c
+    .long 0x2502,0x2264,0x2265,0x3c0,0x2260,0xa3,0xb7
+
+.section .note.GNU-stack,"",@progbits
+
+.section .text
+term_save_cursor:
+    movl term_cursor_x(%rip), %eax
+    movl %eax, term_saved_x(%rip)
+    movl term_cursor_y(%rip), %eax
+    movl %eax, term_saved_y(%rip)
+    movl term_fg(%rip), %eax
+    movl %eax, term_saved_fg(%rip)
+    movl term_bg(%rip), %eax
+    movl %eax, term_saved_bg(%rip)
+    movl term_attr(%rip), %eax
+    movl %eax, term_saved_attr(%rip)
+    movl term_charset(%rip), %eax
+    movl %eax, term_saved_charset(%rip)
+    ret
+
+term_restore_cursor:
+    movl term_saved_x(%rip), %eax
+    movl %eax, term_cursor_x(%rip)
+    movl term_saved_y(%rip), %eax
+    movl %eax, term_cursor_y(%rip)
+    movl term_saved_fg(%rip), %eax
+    movl %eax, term_fg(%rip)
+    movl term_saved_bg(%rip), %eax
+    movl %eax, term_bg(%rip)
+    movl term_saved_attr(%rip), %eax
+    movl %eax, term_attr(%rip)
+    movl term_saved_charset(%rip), %eax
+    movl %eax, term_charset(%rip)
+    jmp term_clamp_cursor
+
+term_clamp_cursor:
+    movl $0, term_wrap(%rip)
+    movl term_cols(%rip), %eax
+    decl %eax
+    cmpl %eax, term_cursor_x(%rip)
+    jbe .Lclamp_y
+    movl %eax, term_cursor_x(%rip)
+.Lclamp_y:
+    movl term_rows(%rip), %eax
+    decl %eax
+    cmpl %eax, term_cursor_y(%rip)
+    jbe .Lclamp_done
+    movl %eax, term_cursor_y(%rip)
+.Lclamp_done:
+    jmp term_mark_all
+
+term_insert_chars:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    movl %edi, %r12d
+    movl term_cols(%rip), %eax
+    subl term_cursor_x(%rip), %eax
+    cmpl %eax, %r12d
+    cmoval %eax, %r12d
+    testl %r12d, %r12d
+    jz .Linsert_done
+    movl term_cursor_y(%rip), %edi
+    call term_row
+    movq %rax, %rbx
+    movl term_cols(%rip), %eax
+    movl %eax, %ecx
+    subl term_cursor_x(%rip), %ecx
+    subl %r12d, %ecx
+    imulq $24, %rax, %rax
+    leaq -8(%rbx,%rax), %rdi
+    imulq $24, %r12, %rax
+    movq %rdi, %rsi
+    subq %rax, %rsi
+    leaq (%rcx,%rcx,2), %rcx
+    std
+    rep movsq
+    cld
+    movl term_cursor_x(%rip), %eax
+    imulq $24, %rax, %rax
+    leaq (%rbx,%rax), %rdi
+    movl %r12d, %esi
+    call term_clear_cells
+    movl term_cursor_y(%rip), %edi
+    call term_repair_row
+.Linsert_done:
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+term_delete_chars:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    movl %edi, %r12d
+    movl term_cols(%rip), %eax
+    subl term_cursor_x(%rip), %eax
+    cmpl %eax, %r12d
+    cmoval %eax, %r12d
+    testl %r12d, %r12d
+    jz .Ldelete_done
+    movl term_cursor_y(%rip), %edi
+    call term_row
+    movq %rax, %rbx
+    movl term_cursor_x(%rip), %eax
+    imulq $24, %rax, %rax
+    leaq (%rbx,%rax), %rdi
+    imulq $24, %r12, %rax
+    leaq (%rdi,%rax), %rsi
+    movl term_cols(%rip), %ecx
+    subl term_cursor_x(%rip), %ecx
+    subl %r12d, %ecx
+    leaq (%rcx,%rcx,2), %rcx
+    rep movsq
+    movl %r12d, %esi
+    call term_clear_cells
+    movl term_cursor_y(%rip), %edi
+    call term_repair_row
+.Ldelete_done:
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+# Current row, columns [start,end), with post-erase wide-cell repair.
+term_erase_range:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    movl %edi, %ebx
+    movl %esi, %r12d
+    cmpl term_cols(%rip), %r12d
+    jbe .Lerase_range_bound
+    movl term_cols(%rip), %r12d
+.Lerase_range_bound:
+    cmpl %r12d, %ebx
+    jae .Lerase_range_done
+    movl term_cursor_y(%rip), %edi
+    call term_row
+    movq %rax, %r13
+    imulq $24, %rbx, %rax
+    leaq (%r13,%rax), %rdi
+    testl %ebx, %ebx
+    jz .Lerase_range_fill
+    cmpb $0, 22(%rdi)
+    jne .Lerase_range_fill
+    subq $24, %rdi
+    movl $1, %esi
+    call term_clear_cells
+.Lerase_range_fill:
+    movl %r12d, %esi
+    subl %ebx, %esi
+    call term_clear_cells
+    cmpl term_cols(%rip), %r12d
+    jae .Lerase_range_dirty
+    cmpb $0, 22(%rdi)
+    jne .Lerase_range_dirty
+    movl $1, %esi
+    call term_clear_cells
+.Lerase_range_dirty:
+    movl term_cursor_y(%rip), %eax
+    leaq term_dirty(%rip), %rdx
+    movb $1, (%rdx,%rax)
+.Lerase_range_done:
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+term_erase_line:
+    cmpl $1, %edi
+    je .Lel_start
+    cmpl $2, %edi
+    je .Lel_all
+    testl %edi, %edi
+    jnz .Lel_done
+    movl term_cursor_x(%rip), %edi
+    movl term_cols(%rip), %esi
+    jmp term_erase_range
+.Lel_start:
+    movl term_cursor_x(%rip), %esi
+    incl %esi
+    xorl %edi, %edi
+    jmp term_erase_range
+.Lel_all:
+    xorl %edi, %edi
+    movl term_cols(%rip), %esi
+    jmp term_erase_range
+.Lel_done:
+    ret
+
+term_erase_display:
+    pushq %rbx
+    cmpl $3, %edi
+    je .Led_history
+    cmpl $2, %edi
+    je .Led_all
+    cmpl $1, %edi
+    je .Led_before
+    testl %edi, %edi
+    jnz .Led_done
+    call term_erase_line
+    movl term_cursor_y(%rip), %ebx
+    incl %ebx
+    jmp .Led_rows
+.Led_before:
+    call term_erase_line
+    xorl %ebx, %ebx
+.Led_before_loop:
+    cmpl term_cursor_y(%rip), %ebx
+    jae .Led_done
+    movl %ebx, %edi
+    call term_clear_row
+    incl %ebx
+    jmp .Led_before_loop
+.Led_all:
+    xorl %ebx, %ebx
+.Led_rows:
+    cmpl term_rows(%rip), %ebx
+    jae .Led_done
+    movl %ebx, %edi
+    call term_clear_row
+    incl %ebx
+    jmp .Led_rows
+.Led_history:
+    call term_clear_history
+    call term_mark_all
+.Led_done:
+    popq %rbx
+    ret
+
+term_set_alt:
+    pushq %rbx
+    cmpl term_alt_active(%rip), %edi
+    je .Lalt_done
+    testl %edi, %edi
+    jz .Lalt_leave
+    movl term_cursor_x(%rip), %eax
+    movl %eax, term_main_x(%rip)
+    movl term_cursor_y(%rip), %eax
+    movl %eax, term_main_y(%rip)
+    movl term_origin(%rip), %eax
+    movl %eax, term_main_origin(%rip)
+    movl term_fg(%rip), %eax
+    movl %eax, term_main_fg(%rip)
+    movl term_bg(%rip), %eax
+    movl %eax, term_main_bg(%rip)
+    movl term_attr(%rip), %eax
+    movl %eax, term_main_attr(%rip)
+    movq term_storage(%rip), %rax
+    addq term_screen_bytes(%rip), %rax
+    movq %rax, term_cells(%rip)
+    movl $1, term_alt_active(%rip)
+    movl $0, term_cursor_x(%rip)
+    movl $0, term_cursor_y(%rip)
+    movl $0, term_origin(%rip)
+    movq %rax, %rdi
+    movl term_cols(%rip), %esi
+    imull term_rows(%rip), %esi
+    call term_clear_cells
+    jmp .Lalt_finish
+.Lalt_leave:
+    movq term_storage(%rip), %rax
+    movq %rax, term_cells(%rip)
+    movl $0, term_alt_active(%rip)
+    movl term_main_x(%rip), %eax
+    movl %eax, term_cursor_x(%rip)
+    movl term_main_y(%rip), %eax
+    movl %eax, term_cursor_y(%rip)
+    movl term_main_origin(%rip), %eax
+    movl %eax, term_origin(%rip)
+    movl term_main_fg(%rip), %eax
+    movl %eax, term_fg(%rip)
+    movl term_main_bg(%rip), %eax
+    movl %eax, term_bg(%rip)
+    movl term_main_attr(%rip), %eax
+    movl %eax, term_attr(%rip)
+.Lalt_finish:
+    movl $0, term_top(%rip)
+    movl term_rows(%rip), %eax
+    decl %eax
+    movl %eax, term_bottom(%rip)
+    call term_clamp_cursor
+.Lalt_done:
+    popq %rbx
+    ret
+
+# Parameter(index, default): omitted and zero use the supplied default.
+term_param:
+    movl %esi, %eax
+    cmpl term_csi_count(%rip), %edi
+    ja .Lparam_done
+    leaq term_csi(%rip), %rdx
+    movl (%rdx,%rdi,4), %edx
+    testl %edx, %edx
+    cmovnel %edx, %eax
+.Lparam_done:
+    ret
+
+term_set_modes:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    movl %edi, %r12d
+    xorl %ebx, %ebx
+.Lmodes_loop:
+    leaq term_csi(%rip), %rax
+    movl (%rax,%rbx,4), %eax
+    cmpl $1, term_csi_private(%rip)
+    je .Lmodes_private
+    cmpl $4, %eax
+    jne .Lmodes_next
+    movl $TERM_MODE_INSERT, %r13d
+    jmp .Lmodes_bit
+.Lmodes_private:
+    cmpl $1, %eax
+    je .Lmode_cursor
+    cmpl $6, %eax
+    je .Lmode_origin
+    cmpl $7, %eax
+    je .Lmode_wrap
+    cmpl $25, %eax
+    je .Lmode_visible
+    cmpl $47, %eax
+    je .Lmode_alt
+    cmpl $1047, %eax
+    je .Lmode_alt
+    cmpl $1048, %eax
+    je .Lmode_save
+    cmpl $1049, %eax
+    je .Lmode_alt
+    cmpl $1000, %eax
+    je .Lmode_mouse_button
+    cmpl $1002, %eax
+    je .Lmode_mouse_drag
+    cmpl $1003, %eax
+    je .Lmode_mouse_any
+    cmpl $1006, %eax
+    je .Lmode_mouse_sgr
+    cmpl $2004, %eax
+    je .Lmode_paste
+    cmpl $2026, %eax
+    je .Lmode_sync
+    jmp .Lmodes_next
+.Lmode_cursor:
+    movl $TERM_MODE_APP_CURSOR, %r13d
+    jmp .Lmodes_bit
+.Lmode_origin:
+    movl $0, term_cursor_x(%rip)
+    movl $0, term_cursor_y(%rip)
+    testl %r12d, %r12d
+    jz .Lmode_origin_bit
+    movl term_top(%rip), %eax
+    movl %eax, term_cursor_y(%rip)
+.Lmode_origin_bit:
+    movl $TERM_MODE_ORIGIN, %r13d
+    jmp .Lmodes_bit
+.Lmode_wrap:
+    movl $0, term_wrap(%rip)
+    movl $TERM_MODE_WRAP, %r13d
+    jmp .Lmodes_bit
+.Lmode_visible:
+    movl %r12d, term_cursor_visible(%rip)
+    call term_mark_all
+    jmp .Lmodes_next
+.Lmode_alt:
+    movl %r12d, %edi
+    call term_set_alt
+    jmp .Lmodes_next
+.Lmode_save:
+    testl %r12d, %r12d
+    jz .Lmode_restore
+    call term_save_cursor
+    jmp .Lmodes_next
+.Lmode_restore:
+    call term_restore_cursor
+    jmp .Lmodes_next
+.Lmode_mouse_button:
+    movl $TERM_MODE_MOUSE_BUTTON, %r13d
+    jmp .Lmodes_bit
+.Lmode_mouse_drag:
+    movl $TERM_MODE_MOUSE_DRAG, %r13d
+    jmp .Lmodes_bit
+.Lmode_mouse_any:
+    movl $TERM_MODE_MOUSE_ANY, %r13d
+    jmp .Lmodes_bit
+.Lmode_mouse_sgr:
+    movl $TERM_MODE_MOUSE_SGR, %r13d
+    jmp .Lmodes_bit
+.Lmode_paste:
+    movl $TERM_MODE_BRACKET_PASTE, %r13d
+    jmp .Lmodes_bit
+.Lmode_sync:
+    cmpl term_sync_active(%rip), %r12d
+    je .Lmodes_next
+    testl %r12d, %r12d
+    jz .Lmode_sync_release
+    call term_present
+    movl $1, term_sync_active(%rip)
+    jmp .Lmodes_next
+.Lmode_sync_release:
+    movl $0, term_sync_active(%rip)
+    call term_present
+    jmp .Lmodes_next
+.Lmodes_bit:
+    testl %r12d, %r12d
+    jz .Lmodes_unset
+    orl %r13d, term_modes(%rip)
+    jmp .Lmodes_next
+.Lmodes_unset:
+    notl %r13d
+    andl %r13d, term_modes(%rip)
+.Lmodes_next:
+    incl %ebx
+    cmpl term_csi_count(%rip), %ebx
+    jbe .Lmodes_loop
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+.section .rodata
+.balign 4
+term_palette:
+    .long 0x000000,0xcd3131,0x0dbc79,0xe5e510,0x2472c8,0xbc3fbc,0x11a8cd,0xe5e5e5
+    .long 0x666666,0xf14c4c,0x23d18b,0xf5f543,0x3b8eea,0xd670d6,0x29b8db,0xffffff
+
+.section .text
+# 256-color index to RGB; clamped before callers enter.
+term_color:
+    cmpl $16, %edi
+    jae .Lcolor_cube
+    leaq term_palette(%rip), %rax
+    movl (%rax,%rdi,4), %eax
+    ret
+.Lcolor_cube:
+    cmpl $232, %edi
+    jae .Lcolor_gray
+    leal -16(%rdi), %eax
+    xorl %edx, %edx
+    movl $36, %ecx
+    divl %ecx
+    movl %eax, %r8d
+    movl %edx, %eax
+    xorl %edx, %edx
+    movl $6, %ecx
+    divl %ecx
+    testl %r8d, %r8d
+    jz .Lcolor_green
+    imull $40, %r8d, %r8d
+    addl $55, %r8d
+.Lcolor_green:
+    testl %eax, %eax
+    jz .Lcolor_blue
+    imull $40, %eax, %eax
+    addl $55, %eax
+.Lcolor_blue:
+    testl %edx, %edx
+    jz .Lcolor_pack
+    imull $40, %edx, %edx
+    addl $55, %edx
+.Lcolor_pack:
+    shll $16, %r8d
+    shll $8, %eax
+    orl %r8d, %eax
+    orl %edx, %eax
+    ret
+.Lcolor_gray:
+    leal -232(%rdi), %eax
+    imull $10, %eax, %eax
+    addl $8, %eax
+    imull $0x10101, %eax, %eax
+    ret
+
+term_sgr:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    xorl %ebx, %ebx
+    leaq term_csi(%rip), %r12
+.Lsgr_loop:
+    movl (%r12,%rbx,4), %eax
+    testl %eax, %eax
+    je .Lsgr_reset
+    cmpl $1, %eax
+    je .Lsgr_bold
+    cmpl $2, %eax
+    je .Lsgr_dim
+    cmpl $3, %eax
+    je .Lsgr_italic
+    cmpl $4, %eax
+    je .Lsgr_underline
+    cmpl $5, %eax
+    je .Lsgr_blink
+    cmpl $7, %eax
+    je .Lsgr_inverse
+    cmpl $8, %eax
+    je .Lsgr_invisible
+    cmpl $9, %eax
+    je .Lsgr_strike
+    cmpl $21, %eax
+    je .Lsgr_underline
+    cmpl $22, %eax
+    je .Lsgr_normal_intensity
+    cmpl $23, %eax
+    je .Lsgr_no_italic
+    cmpl $24, %eax
+    je .Lsgr_no_underline
+    cmpl $25, %eax
+    je .Lsgr_no_blink
+    cmpl $27, %eax
+    je .Lsgr_no_inverse
+    cmpl $28, %eax
+    je .Lsgr_no_invisible
+    cmpl $29, %eax
+    je .Lsgr_no_strike
+    cmpl $38, %eax
+    je .Lsgr_ext_fg
+    cmpl $48, %eax
+    je .Lsgr_ext_bg
+    cmpl $39, %eax
+    je .Lsgr_fg_default
+    cmpl $49, %eax
+    je .Lsgr_bg_default
+    cmpl $30, %eax
+    jb .Lsgr_next
+    cmpl $37, %eax
+    jbe .Lsgr_ansi_fg
+    cmpl $40, %eax
+    jb .Lsgr_next
+    cmpl $47, %eax
+    jbe .Lsgr_ansi_bg
+    cmpl $90, %eax
+    jb .Lsgr_next
+    cmpl $97, %eax
+    jbe .Lsgr_bright_fg
+    cmpl $100, %eax
+    jb .Lsgr_next
+    cmpl $107, %eax
+    jbe .Lsgr_bright_bg
+    jmp .Lsgr_next
+.Lsgr_reset:
+    movl $0, term_attr(%rip)
+    movl $TERM_DEFAULT_FG, term_fg(%rip)
+    movl $TERM_DEFAULT_BG, term_bg(%rip)
+    jmp .Lsgr_next
+.Lsgr_bold:
+    orl $1, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_dim:
+    orl $2, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_italic:
+    orl $4, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_underline:
+    orl $8, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_blink:
+    orl $16, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_inverse:
+    orl $32, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_invisible:
+    orl $64, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_strike:
+    orl $128, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_normal_intensity:
+    andl $~3, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_no_italic:
+    andl $~4, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_no_underline:
+    andl $~8, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_no_blink:
+    andl $~16, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_no_inverse:
+    andl $~32, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_no_invisible:
+    andl $~64, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_no_strike:
+    andl $~128, term_attr(%rip)
+    jmp .Lsgr_next
+.Lsgr_fg_default:
+    movl $TERM_DEFAULT_FG, term_fg(%rip)
+    jmp .Lsgr_next
+.Lsgr_bg_default:
+    movl $TERM_DEFAULT_BG, term_bg(%rip)
+    jmp .Lsgr_next
+.Lsgr_ansi_fg:
+    leal -30(%rax), %edi
+    jmp .Lsgr_fg_color
+.Lsgr_bright_fg:
+    leal -82(%rax), %edi
+.Lsgr_fg_color:
+    call term_color
+    movl %eax, term_fg(%rip)
+    jmp .Lsgr_next
+.Lsgr_ansi_bg:
+    leal -40(%rax), %edi
+    jmp .Lsgr_bg_color
+.Lsgr_bright_bg:
+    leal -92(%rax), %edi
+.Lsgr_bg_color:
+    call term_color
+    movl %eax, term_bg(%rip)
+    jmp .Lsgr_next
+.Lsgr_ext_fg:
+    xorl %r13d, %r13d
+    jmp .Lsgr_extended
+.Lsgr_ext_bg:
+    movl $1, %r13d
+.Lsgr_extended:
+    incl %ebx
+    cmpl term_csi_count(%rip), %ebx
+    ja .Lsgr_done
+    movl (%r12,%rbx,4), %eax
+    cmpl $5, %eax
+    je .Lsgr_indexed
+    cmpl $2, %eax
+    jne .Lsgr_next
+    cmpl $0, term_csi_colon(%rip)
+    je .Lsgr_rgb_values
+    leal 4(%rbx), %eax
+    cmpl term_csi_count(%rip), %eax
+    ja .Lsgr_rgb_values
+    cmpl $0, 4(%r12,%rbx,4)
+    jne .Lsgr_rgb_values
+    incl %ebx
+.Lsgr_rgb_values:
+    leal 3(%rbx), %eax
+    cmpl term_csi_count(%rip), %eax
+    ja .Lsgr_done
+    movl 4(%r12,%rbx,4), %eax
+    movl 8(%r12,%rbx,4), %edx
+    movl 12(%r12,%rbx,4), %ecx
+    addl $3, %ebx
+    cmpl $255, %eax
+    ja .Lsgr_next
+    cmpl $255, %edx
+    ja .Lsgr_next
+    cmpl $255, %ecx
+    ja .Lsgr_next
+    shll $16, %eax
+    shll $8, %edx
+    orl %edx, %eax
+    orl %ecx, %eax
+    jmp .Lsgr_extended_store
+.Lsgr_indexed:
+    incl %ebx
+    cmpl term_csi_count(%rip), %ebx
+    ja .Lsgr_done
+    movl (%r12,%rbx,4), %edi
+    cmpl $255, %edi
+    ja .Lsgr_next
+    call term_color
+.Lsgr_extended_store:
+    testl %r13d, %r13d
+    jnz .Lsgr_extended_bg
+    movl %eax, term_fg(%rip)
+    jmp .Lsgr_next
+.Lsgr_extended_bg:
+    movl %eax, term_bg(%rip)
+.Lsgr_next:
+    incl %ebx
+    cmpl term_csi_count(%rip), %ebx
+    jbe .Lsgr_loop
+.Lsgr_done:
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+# CSI final dispatch. Parameters are bounded to 32 unsigned 16-bit values.
+term_csi_dispatch:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    movl %edi, %r12d
+    cmpl $0, term_csi_invalid(%rip)
+    jne .Lcsi_done
+    xorl %edi, %edi
+    movl $1, %esi
+    call term_param
+    movl %eax, %ebx
+    cmpl $'m', %r12d
+    je .Lcsi_sgr
+    cmpl $'h', %r12d
+    je .Lcsi_set
+    cmpl $'l', %r12d
+    je .Lcsi_unset
+    cmpl $'n', %r12d
+    je .Lcsi_query
+    cmpl $'c', %r12d
+    je .Lcsi_da
+    cmpl $0, term_csi_private(%rip)
+    jne .Lcsi_done
+    cmpl $'A', %r12d
+    je .Lcsi_up
+    cmpl $'B', %r12d
+    je .Lcsi_down
+    cmpl $'e', %r12d
+    je .Lcsi_down
+    cmpl $'C', %r12d
+    je .Lcsi_right
+    cmpl $'a', %r12d
+    je .Lcsi_right
+    cmpl $'D', %r12d
+    je .Lcsi_left
+    cmpl $'E', %r12d
+    je .Lcsi_nextline
+    cmpl $'F', %r12d
+    je .Lcsi_prevline
+    cmpl $'G', %r12d
+    je .Lcsi_column
+    cmpl $'`', %r12d
+    je .Lcsi_column
+    cmpl $'H', %r12d
+    je .Lcsi_position
+    cmpl $'f', %r12d
+    je .Lcsi_position
+    cmpl $'d', %r12d
+    je .Lcsi_row
+    cmpl $'J', %r12d
+    je .Lcsi_erase_display
+    cmpl $'K', %r12d
+    je .Lcsi_erase_line
+    cmpl $'X', %r12d
+    je .Lcsi_erase_chars
+    cmpl $'@', %r12d
+    je .Lcsi_insert_chars
+    cmpl $'P', %r12d
+    je .Lcsi_delete_chars
+    cmpl $'L', %r12d
+    je .Lcsi_insert_lines
+    cmpl $'M', %r12d
+    je .Lcsi_delete_lines
+    cmpl $'S', %r12d
+    je .Lcsi_scroll_up
+    cmpl $'T', %r12d
+    je .Lcsi_scroll_down
+    cmpl $'r', %r12d
+    je .Lcsi_margins
+    cmpl $'s', %r12d
+    je .Lcsi_save
+    cmpl $'u', %r12d
+    je .Lcsi_restore
+    cmpl $'I', %r12d
+    je .Lcsi_tab_forward
+    cmpl $'Z', %r12d
+    je .Lcsi_tab_back
+    jmp .Lcsi_done
+.Lcsi_sgr:
+    cmpl $0, term_csi_private(%rip)
+    jne .Lcsi_done
+    call term_sgr
+    jmp .Lcsi_done
+.Lcsi_set:
+    movl $1, %edi
+    call term_set_modes
+    jmp .Lcsi_done
+.Lcsi_unset:
+    xorl %edi, %edi
+    call term_set_modes
+    jmp .Lcsi_done
+.Lcsi_up:
+    movl term_cursor_y(%rip), %eax
+    subl %ebx, %eax
+    jns .Lcsi_up_bound
+    xorl %eax, %eax
+.Lcsi_up_bound:
+    testl $TERM_MODE_ORIGIN, term_modes(%rip)
+    jz .Lcsi_store_y
+    cmpl term_top(%rip), %eax
+    jae .Lcsi_store_y
+    movl term_top(%rip), %eax
+    jmp .Lcsi_store_y
+.Lcsi_nextline:
+    movl $0, term_cursor_x(%rip)
+.Lcsi_down:
+    movl term_cursor_y(%rip), %eax
+    addl %ebx, %eax
+    testl $TERM_MODE_ORIGIN, term_modes(%rip)
+    jz .Lcsi_store_y
+    cmpl term_bottom(%rip), %eax
+    jbe .Lcsi_store_y
+    movl term_bottom(%rip), %eax
+    jmp .Lcsi_store_y
+.Lcsi_prevline:
+    movl $0, term_cursor_x(%rip)
+    jmp .Lcsi_up
+.Lcsi_right:
+    movl term_cursor_x(%rip), %eax
+    addl %ebx, %eax
+    jmp .Lcsi_store_x
+.Lcsi_left:
+    movl term_cursor_x(%rip), %eax
+    subl %ebx, %eax
+    jns .Lcsi_store_x
+    xorl %eax, %eax
+    jmp .Lcsi_store_x
+.Lcsi_column:
+    leal -1(%rbx), %eax
+    jmp .Lcsi_store_x
+.Lcsi_row:
+    leal -1(%rbx), %eax
+    testl $TERM_MODE_ORIGIN, term_modes(%rip)
+    jz .Lcsi_store_y
+    addl term_top(%rip), %eax
+    cmpl term_bottom(%rip), %eax
+    jbe .Lcsi_store_y
+    movl term_bottom(%rip), %eax
+    jmp .Lcsi_store_y
+.Lcsi_position:
+    decl %ebx
+    testl $TERM_MODE_ORIGIN, term_modes(%rip)
+    jz .Lcsi_position_y
+    addl term_top(%rip), %ebx
+    cmpl term_bottom(%rip), %ebx
+    jbe .Lcsi_position_y
+    movl term_bottom(%rip), %ebx
+.Lcsi_position_y:
+    movl %ebx, term_cursor_y(%rip)
+    movl $1, %edi
+    movl $1, %esi
+    call term_param
+    decl %eax
+.Lcsi_store_x:
+    movl %eax, term_cursor_x(%rip)
+    call term_clamp_cursor
+    jmp .Lcsi_done
+.Lcsi_store_y:
+    movl %eax, term_cursor_y(%rip)
+    call term_clamp_cursor
+    jmp .Lcsi_done
+.Lcsi_erase_display:
+    movl term_csi(%rip), %edi
+    call term_erase_display
+    jmp .Lcsi_done
+.Lcsi_erase_line:
+    movl term_csi(%rip), %edi
+    call term_erase_line
+    jmp .Lcsi_done
+.Lcsi_erase_chars:
+    movl term_cursor_x(%rip), %edi
+    leal (%rdi,%rbx), %esi
+    call term_erase_range
+    jmp .Lcsi_done
+.Lcsi_insert_chars:
+    movl %ebx, %edi
+    call term_insert_chars
+    jmp .Lcsi_done
+.Lcsi_delete_chars:
+    movl %ebx, %edi
+    call term_delete_chars
+    jmp .Lcsi_done
+.Lcsi_insert_lines:
+    movl $1, %r12d
+    jmp .Lcsi_lines
+.Lcsi_delete_lines:
+    xorl %r12d, %r12d
+.Lcsi_lines:
+    movl term_cursor_y(%rip), %eax
+    cmpl term_top(%rip), %eax
+    jb .Lcsi_done
+    cmpl term_bottom(%rip), %eax
+    ja .Lcsi_done
+    movl term_top(%rip), %r13d
+    movl %eax, term_top(%rip)
+    movl term_bottom(%rip), %edx
+    subl %eax, %edx
+    incl %edx
+    cmpl %edx, %ebx
+    cmoval %edx, %ebx
+.Lcsi_lines_loop:
+    testl %r12d, %r12d
+    jz .Lcsi_lines_up
+    call term_scroll_down
+    jmp .Lcsi_lines_next
+.Lcsi_lines_up:
+    call term_scroll_up
+.Lcsi_lines_next:
+    decl %ebx
+    jnz .Lcsi_lines_loop
+    movl %r13d, term_top(%rip)
+    movl $0, term_wrap(%rip)
+    jmp .Lcsi_done
+.Lcsi_scroll_up:
+    xorl %r12d, %r12d
+    jmp .Lcsi_scroll
+.Lcsi_scroll_down:
+    movl $1, %r12d
+.Lcsi_scroll:
+    movl term_bottom(%rip), %eax
+    subl term_top(%rip), %eax
+    incl %eax
+    cmpl %eax, %ebx
+    cmoval %eax, %ebx
+.Lcsi_scroll_loop:
+    testl %r12d, %r12d
+    jz .Lcsi_scroll_do_up
+    call term_scroll_down
+    jmp .Lcsi_scroll_next
+.Lcsi_scroll_do_up:
+    call term_scroll_up
+.Lcsi_scroll_next:
+    decl %ebx
+    jnz .Lcsi_scroll_loop
+    jmp .Lcsi_done
+.Lcsi_margins:
+    movl $1, %edi
+    movl term_rows(%rip), %esi
+    call term_param
+    cmpl term_rows(%rip), %eax
+    ja .Lcsi_done
+    cmpl %eax, %ebx
+    jae .Lcsi_done
+    decl %eax
+    decl %ebx
+    movl %eax, term_bottom(%rip)
+    movl %ebx, term_top(%rip)
+    movl $0, term_cursor_x(%rip)
+    movl $0, term_cursor_y(%rip)
+    testl $TERM_MODE_ORIGIN, term_modes(%rip)
+    jz .Lcsi_margins_done
+    movl %ebx, term_cursor_y(%rip)
+.Lcsi_margins_done:
+    movl $0, term_wrap(%rip)
+    jmp .Lcsi_done
+.Lcsi_save:
+    call term_save_cursor
+    jmp .Lcsi_done
+.Lcsi_restore:
+    call term_restore_cursor
+    jmp .Lcsi_done
+.Lcsi_tab_forward:
+    movl term_cursor_x(%rip), %eax
+    andl $~7, %eax
+    leal (%rax,%rbx,8), %eax
+    jmp .Lcsi_store_x
+.Lcsi_tab_back:
+    movl term_cursor_x(%rip), %eax
+    decl %eax
+    andl $~7, %eax
+    decl %ebx
+    shll $3, %ebx
+    subl %ebx, %eax
+    jns .Lcsi_store_x
+    xorl %eax, %eax
+    jmp .Lcsi_store_x
+.Lcsi_query:
+    cmpl $5, %ebx
+    jne .Lcsi_query_cursor
+    leaq term_reply_ok(%rip), %rdi
+    movl $4, %esi
+    call term_reply
+    jmp .Lcsi_done
+.Lcsi_query_cursor:
+    cmpl $6, %ebx
+    jne .Lcsi_done
+    leaq term_response(%rip), %rdi
+    movw $0x5b1b, (%rdi)
+    addq $2, %rdi
+    cmpl $1, term_csi_private(%rip)
+    jne .Lcsi_query_y
+    movb $'?', (%rdi)
+    incq %rdi
+.Lcsi_query_y:
+    movl term_cursor_y(%rip), %eax
+    testl $TERM_MODE_ORIGIN, term_modes(%rip)
+    jz .Lcsi_query_y_value
+    subl term_top(%rip), %eax
+.Lcsi_query_y_value:
+    incl %eax
+    call term_decimal
+    movb $';', (%rdi)
+    incq %rdi
+    movl term_cursor_x(%rip), %eax
+    incl %eax
+    call term_decimal
+    movb $'R', (%rdi)
+    incq %rdi
+    movq %rdi, %rsi
+    leaq term_response(%rip), %rdi
+    subq %rdi, %rsi
+    call term_reply
+    jmp .Lcsi_done
+.Lcsi_da:
+    cmpl $2, term_csi_private(%rip)
+    je .Lcsi_secondary_da
+    cmpl $0, term_csi_private(%rip)
+    jne .Lcsi_done
+    leaq term_reply_da(%rip), %rdi
+    movl $7, %esi
+    call term_reply
+    jmp .Lcsi_done
+.Lcsi_secondary_da:
+    leaq term_reply_da2(%rip), %rdi
+    movl $9, %esi
+    call term_reply
+.Lcsi_done:
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+# Append a positive number in eax at rdi; returns rdi after the digits.
+term_decimal:
+    subq $16, %rsp
+    xorl %ecx, %ecx
+    movl $10, %r8d
+.Ldecimal_divide:
+    xorl %edx, %edx
+    divl %r8d
+    addb $'0', %dl
+    movb %dl, (%rsp,%rcx)
+    incl %ecx
+    testl %eax, %eax
+    jnz .Ldecimal_divide
+.Ldecimal_copy:
+    decl %ecx
+    movb (%rsp,%rcx), %al
+    movb %al, (%rdi)
+    incq %rdi
+    testl %ecx, %ecx
+    jnz .Ldecimal_copy
+    addq $16, %rsp
+    ret
+
+.section .rodata
+term_reply_ok: .ascii "\033[0n"
+term_reply_da: .ascii "\033[?1;2c"
+term_reply_da2: .ascii "\033[>0;1;0c"
+
+.section .text
+term_osc_dispatch:
+    cmpl $0, term_osc_overflow(%rip)
+    jne .Losc_dispatch_done
+    leaq term_osc(%rip), %rsi
+    movl term_osc_len(%rip), %ecx
+    xorl %eax, %eax
+.Losc_id:
+    testl %ecx, %ecx
+    jz .Losc_dispatch_done
+    movzbl (%rsi), %edx
+    incq %rsi
+    decl %ecx
+    cmpl $';', %edx
+    je .Losc_payload
+    subl $'0', %edx
+    cmpl $9, %edx
+    ja .Losc_dispatch_done
+    imull $10, %eax, %eax
+    addl %edx, %eax
+    cmpl $99999, %eax
+    ja .Losc_dispatch_done
+    jmp .Losc_id
+.Losc_payload:
+    testl %eax, %eax
+    jz .Losc_title
+    cmpl $2, %eax
+    je .Losc_title
+    cmpl $7501, %eax
+    je .Losc_status
+    ret
+.Losc_title:
+    leaq term_title(%rip), %rdi
+    cmpl $255, %ecx
+    jbe .Losc_title_copy
+    movl $255, %ecx
+.Losc_title_copy:
+    rep movsb
+    movb $0, (%rdi)
+    ret
+.Losc_status:
+    # Retain only the explicit program state; no title/output heuristics.
+    cmpl $6, %ecx
+    jb .Losc_dispatch_done
+    cmpl $0x74617473, (%rsi)
+    jne .Losc_status_next
+    cmpw $0x3d65, 4(%rsi)
+    jne .Losc_status_next
+    addq $6, %rsi
+    subl $6, %ecx
+    leaq term_status(%rip), %rdi
+    movl $63, %edx
+.Losc_status_copy:
+    testl %ecx, %ecx
+    jz .Losc_status_end
+    cmpb $':', (%rsi)
+    je .Losc_status_end
+    testl %edx, %edx
+    jz .Losc_status_end
+    movsb
+    decl %ecx
+    decl %edx
+    jmp .Losc_status_copy
+.Losc_status_end:
+    movb $0, (%rdi)
+    ret
+.Losc_status_next:
+    testl %ecx, %ecx
+    jz .Losc_dispatch_done
+    movb (%rsi), %al
+    incq %rsi
+    decl %ecx
+    cmpb $':', %al
+    jne .Losc_status_next
+    jmp .Losc_status
+.Losc_dispatch_done:
+    ret
+
+# C0 controls. The parser state is retained unless ESC/CAN/SUB changes it.
+term_control:
+    cmpl $0x1b, %edi
+    je .Lcontrol_escape
+    cmpl $0x18, %edi
+    je .Lcontrol_cancel
+    cmpl $0x1a, %edi
+    je .Lcontrol_cancel
+    cmpl $13, %edi
+    je .Lcontrol_cr
+    cmpl $10, %edi
+    je term_lf
+    cmpl $11, %edi
+    je term_lf
+    cmpl $12, %edi
+    je term_lf
+    cmpl $8, %edi
+    je .Lcontrol_bs
+    cmpl $9, %edi
+    je .Lcontrol_tab
+    cmpl $14, %edi
+    je .Lcontrol_so
+    cmpl $15, %edi
+    je .Lcontrol_si
+    ret
+.Lcontrol_escape:
+    movl $1, term_state(%rip)
+    ret
+.Lcontrol_cancel:
+    movl $0, term_state(%rip)
+    ret
+.Lcontrol_cr:
+    movl $0, term_cursor_x(%rip)
+    movl $0, term_wrap(%rip)
+    ret
+.Lcontrol_bs:
+    movl $0, term_wrap(%rip)
+    cmpl $0, term_cursor_x(%rip)
+    je .Lcontrol_done
+    decl term_cursor_x(%rip)
+.Lcontrol_done:
+    ret
+.Lcontrol_tab:
+    movl term_cursor_x(%rip), %eax
+    andl $~7, %eax
+    addl $8, %eax
+    movl term_cols(%rip), %edx
+    decl %edx
+    cmpl %edx, %eax
+    cmoval %edx, %eax
+    movl %eax, term_cursor_x(%rip)
+    movl $0, term_wrap(%rip)
+    ret
+.Lcontrol_so:
+    movl $1, term_shift(%rip)
+    movl term_g1(%rip), %eax
+    movl %eax, term_charset(%rip)
+    ret
+.Lcontrol_si:
+    movl $0, term_shift(%rip)
+    movl term_g0(%rip), %eax
+    movl %eax, term_charset(%rip)
+    ret
+
+term_feed:
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rdi, %r12
+    leaq (%rdi,%rsi), %r13
+    cmpq $0, term_cells(%rip)
+    je .Lfeed_done
+    # Cursor-only controls must invalidate both the old and final row.
+    movl term_cursor_y(%rip), %eax
+    leaq term_dirty(%rip), %rdx
+    movb $1, (%rdx,%rax)
+.Lfeed_next:
+    cmpq %r13, %r12
+    jae .Lfeed_done
+    movzbl (%r12), %edi
+    incq %r12
+    movl term_state(%rip), %eax
+    testl %eax, %eax
+    jz .Lfeed_ground
+    cmpl $3, %eax
+    je .Lfeed_osc
+    cmpl $4, %eax
+    je .Lfeed_osc_escape
+    cmpl $5, %eax
+    je .Lfeed_ignore
+    cmpl $6, %eax
+    je .Lfeed_ignore_escape
+    cmpl $0x20, %edi
+    jb .Lfeed_control
+    cmpl $0x7f, %edi
+    je .Lfeed_next
+    cmpl $1, %eax
+    je .Lfeed_escape
+    cmpl $2, %eax
+    je .Lfeed_csi
+    cmpl $7, %eax
+    je .Lfeed_charset_g0
+    cmpl $8, %eax
+    je .Lfeed_charset_g1
+    cmpl $9, %eax
+    je .Lfeed_hash
+    movl $0, term_state(%rip)
+    jmp .Lfeed_next
+.Lfeed_ground:
+    cmpl $0, term_utf_left(%rip)
+    jne .Lfeed_utf_cont
+    cmpl $0x20, %edi
+    jb .Lfeed_control
+    cmpl $0x7f, %edi
+    je .Lfeed_next
+    cmpl $0x80, %edi
+    jae .Lfeed_utf_lead
+    leaq -1(%r12), %rbx
+.Lfeed_ascii_scan:
+    cmpq %r13, %r12
+    jae .Lfeed_ascii_run
+    movzbl (%r12), %eax
+    subl $0x20, %eax
+    cmpl $0x5e, %eax
+    ja .Lfeed_ascii_run
+    incq %r12
+    jmp .Lfeed_ascii_scan
+.Lfeed_ascii_run:
+    movq %rbx, %rdi
+    movq %r12, %rsi
+    subq %rbx, %rsi
+    call term_print_ascii
+    jmp .Lfeed_next
+.Lfeed_control:
+    call term_control
+    jmp .Lfeed_next
+.Lfeed_utf_lead:
+    cmpl $0xc2, %edi
+    jb .Lfeed_replacement
+    cmpl $0xdf, %edi
+    jbe .Lfeed_utf_two
+    cmpl $0xef, %edi
+    jbe .Lfeed_utf_three
+    cmpl $0xf4, %edi
+    ja .Lfeed_replacement
+    andl $7, %edi
+    movl %edi, term_utf_cp(%rip)
+    movl $3, term_utf_left(%rip)
+    movl $0x10000, term_utf_min(%rip)
+    jmp .Lfeed_next
+.Lfeed_utf_two:
+    andl $31, %edi
+    movl %edi, term_utf_cp(%rip)
+    movl $1, term_utf_left(%rip)
+    movl $0x80, term_utf_min(%rip)
+    jmp .Lfeed_next
+.Lfeed_utf_three:
+    andl $15, %edi
+    movl %edi, term_utf_cp(%rip)
+    movl $2, term_utf_left(%rip)
+    movl $0x800, term_utf_min(%rip)
+    jmp .Lfeed_next
+.Lfeed_utf_cont:
+    movl %edi, %eax
+    andl $0xc0, %eax
+    cmpl $0x80, %eax
+    jne .Lfeed_utf_bad_cont
+    movl term_utf_cp(%rip), %eax
+    shll $6, %eax
+    andl $0x3f, %edi
+    orl %edi, %eax
+    movl %eax, term_utf_cp(%rip)
+    decl term_utf_left(%rip)
+    jnz .Lfeed_next
+    cmpl term_utf_min(%rip), %eax
+    jb .Lfeed_replacement
+    cmpl $0x10ffff, %eax
+    ja .Lfeed_replacement
+    cmpl $0xd800, %eax
+    jb .Lfeed_utf_emit
+    cmpl $0xdfff, %eax
+    jbe .Lfeed_replacement
+.Lfeed_utf_emit:
+    movl %eax, %edi
+    call term_put_cp
+    jmp .Lfeed_next
+.Lfeed_utf_bad_cont:
+    movl $0, term_utf_left(%rip)
+    decq %r12
+.Lfeed_replacement:
+    movl $0xfffd, %edi
+    call term_put_cp
+    jmp .Lfeed_next
+.Lfeed_escape:
+    movl $0, term_state(%rip)
+    cmpl $'[', %edi
+    je .Lfeed_csi_start
+    cmpl $']', %edi
+    je .Lfeed_osc_start
+    cmpl $'P', %edi
+    je .Lfeed_ignore_start
+    cmpl $'^', %edi
+    je .Lfeed_ignore_start
+    cmpl $'_', %edi
+    je .Lfeed_ignore_start
+    cmpl $'X', %edi
+    je .Lfeed_ignore_start
+    cmpl $'(', %edi
+    je .Lfeed_g0_start
+    cmpl $')', %edi
+    je .Lfeed_g1_start
+    cmpl $'#', %edi
+    je .Lfeed_hash_start
+    cmpl $'7', %edi
+    je .Lfeed_save
+    cmpl $'8', %edi
+    je .Lfeed_restore
+    cmpl $'D', %edi
+    je .Lfeed_lf
+    cmpl $'E', %edi
+    je .Lfeed_nel
+    cmpl $'M', %edi
+    je .Lfeed_ri
+    cmpl $'c', %edi
+    je .Lfeed_reset
+    jmp .Lfeed_next
+.Lfeed_csi_start:
+    movl $2, term_state(%rip)
+    movl $0, term_csi_count(%rip)
+    movl $0, term_csi_private(%rip)
+    movl $0, term_csi_invalid(%rip)
+    movl $0, term_csi_colon(%rip)
+    leaq term_csi(%rip), %rdi
+    movl $16, %ecx
+    xorl %eax, %eax
+    rep stosq
+    jmp .Lfeed_next
+.Lfeed_osc_start:
+    movl $3, term_state(%rip)
+    movl $0, term_osc_len(%rip)
+    movl $0, term_osc_overflow(%rip)
+    jmp .Lfeed_next
+.Lfeed_ignore_start:
+    movl $5, term_state(%rip)
+    jmp .Lfeed_next
+.Lfeed_g0_start:
+    movl $7, term_state(%rip)
+    jmp .Lfeed_next
+.Lfeed_g1_start:
+    movl $8, term_state(%rip)
+    jmp .Lfeed_next
+.Lfeed_hash_start:
+    movl $9, term_state(%rip)
+    jmp .Lfeed_next
+.Lfeed_save:
+    call term_save_cursor
+    jmp .Lfeed_next
+.Lfeed_restore:
+    call term_restore_cursor
+    jmp .Lfeed_next
+.Lfeed_nel:
+    movl $0, term_cursor_x(%rip)
+.Lfeed_lf:
+    call term_lf
+    jmp .Lfeed_next
+.Lfeed_ri:
+    call term_reverse_index
+    jmp .Lfeed_next
+.Lfeed_reset:
+    call term_reset
+    jmp .Lfeed_next
+.Lfeed_charset_g0:
+    xorl %eax, %eax
+    cmpl $'0', %edi
+    sete %al
+    movl %eax, term_g0(%rip)
+    cmpl $0, term_shift(%rip)
+    jne .Lfeed_charset_done
+    movl %eax, term_charset(%rip)
+    jmp .Lfeed_charset_done
+.Lfeed_charset_g1:
+    xorl %eax, %eax
+    cmpl $'0', %edi
+    sete %al
+    movl %eax, term_g1(%rip)
+    cmpl $0, term_shift(%rip)
+    je .Lfeed_charset_done
+    movl %eax, term_charset(%rip)
+.Lfeed_charset_done:
+    movl $0, term_state(%rip)
+    jmp .Lfeed_next
+.Lfeed_hash:
+    movl $0, term_state(%rip)
+    cmpl $'8', %edi
+    jne .Lfeed_next
+    xorl %ebx, %ebx
+.Lfeed_alignment_row:
+    movl %ebx, %edi
+    call term_row
+    movl term_cols(%rip), %ecx
+.Lfeed_alignment_cell:
+    movq $'E', (%rax)
+    movl $0, 8(%rax)
+    movb $1, 22(%rax)
+    addq $24, %rax
+    decl %ecx
+    jnz .Lfeed_alignment_cell
+    incl %ebx
+    cmpl term_rows(%rip), %ebx
+    jb .Lfeed_alignment_row
+    call term_mark_all
+    jmp .Lfeed_next
+.Lfeed_csi:
+    cmpl $0x40, %edi
+    jb .Lfeed_csi_param
+    cmpl $0x7e, %edi
+    ja .Lfeed_csi_invalid
+    movl $0, term_state(%rip)
+    call term_csi_dispatch
+    jmp .Lfeed_next
+.Lfeed_csi_param:
+    cmpl $'0', %edi
+    jb .Lfeed_csi_separator
+    cmpl $'9', %edi
+    ja .Lfeed_csi_separator
+    movl term_csi_count(%rip), %edx
+    leaq term_csi(%rip), %rcx
+    movl (%rcx,%rdx,4), %eax
+    imull $10, %eax, %eax
+    leal -48(%rax,%rdi), %eax
+    cmpl $65535, %eax
+    ja .Lfeed_csi_invalid
+    movl %eax, (%rcx,%rdx,4)
+    jmp .Lfeed_next
+.Lfeed_csi_separator:
+    cmpl $':', %edi
+    jne .Lfeed_csi_semicolon
+    movl $1, term_csi_colon(%rip)
+    jmp .Lfeed_csi_new_param
+.Lfeed_csi_semicolon:
+    cmpl $';', %edi
+    je .Lfeed_csi_new_param
+    cmpl $'?', %edi
+    je .Lfeed_csi_private
+    cmpl $'>', %edi
+    je .Lfeed_csi_secondary
+    jmp .Lfeed_csi_invalid
+.Lfeed_csi_new_param:
+    cmpl $31, term_csi_count(%rip)
+    jae .Lfeed_csi_invalid
+    incl term_csi_count(%rip)
+    jmp .Lfeed_next
+.Lfeed_csi_private:
+    cmpl $0, term_csi_count(%rip)
+    jne .Lfeed_csi_invalid
+    cmpl $0, term_csi(%rip)
+    jne .Lfeed_csi_invalid
+    movl $1, term_csi_private(%rip)
+    jmp .Lfeed_next
+.Lfeed_csi_secondary:
+    movl $2, term_csi_private(%rip)
+    jmp .Lfeed_next
+.Lfeed_csi_invalid:
+    movl $1, term_csi_invalid(%rip)
+    jmp .Lfeed_next
+.Lfeed_osc:
+    cmpl $7, %edi
+    je .Lfeed_osc_end
+    cmpl $0x1b, %edi
+    je .Lfeed_osc_esc
+    cmpl $0x18, %edi
+    je .Lfeed_string_cancel
+    cmpl $0x1a, %edi
+    je .Lfeed_string_cancel
+    cmpl $0x20, %edi
+    jb .Lfeed_next
+    cmpl $0x7f, %edi
+    je .Lfeed_next
+    movl term_osc_len(%rip), %eax
+    cmpl $4095, %eax
+    jae .Lfeed_osc_full
+    leaq term_osc(%rip), %rdx
+    movb %dil, (%rdx,%rax)
+    incl term_osc_len(%rip)
+    jmp .Lfeed_next
+.Lfeed_osc_full:
+    movl $1, term_osc_overflow(%rip)
+    jmp .Lfeed_next
+.Lfeed_osc_esc:
+    movl $4, term_state(%rip)
+    jmp .Lfeed_next
+.Lfeed_osc_escape:
+    cmpl $'\\', %edi
+    je .Lfeed_osc_end
+    movl $1, term_state(%rip)
+    decq %r12
+    jmp .Lfeed_next
+.Lfeed_osc_end:
+    movl $0, term_state(%rip)
+    call term_osc_dispatch
+    jmp .Lfeed_next
+.Lfeed_ignore:
+    cmpl $0x1b, %edi
+    je .Lfeed_ignore_esc
+    cmpl $0x18, %edi
+    je .Lfeed_string_cancel
+    cmpl $0x1a, %edi
+    je .Lfeed_string_cancel
+    jmp .Lfeed_next
+.Lfeed_ignore_esc:
+    movl $6, term_state(%rip)
+    jmp .Lfeed_next
+.Lfeed_ignore_escape:
+    cmpl $'\\', %edi
+    je .Lfeed_string_cancel
+    cmpl $0x1b, %edi
+    je .Lfeed_next
+    movl $5, term_state(%rip)
+    jmp .Lfeed_next
+.Lfeed_string_cancel:
+    movl $0, term_state(%rip)
+    jmp .Lfeed_next
+.Lfeed_done:
+    cmpl $0, term_rows(%rip)
+    je .Lfeed_pop
+    movl term_cursor_y(%rip), %eax
+    leaq term_dirty(%rip), %rdx
+    movb $1, (%rdx,%rax)
+.Lfeed_pop:
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    ret
+
+.global term_finish
+term_finish:
+    cmpl $0, term_utf_left(%rip)
+    je .Lfinish_done
+    movl $0, term_utf_left(%rip)
+    movl $0xfffd, %edi
+    jmp term_put_cp
+.Lfinish_done:
+    ret

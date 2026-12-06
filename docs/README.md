@@ -29,6 +29,7 @@ revision and executable they tested; release notes identify published behavior.
 | Reference | Contents |
 | --- | --- |
 | [Architecture](architecture.md) | Terminal model, libraries and resource ownership |
+| [Linux assembly runtime](assembly.md) | ASMR build, direct system calls/X11, supported features and migration limits |
 | [Dependency propagation](dependency-propagation.md) | Consumer ownership, source pins and open integration handoffs |
 | [Default-branch source validation](reports/default-branch-sources-20261121/README.zh-CN.md) | Git dependency sources, shared Cargo outputs, plugins and runtime reload |
 | [Bounded search navigation](reports/search-navigation-20261121/README.zh-CN.md) | Search cache limits, paired navigation measurements and exact-pixel input checks |
@@ -48,6 +49,7 @@ These reports retain the source, executable and environment used for each run.
 
 | Area | Record |
 | --- | --- |
+| Assembly preview | [2026-12-06 build, VT throughput and GUI acceptance](benchmarks/assembly-20261206/report.zh-CN.md) |
 | SSH multiplexing | [Persistent sessions and frame measurements](reports/ssh-mux-20261121/README.zh-CN.md) |
 | X11 rendering | [GPU text and complete frames](reports/x11-gpu-20261119/report.zh-CN.md) |
 | Native Wayland | [Single-window acceptance](measurements/native-wayland-2026-11-19/README.md) |
