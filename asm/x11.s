@@ -2,11 +2,13 @@
 # X11 resources (including the core font) live in the display server.
 # Wire layouts follow the X Consortium X11 protocol specification.
 .include "asm/x11.inc"
+.equ X11_OUT_CAP, 1048576
 
 .section .text
 .globl x11_open, x11_close, x11_render, x11_handle
 .extern term_cols, term_rows, term_cursor_x, term_cursor_y, term_dirty
 .extern term_cursor_visible, term_modes, term_title, term_view_row, term_view_offset
+.extern term_cell_utf8, term_view_row_wrapped
 
 # Bounded C-string length: rdi -> rax; -EINVAL for >4095 bytes.
 .Lstrlen:
@@ -79,7 +81,11 @@
     pop %r12
     ret
 
+# Before mapping, synchronous query setup uses the bounded wait helper. After
+# mapping, all writes are nonblocking and POLLOUT drives queued progress.
 .Lflush:
+    cmpl $0,.Llive(%rip)
+    jne .Lflush_async
     push %r12
     mov .Lout_used(%rip),%r12d
     test %r12d,%r12d
@@ -93,20 +99,66 @@
 1:  xor %eax,%eax
 2:  pop %r12
     ret
+.Lflush_async:
+1:  mov .Lout_used(%rip),%edx
+    sub .Lout_pos(%rip),%edx
+    jz 3f
+    mov $44,%eax
+    mov x11_fd(%rip),%edi
+    lea .Lout(%rip),%rsi
+    mov .Lout_pos(%rip),%ecx
+    add %rcx,%rsi
+    mov $0x4040,%r10d
+    xor %r8d,%r8d
+    xor %r9d,%r9d
+    syscall
+    test %rax,%rax
+    jg 2f
+    cmp $-4,%rax
+    je 1b
+    cmp $-11,%rax
+    jne 4f
+    orl $4,x11_wanted_events(%rip)
+    xor %eax,%eax
+    ret
+2:  add %eax,.Lout_pos(%rip)
+    jmp 1b
+3:  movl $0,.Lout_used(%rip)
+    movl $0,.Lout_pos(%rip)
+    andl $-5,x11_wanted_events(%rip)
+    xor %eax,%eax
+4:  ret
 
-# Append one complete request rdi/rsi. Every request is <=4096 bytes.
+# Append one complete bounded X request. Setup and asynchronous runtime share
+# the same sequence accounting; partial writes never duplicate a request.
 .Lemit:
     push %r12
     push %r13
     mov %rdi,%r12
     mov %rsi,%r13
+    cmp $65536,%esi
+    ja 8f
     mov .Lout_used(%rip),%eax
     add %esi,%eax
-    cmp $65536,%eax
+    cmp $X11_OUT_CAP,%eax
     jbe 1f
     call .Lflush
     test %rax,%rax
-    js 2f
+    js 9f
+    mov .Lout_pos(%rip),%eax
+    test %eax,%eax
+    jz 2f
+    lea .Lout(%rip),%rdi
+    lea (%rdi,%rax),%rsi
+    mov .Lout_used(%rip),%ecx
+    sub %eax,%ecx
+    mov %ecx,.Lout_used(%rip)
+    rep movsb
+    movl $0,.Lout_pos(%rip)
+2:  mov .Lout_used(%rip),%eax
+    add %r13d,%eax
+    cmp $X11_OUT_CAP,%eax
+    ja 7f
 1:  lea .Lout(%rip),%rdi
     mov .Lout_used(%rip),%eax
     add %rax,%rdi
@@ -115,8 +167,15 @@
     rep movsb
     add %r13d,.Lout_used(%rip)
     incw .Lsequence(%rip)
-    xor %eax,%eax
-2:  pop %r13
+    cmpl $0,.Llive(%rip)
+    je 3f
+    orl $4,x11_wanted_events(%rip)
+3:  xor %eax,%eax
+    jmp 9f
+7:  mov $-11,%rax
+    jmp 9f
+8:  mov $-7,%rax
+9:  pop %r13
     pop %r12
     ret
 
@@ -461,6 +520,24 @@
     and $7,%eax
     cmp $7,%eax
     jne 8f
+    movzwl 18(%rbx),%eax
+    shl $2,%eax
+    cmp $4096,%eax
+    jb 8f
+    cmp $65536,%eax
+    jbe 101f
+    mov $65536,%eax
+101: mov %eax,.Limage_limit(%rip)
+    movl $0,.Limage_format_ok(%rip)
+    movzbl 22(%rbx),%eax
+    mov %eax,.Limage_byte_order(%rip)
+    movzwl 16(%rbx),%eax
+    add $3,%eax
+    and $-4,%eax
+    lea 32(%rbx,%rax),%rax
+    mov %rax,.Limage_formats(%rip)
+    movzbl 21(%rbx),%eax
+    mov %eax,.Limage_formats_count(%rip)
     movzbl 26(%rbx),%eax
     mov %eax,.Lkey_min(%rip)
     movzbl 27(%rbx),%edx
@@ -502,13 +579,33 @@
     je 3f
     cmp $32,%eax
     jne 8f
-3:  movzbl 39(%rbx),%r13d
+3:  cmpl $0,.Limage_byte_order(%rip)
+    jne 32f
+    mov .Limage_formats(%rip),%rdi
+    mov .Limage_formats_count(%rip),%ecx
+31: test %ecx,%ecx
+    jz 32f
+    movzbl (%rdi),%eax
+    cmp .Ldepth(%rip),%eax
+    jne 311f
+    cmpb $32,1(%rdi)
+    jne 311f
+    cmpb $32,2(%rdi)
+    jne 311f
+    movl $1,.Limage_format_ok(%rip)
+311: add $8,%rdi
+    dec %ecx
+    jmp 31b
+32: movl $0,.Largb_visual(%rip)
+    movl $0,.Lroot_visual_valid(%rip)
+    movzbl 39(%rbx),%r13d
     add $40,%rbx
 4:  test %r13d,%r13d
-    jz 8f
+    jz .Lsetup_visuals_done
     lea 8(%rbx),%rax
     cmp %r12,%rax
     ja 8f
+    movzbl (%rbx),%r10d
     movzwl 2(%rbx),%r8d
     add $8,%rbx
 5:  test %r8d,%r8d
@@ -516,20 +613,33 @@
     lea 24(%rbx),%rax
     cmp %r12,%rax
     ja 8f
+    cmpb $4,4(%rbx)
+    jne 6f
+    cmpl $0x00ff0000,8(%rbx)
+    jne 6f
+    cmpl $0x0000ff00,12(%rbx)
+    jne 6f
+    cmpl $0x000000ff,16(%rbx)
+    jne 6f
     mov (%rbx),%eax
     cmp .Lvisual(%rip),%eax
+    jne 51f
+    movl $1,.Lroot_visual_valid(%rip)
+51: cmp $32,%r10d
     jne 6f
-    cmpb $4,4(%rbx)
-    jne 8f
-    cmpl $0x00ff0000,8(%rbx)
-    jne 8f
-    cmpl $0x0000ff00,12(%rbx)
-    jne 8f
-    cmpl $0x000000ff,16(%rbx)
-    jne 8f
+    mov %eax,.Largb_visual(%rip)
+6:  add $24,%rbx
+    dec %r8d
+    jmp 5b
+7:  dec %r13d
+    jmp 4b
+.Lsetup_visuals_done:
+    cmpl $0,.Lroot_visual_valid(%rip)
+    je 8f
     mov .Lrid_base(%rip),%eax
     or $1,%eax
     mov %eax,.Lwindow(%rip)
+    mov %eax,x11_window_id(%rip)
     mov .Lrid_base(%rip),%eax
     or $2,%eax
     mov %eax,.Lfont(%rip)
@@ -541,11 +651,6 @@
     mov %eax,.Lpixmap(%rip)
     xor %eax,%eax
     jmp 9f
-6:  add $24,%rbx
-    dec %r8d
-    jmp 5b
-7:  dec %r13d
-    jmp 4b
 8:  mov $-95,%rax
 9:  pop %r13
     pop %r12
@@ -837,6 +942,11 @@ x11_open:
     push %r14
     mov %rsi,%r12
     mov %rdx,%r13
+    movl $0,.Llive(%rip)
+    movl $0,.Lout_pos(%rip)
+    movl $1,x11_wanted_events(%rip)
+    movl $12,.Lpadding(%rip)
+    movl $24,.Lpadding_twice(%rip)
     movl $-1,x11_fd(%rip)
     movl $0,x11_last_error(%rip)
     movl $0,.Lout_used(%rip)
@@ -965,6 +1075,12 @@ x11_open:
     call .Lsetup_parse
     test %rax,%rax
     js .Lopen_fail
+    call .Lnative_init
+    test %rax,%rax
+    js .Lopen_core_font
+    call .Lchoose_argb
+    jmp .Lopen_fonts_ready
+.Lopen_core_font:
     mov x11_font_name(%rip),%rdi
     test %rdi,%rdi
     jnz 3f
@@ -981,24 +1097,43 @@ x11_open:
     js .Lopen_fail
     movl $0,x11_last_error(%rip)
 4:  call .Lfallback_font
+.Lopen_fonts_ready:
     call .Lkeyboard
     test %rax,%rax
     js .Lopen_fail
+    call .Lxkb_setup
     mov term_cols(%rip),%eax
     mov %eax,x11_cols(%rip)
     imul .Lcell_w(%rip),%eax
-    add $24,%eax
+    add .Lpadding_twice(%rip),%eax
     mov %eax,.Lwidth(%rip)
     mov term_rows(%rip),%eax
     mov %eax,x11_rows(%rip)
     imul .Lcell_h(%rip),%eax
-    add $24,%eax
+    add .Lpadding_twice(%rip),%eax
     mov %eax,.Lheight(%rip)
+    # A visual with an alpha channel needs its own matching colormap.
+    movl $0x0004004e,.Lrequest(%rip)
+    mov .Lrid_base(%rip),%eax
+    or $6,%eax
+    mov %eax,.Lcolormap(%rip)
+    mov %eax,.Lrequest+4(%rip)
+    mov .Lroot(%rip),%eax
+    mov %eax,.Lrequest+8(%rip)
+    mov .Lvisual(%rip),%eax
+    mov %eax,.Lrequest+12(%rip)
+    lea .Lrequest(%rip),%rdi
+    mov $16,%esi
+    call .Lemit
+    test %rax,%rax
+    js .Lopen_fail
     lea .Lrequest(%rip),%rdi
     xor %eax,%eax
-    mov $40,%ecx
+    mov $48,%ecx
     rep stosb
-    movl $0x000a0001,.Lrequest(%rip)
+    movl $0x000c0001,.Lrequest(%rip)
+    mov .Ldepth(%rip),%eax
+    mov %al,.Lrequest+1(%rip)
     mov .Lwindow(%rip),%eax
     mov %eax,.Lrequest+4(%rip)
     mov .Lroot(%rip),%eax
@@ -1008,11 +1143,18 @@ x11_open:
     mov .Lheight(%rip),%eax
     mov %ax,.Lrequest+18(%rip)
     movw $1,.Lrequest+22(%rip)
-    movl $0x802,.Lrequest+28(%rip)
-    movl $0x161a23,.Lrequest+32(%rip)
-    movl $0x62804f,.Lrequest+36(%rip)
+    mov .Lvisual(%rip),%eax
+    mov %eax,.Lrequest+24(%rip)
+    movl $0x280a,.Lrequest+28(%rip)
+    mov frontend_background(%rip),%eax
+    or $0xff000000,%eax
+    mov %eax,.Lrequest+32(%rip)
+    movl $0,.Lrequest+36(%rip)
+    movl $0x62804f,.Lrequest+40(%rip)
+    mov .Lcolormap(%rip),%eax
+    mov %eax,.Lrequest+44(%rip)
     lea .Lrequest(%rip),%rdi
-    mov $40,%esi
+    mov $48,%esi
     call .Lemit
     test %rax,%rax
     js .Lopen_fail
@@ -1027,8 +1169,14 @@ x11_open:
     mov .Lfont(%rip),%eax
     mov %eax,.Lrequest+24(%rip)
     movl $0,.Lrequest+28(%rip)
-    lea .Lrequest(%rip),%rdi
     mov $32,%esi
+    cmpl $0,.Lnative_raster(%rip)
+    je 41f
+    movl $0x00070037,.Lrequest(%rip)
+    movl $0x1000c,.Lrequest+12(%rip)
+    movl $0,.Lrequest+24(%rip)
+    mov $28,%esi
+41: lea .Lrequest(%rip),%rdi
     call .Lemit
     lea .Latom_protocols_name(%rip),%rdi
     call .Latom
@@ -1097,20 +1245,24 @@ x11_open:
     movl $0x150,.Lhints(%rip)
     mov .Lcell_w(%rip),%eax
     mov %eax,.Lhints+36(%rip)
-    add $24,%eax
+    add .Lpadding_twice(%rip),%eax
     mov %eax,.Lhints+20(%rip)
     mov .Lcell_h(%rip),%eax
     mov %eax,.Lhints+40(%rip)
-    add $24,%eax
+    add .Lpadding_twice(%rip),%eax
     mov %eax,.Lhints+24(%rip)
-    movl $24,.Lhints+60(%rip)
-    movl $24,.Lhints+64(%rip)
+    mov .Lpadding_twice(%rip),%eax
+    mov %eax,.Lhints+60(%rip)
+    mov %eax,.Lhints+64(%rip)
     mov $40,%edi
     mov $41,%esi
     mov $32,%edx
     mov $18,%ecx
     lea .Lhints(%rip),%r8
     call .Lproperty
+    call .Lappearance_setup
+    test %rax,%rax
+    js .Lopen_fail
     movl $0x00020008,.Lrequest(%rip)
     mov .Lwindow(%rip),%eax
     mov %eax,.Lrequest+4(%rip)
@@ -1122,6 +1274,8 @@ x11_open:
     js .Lopen_fail
     movl $-1,.Lold_cursor_y(%rip)
     movl $1,.Lforce_redraw(%rip)
+    movl $1,.Llive(%rip)
+    call .Lui_hooks
     mov x11_fd(%rip),%eax
     jmp .Lopen_done
 .Lopen_auth_fail:
@@ -1141,12 +1295,20 @@ x11_open:
     ret
 
 x11_close:
+    call .Lui_hooks_clear
+    movl $0,.Lpaste_state(%rip)
+    call .Lclip_api_tick
+    call .Limage_release
+    movl $0,.Llive(%rip)
+    movl $0,.Lout_pos(%rip)
+    movl $1,x11_wanted_events(%rip)
     mov x11_fd(%rip),%edi
     cmp $0,%edi
     jl 1f
     mov $3,%eax
     syscall
 1:  movl $-1,x11_fd(%rip)
+    movq $0,x11_window_id(%rip)
     movl $0,x11_pending(%rip)
     movl $0,.Lout_used(%rip)
     movl $0,.Lin_used(%rip)
@@ -1624,7 +1786,16 @@ x11_render:
     call .Ltitle_check
     test %rax,%rax
     js .Lrender_done
+    cmpl $0,.Lnative_raster(%rip)
+    je 101f
+    cmpl $0,.Limage_state(%rip)
+    jne 102f
     call .Lresize_pixmap
+    test %rax,%rax
+    js .Lrender_done
+102: call .Limage_frame
+    jmp .Lrender_done
+101: call .Lresize_pixmap
     test %rax,%rax
     js .Lrender_done
     # A moved or hidden cursor damages its previous row and its current row.
@@ -1704,9 +1875,15 @@ x11_render:
 
 # Append one complete input encoding (space is reserved before each event).
 .Lappend:
-    mov x11_input_len(%rip),%eax
+    cmpl $0,frontend_read_only(%rip)
+    je 1f
+    xor %eax,%eax
+    ret
+1:  mov x11_input_len(%rip),%eax
     lea (%rax,%rsi),%edx
     cmp $4096,%edx
+    ja 2f
+    cmp x11_input_budget(%rip),%edx
     ja 2f
     mov %edx,x11_input_len(%rip)
     mov %rsi,%rcx
@@ -1863,34 +2040,88 @@ x11_render:
     push %rbx
     push %r12
     push %r13
+    push %r14
+    mov %rdi,%r14
     movzwl 28(%rdi),%r13d
     mov %r13d,.Lkey_state(%rip)
     movzbl 1(%rdi),%eax
-    shl $5,%eax
+    lea .Lkeys_down(%rip),%rdx
+    movzbl (%rdx,%rax),%ecx
+    inc %ecx
+    cmp $2,%ecx
+    jbe 101f
+    mov $2,%ecx
+101: movb $1,(%rdx,%rax)
+    movzbl (%rdi),%esi
+    test $128,%esi
+    jz 102f
+    mov $1,%ecx # XSendEvent has no server-managed physical repeat state.
+102: and $127,%esi
+    cmp $3,%esi
+    jne 103f
+    movb $0,(%rdx,%rax)
+    xor %ecx,%ecx
+103: mov %ecx,.Lkey_action(%rip)
+    cmpl $0,.Lxkb_ready(%rip)
+    je 104f
+    mov %r13d,%edi
+    and $255,%edi
+    xor %esi,%esi
+    xor %edx,%edx
+    mov %r13d,%ecx
+    shr $13,%ecx
+    and $3,%ecx
+    call xkb_update
+    movzbl 1(%r14),%edi
+    sub $8,%edi
+    call xkb_key
+    mov %eax,%ebx
+    mov %edx,.Lkey_unicode(%rip)
+    mov %ecx,.Lkey_mods(%rip)
+    mov xkb_base_unicode(%rip),%eax
+    mov %eax,frontend_key_base(%rip)
+    mov xkb_shifted_unicode(%rip),%eax
+    mov %eax,frontend_key_shifted(%rip)
+    movl $0,frontend_key_physical(%rip)
+    mov %ecx,%edx
+    jmp .Lkey_shortcuts
+104: shl $5,%eax
     lea .Lkeymap(%rip),%r12
     add %rax,%r12
-    xor %ebx,%ebx
+    mov %r13d,%ebx
+    shr $13,%ebx
+    and $3,%ebx
+    shl $1,%ebx
     mov .Lgroup_mask(%rip),%eax
     test %r13d,%eax
     jz 1f
     cmpl $0,8(%r12)
     je 1f
     mov $2,%ebx
-1:  test $1,%r13d
-    jz 11f
+1:  mov (%r12,%rbx,4),%edi
+    call xkb_keysym_unicode
+    mov %eax,frontend_key_base(%rip)
+    mov 4(%r12,%rbx,4),%edi
+    test %edi,%edi
+    jnz 11f
+    mov (%r12,%rbx,4),%edi
+    call xkb_keysym_upper
+    mov %eax,%edi
+11: call xkb_keysym_unicode
+    mov %eax,frontend_key_shifted(%rip)
+    movl $0,frontend_key_physical(%rip)
+    test $1,%r13d
+    jz 12f
     inc %ebx
-11: mov (%r12,%rbx,4),%eax
+12: mov (%r12,%rbx,4),%eax
     test %eax,%eax
     jnz 2f
     and $-2,%ebx
     mov (%r12,%rbx,4),%eax
     test $1,%r13d
     jz 2f
-    cmp $97,%eax
-    jb 2f
-    cmp $122,%eax
-    ja 2f
-    sub $32,%eax
+    mov %eax,%edi
+    call xkb_keysym_upper
 2:  mov .Lnumlock_mask(%rip),%edx
     test %r13d,%edx
     jz 3f
@@ -1906,224 +2137,52 @@ x11_render:
     mov %edx,%eax
 3:  test $2,%r13d
     jz 4f
-    cmp $97,%eax
-    jb 31f
-    cmp $122,%eax
-    ja 4f
-    sub $32,%eax
+    mov %eax,%edi
+    test $1,%r13d
+    jnz 31f
+    call xkb_keysym_upper
     jmp 4f
-31: test $1,%r13d
-    jz 4f
-    cmp $65,%eax
-    jb 4f
-    cmp $90,%eax
-    ja 4f
-    add $32,%eax
-4:  mov %r13d,%edx
-    and $13,%edx
-    cmp $5,%edx
-    jne 40f
-    cmp $67,%eax
-    je .Lkey_copy
-    cmp $99,%eax
-    je .Lkey_copy
-    cmp $86,%eax
-    je .Lkey_paste
-    cmp $118,%eax
-    je .Lkey_paste
-40: # Translate keypad variants to the ordinary protocol key.
-    cmp $0xffb0,%eax
-    jb 41f
-    cmp $0xffb9,%eax
-    ja 41f
-    sub $0xff80,%eax
-    jmp 5f
-41: cmp $0xff95,%eax
-    jb 42f
-    cmp $0xff9f,%eax
-    ja 42f
-    lea .Lkeypad_navigation(%rip),%rdx
-    sub $0xff95,%eax
-    mov (%rdx,%rax,4),%eax
-    jmp 5f
-42: cmp $0xff8d,%eax
-    jne 43f
-    mov $0xff0d,%eax
-43: cmp $0xffaa,%eax
-    jb 5f
-    cmp $0xffaf,%eax
-    ja 5f
-    sub $0xff80,%eax
-5:  cmp $0xff08,%eax
-    je .Lkey_backspace
-    cmp $0xff09,%eax
-    je .Lkey_tab
-    cmp $0xfe20,%eax
-    je .Lkey_backtab
-    cmp $0xff0d,%eax
-    je .Lkey_return
-    cmp $0xff1b,%eax
-    je .Lkey_escape
-    cmp $0xff51,%eax
-    je .Lkey_left
-    cmp $0xff52,%eax
-    je .Lkey_up
-    cmp $0xff53,%eax
-    je .Lkey_right
-    cmp $0xff54,%eax
-    je .Lkey_down
-    cmp $0xff50,%eax
-    je .Lkey_home
-    cmp $0xff57,%eax
-    je .Lkey_end
-    cmp $0xff63,%eax
-    je .Lkey_insert
-    cmp $0xffff,%eax
-    je .Lkey_delete
-    cmp $0xff55,%eax
-    je .Lkey_pageup
-    cmp $0xff56,%eax
-    je .Lkey_pagedown
-    cmp $0xffbe,%eax
-    jb 51f
-    cmp $0xffc9,%eax
-    jbe .Lkey_function
-51: cmp $0x01000000,%eax
-    jb 52f
-    sub $0x01000000,%eax
-    cmp $0x10ffff,%eax
-    ja .Lkey_done
-    jmp .Lkey_printable
-52: cmp $0xff,%eax
-    ja .Lkey_done
-    test %eax,%eax
-    jz .Lkey_done
-.Lkey_printable:
-    mov %eax,%ebx
-    test $4,%r13d
-    jz 6f
-    cmp $32,%ebx
-    je 55f
-    cmp $63,%ebx
-    je 56f
-    cmp $64,%ebx
-    jb .Lkey_done
-    cmp $127,%ebx
-    ja .Lkey_done
-    and $31,%ebx
-    jmp 6f
-55: xor %ebx,%ebx
-    jmp 6f
-56: mov $127,%ebx
-6:  test $8,%r13d
-    jz 7f
-    mov $27,%eax
-    call .Lbyte
-7:  mov %ebx,%eax
-    call .Lutf8
-    jmp .Lkey_done
-.Lkey_backspace:
-    mov $127,%ebx
-    jmp 6b
-.Lkey_return:
-    mov $13,%ebx
-    jmp 6b
-.Lkey_escape:
-    mov $27,%ebx
-    jmp 6b
-.Lkey_tab:
+31: call xkb_keysym_lower
+4:  mov %eax,%ebx
+    mov %eax,%edi
+    call xkb_keysym_unicode
+    mov %eax,.Lkey_unicode(%rip)
+    xor %edx,%edx
     test $1,%r13d
-    jnz .Lkey_backtab
-    mov $9,%ebx
-    jmp 6b
-.Lkey_backtab:
-    lea .Lbacktab(%rip),%rdi
-    mov $3,%esi
-    call .Lappend
-    jmp .Lkey_done
-.Lkey_left:
-    mov $68,%eax
-    jmp .Lkey_nav
-.Lkey_up:
-    mov $65,%eax
-    jmp .Lkey_nav
-.Lkey_right:
-    mov $67,%eax
-    jmp .Lkey_nav
-.Lkey_down:
-    mov $66,%eax
-    jmp .Lkey_nav
-.Lkey_home:
-    mov $72,%eax
-    jmp .Lkey_nav
-.Lkey_end:
-    mov $70,%eax
-.Lkey_nav:
-    call .Lnavigation
-    jmp .Lkey_done
-.Lkey_insert:
-    mov $2,%eax
-    jmp .Lkey_tilde
-.Lkey_delete:
-    mov $3,%eax
-    jmp .Lkey_tilde
-.Lkey_pageup:
-    test $1,%r13d
-    jz 1f
-    mov term_rows(%rip),%eax
-    add %eax,x11_scroll_delta(%rip)
-    orl $X11_SCROLL,.Levent_flags(%rip)
-    jmp .Lkey_done
-1:  mov $5,%eax
-    jmp .Lkey_tilde
-.Lkey_pagedown:
-    test $1,%r13d
-    jz 1f
-    mov term_rows(%rip),%eax
-    sub %eax,x11_scroll_delta(%rip)
-    orl $X11_SCROLL,.Levent_flags(%rip)
-    jmp .Lkey_done
-1:  mov $6,%eax
-.Lkey_tilde:
-    call .Ltilde_key
-    jmp .Lkey_done
-.Lkey_function:
-    sub $0xffbe,%eax
-    cmp $4,%eax
-    jae 2f
-    add $80,%eax
-    mov %al,.Lkey_final(%rip)
-    call .Lmodifier
+    jz 41f
+    or $1,%edx
+41: test $8,%r13d
+    jz 42f
+    or $2,%edx
+42: test $4,%r13d
+    jz 43f
+    or $4,%edx
+43: test $64,%r13d
+    jz 44f
+    or $8,%edx
+44: test $2,%r13d
+    jz 45f
+    or $64,%edx
+45: mov .Lnumlock_mask(%rip),%eax
+    test %r13d,%eax
+    jz 46f
+    or $128,%edx
+46: mov %edx,.Lkey_mods(%rip)
+.Lkey_shortcuts:
+7:  mov %ebx,%edi
+    mov .Lkey_unicode(%rip),%esi
+    mov .Lkey_mods(%rip),%edx
+    mov .Lkey_action(%rip),%ecx
+    lea .Lkeybytes(%rip),%r8
+    mov $128,%r9d
+    call frontend_key
+    test %rax,%rax
+    jle 8f
     lea .Lkeybytes(%rip),%rdi
-    cmp $1,%edx
-    jne 1f
-    movw $0x4f1b,(%rdi)
-    mov .Lkey_final(%rip),%al
-    mov %al,2(%rdi)
-    mov $3,%esi
+    mov %eax,%esi
     call .Lappend
-    jmp .Lkey_done
-1:  movw $0x5b1b,(%rdi)
-    movw $0x3b31,2(%rdi)
-    add $48,%dl
-    mov %dl,4(%rdi)
-    mov .Lkey_final(%rip),%al
-    mov %al,5(%rdi)
-    mov $6,%esi
-    call .Lappend
-    jmp .Lkey_done
-2:  sub $4,%eax
-    lea .Lfunction_numbers(%rip),%rdx
-    movzbl (%rdx,%rax),%eax
-    call .Ltilde_key
-    jmp .Lkey_done
-.Lkey_copy:
-    call .Lcopy_clipboard
-    jmp .Lkey_done
-.Lkey_paste:
-    mov .Latom_clipboard(%rip),%edi
-    call .Lpaste_start
-.Lkey_done:
+8:  call .Lfrontend_action
+9:  pop %r14
     pop %r13
     pop %r12
     pop %rbx
@@ -2154,7 +2213,46 @@ x11_render:
     push %rbx
     push %r12
     push %r13
-    mov %rdi,%r12
+    mov %rdi,%rsi
+    lea .Lpointer_event_copy(%rip),%rdi
+    mov $4,%ecx
+    rep movsq
+    lea .Lpointer_event_copy(%rip),%r12
+    movzbl (%r12),%eax
+    and $127,%eax
+    sub $3,%eax
+    mov %eax,%edi
+    movzbl 1(%r12),%ecx
+    cmp $1,%edi
+    jne 1001f
+    cmp $4,%ecx
+    jb 1001f
+    cmp $5,%ecx
+    ja 1001f
+    mov $4,%edi
+    mov $9,%eax
+    lea (%rcx,%rcx),%edx
+    sub %edx,%eax
+    mov %eax,%ecx
+1001: movzwl 28(%r12),%eax
+    mov %eax,%r8d
+    and $5,%r8d
+    test $8,%eax
+    jz 1002f
+    or $2,%r8d
+1002: test $64,%eax
+    jz 1003f
+    or $8,%r8d
+1003: movswl 24(%r12),%esi
+    movswl 26(%r12),%edx
+    call frontend_pointer
+    test %eax,%eax
+    jnz 9f
+    mov frontend_pointer_x(%rip),%eax
+    mov %ax,24(%r12)
+    mov frontend_pointer_y(%rip),%eax
+    mov %ax,26(%r12)
+    mov %r12,%rdi
     call .Lselection_mouse
     test %eax,%eax
     jnz 9f
@@ -2173,6 +2271,8 @@ x11_render:
     ja 2f
     test $1,%r13d
     jnz 1f
+    cmpl $0,frontend_read_only(%rip)
+    jne 1f
     testl $28,term_modes(%rip)
     jnz 2f
 1:  mov $3,%eax
@@ -2183,7 +2283,9 @@ x11_render:
     add %eax,x11_scroll_delta(%rip)
     orl $X11_SCROLL,.Levent_flags(%rip)
     jmp 9f
-2:  test $1,%r13d
+2:  cmpl $0,frontend_read_only(%rip)
+    jne 9f
+    test $1,%r13d
     jnz 9f
     testl $28,term_modes(%rip)
     jz 9f
@@ -2225,7 +2327,7 @@ x11_render:
     add $16,%ebx
 42: mov %ebx,.Lmouse_button(%rip)
     movswl 24(%r12),%eax
-    sub $12,%eax
+    sub .Lpadding(%rip),%eax
     jns 43f
     xor %eax,%eax
 43: xor %edx,%edx
@@ -2236,7 +2338,7 @@ x11_render:
     mov term_cols(%rip),%eax
 44: mov %eax,.Lmouse_x(%rip)
     movswl 26(%r12),%eax
-    sub $12,%eax
+    sub .Lpadding(%rip),%eax
     jns 45f
     xor %eax,%eax
 45: xor %edx,%edx
@@ -2306,13 +2408,22 @@ x11_render:
     movzwl 20(%rdi),%eax
     test %eax,%eax
     jz 9f
-    mov %eax,.Lwidth(%rip)
-    movzwl 22(%rdi),%eax
-    test %eax,%eax
+    movzwl 22(%rdi),%edx
+    test %edx,%edx
     jz 9f
-    mov %eax,.Lheight(%rip)
+    cmp .Lwidth(%rip),%eax
+    jne 100f
+    cmp .Lheight(%rip),%edx
+    je 9f
+100: mov %eax,.Lwidth(%rip)
+    mov %edx,.Lheight(%rip)
+    mov frontend_scene_invalidate@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz .Lconfigure_grid
+    call *%rax
+.Lconfigure_grid:
     mov .Lwidth(%rip),%eax
-    sub $24,%eax
+    sub .Lpadding_twice(%rip),%eax
     jg 1f
     mov $1,%eax
 1:  xor %edx,%edx
@@ -2328,7 +2439,7 @@ x11_render:
     mov %eax,x11_cols(%rip)
     orl $X11_RESIZE,.Levent_flags(%rip)
 4:  mov .Lheight(%rip),%eax
-    sub $24,%eax
+    sub .Lpadding_twice(%rip),%eax
     jg 5f
     mov $1,%eax
 5:  xor %edx,%edx
@@ -2358,7 +2469,16 @@ x11_handle:
     movl $0,x11_scroll_delta(%rip)
     movl $0,.Levent_flags(%rip)
     movl $0,x11_pending(%rip)
+    movl $0,.Loutput_blocked(%rip)
+    orl $1,x11_wanted_events(%rip)
+    call .Limage_progress
+    test %rax,%rax
+    js .Lhandle_close
+    call .Lflush
+    test %rax,%rax
+    js .Lhandle_close
     call .Lclipboard_tick
+    call .Lnative_tick
     call .Lpaste_drain
     cmpl $0,x11_fd(%rip)
     jl .Lhandle_close
@@ -2388,7 +2508,12 @@ x11_handle:
     mov %r12d,.Lin_used(%rip)
 .Lhandle_parse:
     xor %ebx,%ebx
-2:  mov %r12d,%eax
+.Lhandle_event_loop:
+    mov .Lout_used(%rip),%eax
+    sub .Lout_pos(%rip),%eax
+    cmp $X11_OUT_CAP-32768,%eax
+    ja .Lhandle_output_blocked
+    mov %r12d,%eax
     sub %ebx,%eax
     cmp $32,%eax
     jb .Lhandle_finish
@@ -2403,8 +2528,18 @@ x11_handle:
     je .Lhandle_variable
     cmp $35,%eax
     je .Lhandle_variable
+    cmp .Lxkb_event(%rip),%eax
+    je .Lhandle_xkb_event
+    cmp $34,%eax
+    je .Lhandle_mapping
     cmp $2,%eax
     je .Lhandle_key
+    cmp $3,%eax
+    je .Lhandle_key
+    cmp $9,%eax
+    je .Lhandle_focus
+    cmp $10,%eax
+    je .Lhandle_focus
     cmp $4,%eax
     je .Lhandle_mouse
     cmp $5,%eax
@@ -2439,21 +2574,69 @@ x11_handle:
     jb .Lhandle_finish
     cmpb $1,(%rdi)
     jne .Lhandle_next
+    push %rdi
+    call .Lxkb_reply
+    pop %rdi
+    test %eax,%eax
+    jnz .Lhandle_next
     call .Lpaste_reply
     jmp .Lhandle_next
+.Lhandle_xkb_event:
+    cmpb $1,1(%rdi)
+    ja .Lhandle_next
+.Lhandle_mapping:
+    call .Lxkb_changed
+    jmp .Lhandle_next
 .Lhandle_key:
+    cmpl $0,frontend_read_only(%rip)
+    jne 2f
     mov x11_input_budget(%rip),%eax
     sub x11_input_len(%rip),%eax
-    cmp $32,%eax
+    cmp $64,%eax
     jl .Lhandle_finish
-    call .Lkey_event
+2:  call .Lkey_event
+    jmp .Lhandle_next
+.Lhandle_focus:
+    cmpl $0,frontend_read_only(%rip)
+    jne 1001f
+    cmpl $0,term_focus_events(%rip)
+    je 1001f
+    mov x11_input_budget(%rip),%eax
+    sub x11_input_len(%rip),%eax
+    cmp $3,%eax
+    jb .Lhandle_finish
+1001: movzbl (%rdi),%eax
+    and $127,%eax
+    mov %eax,.Lfocus_event(%rip)
+    cmp $10,%eax
+    jne 1f
+    call frontend_input_reset
+    mov frontend_scene_blur@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz 1002f
+    call *%rax
+1002:
+    lea .Lkeys_down(%rip),%rdi
+    xor %eax,%eax
+    mov $32,%ecx
+    rep stosq
+1:  cmpl $0,term_focus_events(%rip)
+    je .Lhandle_next
+    lea .Lfocus_in(%rip),%rdi
+    cmpl $9,.Lfocus_event(%rip)
+    je 2f
+    lea .Lfocus_out(%rip),%rdi
+2:  mov $3,%esi
+    call .Lappend
     jmp .Lhandle_next
 .Lhandle_mouse:
+    cmpl $0,frontend_read_only(%rip)
+    jne 2f
     mov x11_input_budget(%rip),%eax
     sub x11_input_len(%rip),%eax
     cmp $32,%eax
     jl .Lhandle_finish
-    call .Lmouse_event
+2:  call .Lmouse_event
     jmp .Lhandle_next
 .Lhandle_redraw:
     movl $1,.Lforce_redraw(%rip)
@@ -2492,7 +2675,9 @@ x11_handle:
     call .Lselection_notify
 .Lhandle_next:
     add %r14d,%ebx
-    jmp 2b
+    cmpl $0,frontend_action(%rip)
+    jne .Lhandle_finish
+    jmp .Lhandle_event_loop
 .Lhandle_error:
     movzbl 1(%rdi),%eax
     cmp $3,%eax
@@ -2516,6 +2701,8 @@ x11_handle:
     orl $X11_CLOSE,.Levent_flags(%rip)
     movl $0,.Lin_used(%rip)
     jmp .Lhandle_done
+.Lhandle_output_blocked:
+    movl $1,.Loutput_blocked(%rip)
 .Lhandle_finish:
     sub %ebx,%r12d
     mov %r12d,.Lin_used(%rip)
@@ -2541,6 +2728,7 @@ x11_handle:
     jb .Lhandle_done
 2:  movl $1,x11_pending(%rip)
 .Lhandle_done:
+    call .Lclip_api_tick
     xor %eax,%eax
     cmpl $0,.Lpaste_state(%rip)
     setne %al
@@ -2549,11 +2737,23 @@ x11_handle:
     movzbl %dl,%edx
     or %edx,%eax
     mov %eax,x11_transfer_pending(%rip)
+    call .Limage_progress
+    test %rax,%rax
+    js 2f
     call .Lflush
     test %rax,%rax
     jns 1f
-    orl $X11_CLOSE,.Levent_flags(%rip)
-1:  mov .Levent_flags(%rip),%eax
+2:  orl $X11_CLOSE,.Levent_flags(%rip)
+1:  cmpl $0,.Loutput_blocked(%rip)
+    je 3f
+    cmpl $0,.Lout_used(%rip)
+    je 3f
+    andl $-2,x11_wanted_events(%rip)
+    movl $0,x11_pending(%rip)
+3:  cmpl $0,.Limage_state(%rip)
+    je 4f
+    orl $4,x11_wanted_events(%rip)
+4:  mov .Levent_flags(%rip),%eax
     pop %r14
     pop %r13
     pop %r12
@@ -2561,6 +2761,8 @@ x11_handle:
     ret
 
 .section .rodata
+.Lfocus_in: .ascii "\033[I"
+.Lfocus_out: .ascii "\033[O"
 .Ldisplay_default: .asciz ":0"
 .Ldisplay_localhost: .ascii "localhost:"
 .Ldisplay_loopback: .ascii "127.0.0.1:"
@@ -2605,6 +2807,17 @@ x11_last_error: .long 0
 x11_scroll_delta: .long 0
 .balign 8
 x11_font_name: .quad 0
+.globl x11_input_ptr, x11_backend
+x11_input_ptr: .quad x11_input
+.globl x11_wanted_events,x11_tick_ms
+x11_wanted_events: .long 1
+x11_tick_ms: .long 0
+.globl x11_window_id
+x11_window_id: .quad 0
+x11_backend:
+    .quad x11_open,x11_handle,x11_render,x11_close,x11_fd
+    .quad x11_clipboard_get,x11_clipboard_set,x11_clipboard_cancel
+    .quad x11_request_size,x11_activate
 
 .section .bss
 .balign 16
@@ -2692,15 +2905,29 @@ x11_input: .skip 4096
 .Ldraw_pixels: .skip 4
 .Lrequest_size: .skip 4
 .Lout_used: .skip 4
+.Lout_pos: .skip 4
+.Llive: .skip 4
+.Loutput_blocked: .skip 4
+.Lpadding: .skip 4
+.Lpadding_twice: .skip 4
+.Limage_byte_order: .skip 4
+.Limage_formats_count: .skip 4
+.balign 8
+.Limage_formats: .skip 8
 .Lin_used: .skip 4
 .Ltitle_cache: .skip 256
-.Lkeybytes: .skip 64
+.Lkeybytes: .skip 128
+.Lkeys_down: .skip 256
+.Lkey_action: .skip 4
+.Lkey_unicode: .skip 4
+.Lkey_mods: .skip 4
+.Lfocus_event: .skip 4
 .Ldraw_chars: .skip 512
 .balign 16
 .Lrequest: .skip 4096
 .Lkeymap: .skip 8192
 .Lauthbuf: .skip 65536
-.Lout: .skip 65536
+.Lout: .skip X11_OUT_CAP
 .Lin: .skip 65536
 .Lreplybuf: .skip 262144
 
@@ -2767,7 +2994,7 @@ x11_input: .skip 4096
 # Return a clamped linear visible-cell index for an input event.
 .Lcell_position:
     movswl 24(%rdi),%eax
-    sub $12,%eax
+    sub .Lpadding(%rip),%eax
     jns 1f
     xor %eax,%eax
 1:  xor %edx,%edx
@@ -2778,7 +3005,7 @@ x11_input: .skip 4096
     dec %eax
 2:  mov %eax,%r8d
     movswl 26(%rdi),%eax
-    sub $12,%eax
+    sub .Lpadding(%rip),%eax
     jns 3f
     xor %eax,%eax
 3:  xor %edx,%edx
@@ -2797,6 +3024,8 @@ x11_input: .skip 4096
     mov %rdi,%r12
     movzbl (%rdi),%ebx
     and $127,%ebx
+    cmpl $0,frontend_read_only(%rip)
+    jne 1f
     testl $28,term_modes(%rip)
     jz 1f
     testw $1,28(%rdi)
@@ -2839,6 +3068,8 @@ x11_input: .skip 4096
     jne 7f
     movl $0,.Lselection_drag(%rip)
     call .Lextract_selection
+    test %rax,%rax
+    js 7f
     mov $1,%edi
     call .Lown_selection
     movl $1,.Lown_primary(%rip)
@@ -2851,7 +3082,8 @@ x11_input: .skip 4096
     pop %rbx
     ret
 
-# At most 512*256 cells * three 4-byte scalars + 256 newlines <2MiB.
+# Cluster-aware extraction with an explicit 4MiB bound; oversized selections
+# fail atomically rather than exposing a partial grapheme or truncating silently.
 .Lextract_selection:
     push %rbx
     push %r12
@@ -2872,13 +3104,24 @@ x11_input: .skip 4096
 1:  mov %r12d,%edi
     call term_view_row
     mov %rax,%r13
+    mov %r12d,%edi
+    call term_view_wrap_columns
+    mov %eax,.Lselection_row_wrap(%rip)
     mov .Lselection_first_x(%rip),%ebx
     mov term_cols(%rip),%r14d
-    dec %r14d
+    test %eax,%eax
+    jz 101f
+    cmp %eax,%r14d
+    cmova %eax,%r14d
+101: dec %r14d
     cmp .Lselection_last_y(%rip),%r12d
     jne 2f
-    mov .Lselection_last_x(%rip),%r14d
-2:  cmp %ebx,%r14d
+    mov .Lselection_last_x(%rip),%eax
+    cmp %eax,%r14d
+    cmova %eax,%r14d
+2:  cmpl $0,.Lselection_row_wrap(%rip)
+    jne 3f
+22: cmp %ebx,%r14d
     jl 4f
     imul $24,%r14,%rax
     lea (%r13,%rax),%rdi
@@ -2889,45 +3132,52 @@ x11_input: .skip 4096
     jz 21f
     cmp $32,%eax
     jne 3f
+    testw $0x8000,20(%rdi)
+    jnz 3f
     cmpq $0,4(%rdi)
     jne 3f
 21: dec %r14d
-    jmp 2b
+    jmp 22b
 3:  cmp %r14d,%ebx
     jg 4f
     imul $24,%rbx,%rax
-    lea (%r13,%rax),%r9
-    cmpb $0,22(%r9)
+    lea (%r13,%rax),%rdi
+    cmpb $0,22(%rdi)
     je 31f
-    mov (%r9),%eax
-    test %eax,%eax
-    jnz 301f
-    mov $32,%eax
-301: mov %r15,%rdi
-    call .Lencode_scalar
-    mov 4(%r9),%eax
-    test %eax,%eax
-    jz 302f
-    call .Lencode_scalar
-302: mov 8(%r9),%eax
-    test %eax,%eax
-    jz 303f
-    call .Lencode_scalar
-303: mov %rdi,%r15
+    lea .Lselection_text+4194304(%rip),%rdx
+    sub %r15,%rdx
+    cmp $256,%rdx
+    jb 8f
+    mov %r15,%rsi
+    call term_cell_utf8
+    test %rax,%rax
+    js 8f
+    add %rax,%r15
 31: inc %ebx
     jmp 3b
 4:  cmp .Lselection_last_y(%rip),%r12d
     je 5f
+    mov %r12d,%edi
+    call term_view_row_wrapped
+    test %eax,%eax
+    jnz 41f
+    lea .Lselection_text+4194304(%rip),%rax
+    cmp %rax,%r15
+    jae 8f
     movb $10,(%r15)
     inc %r15
-    inc %r12d
+41: inc %r12d
     movl $0,.Lselection_first_x(%rip)
     jmp 1b
 5:  lea .Lselection_text(%rip),%rax
     sub %rax,%r15
     mov %r15d,.Lselection_length(%rip)
     xor %eax,%eax
-    pop %r15
+    jmp 9f
+8:  movl $0,.Lselection_length(%rip)
+    movl $-7,x11_clipboard_status(%rip)
+    mov $-7,%rax
+9:  pop %r15
     pop %r14
     pop %r13
     pop %r12
@@ -2948,6 +3198,8 @@ x11_input: .skip 4096
     cmpl $0,.Lselection_valid(%rip)
     je 1f
     call .Lextract_selection
+    test %rax,%rax
+    js 1f
     lea .Lselection_text(%rip),%rsi
     lea .Lclipboard_text(%rip),%rdi
     mov .Lselection_length(%rip),%ecx
@@ -3145,6 +3397,11 @@ x11_input: .skip 4096
     jmp .Lemit
 
 .Lpaste_start:
+    cmpl $0,frontend_read_only(%rip)
+    je 101f
+    xor %eax,%eax
+    ret
+101:
     cmpl $0,.Lpaste_state(%rip)
     jne 2f
     cmpl $0,x11_paste_pending(%rip)
@@ -3162,7 +3419,8 @@ x11_input: .skip 4096
     movl $1,.Lpaste_state(%rip)
     call .Ltouch_paste
     jmp .Lconvert_selection
-2:  ret
+2:  mov $-11,%rax
+    ret
 
 .Lconvert_selection:
     movl $0x00060018,.Lrequest(%rip)
@@ -3301,7 +3559,7 @@ x11_input: .skip 4096
     jb 8f
     cmpl $1,4(%rbx)
     jb 8f
-    cmpl $2097152,32(%rbx)
+    cmpl $4194304,32(%rbx)
     ja 81f
     movl $4,.Lpaste_state(%rip)
     jmp 9f
@@ -3322,7 +3580,7 @@ x11_input: .skip 4096
     add %r12d,%eax
     add 12(%rbx),%eax
     jc 81f
-    cmp $2097152,%eax
+    cmp $4194304,%eax
     ja 81f
     test %r12d,%r12d
     jnz 4f
@@ -3339,7 +3597,7 @@ x11_input: .skip 4096
     jz 6f
     movzbl (%rsi),%eax
     inc %rsi
-    lea .Lpaste_text+2097152(%rip),%rdx
+    lea .Lpaste_text+4194304(%rip),%rdx
     sub %rdi,%rdx
     cmp $127,%eax
     jbe 411f
@@ -3359,7 +3617,7 @@ x11_input: .skip 4096
     jz 81f
 42: mov %al,(%rdi)
     inc %rdi
-43: lea .Lpaste_text+2097152(%rip),%rax
+43: lea .Lpaste_text+4194304(%rip),%rax
     cmp %rax,%rdi
     ja 81f
     dec %r13d
@@ -3397,6 +3655,8 @@ x11_input: .skip 4096
 # Normalize textual paste in place and prevent embedded control sequences from
 # closing bracketed paste. Tab and line-feed remain ordinary textual content.
 .Lpaste_ready:
+    cmpl $0,.Lclip_api_active(%rip)
+    jne .Lclip_api_ready
     lea .Lpaste_text(%rip),%rsi
     mov %rsi,%rdi
     mov .Lpaste_length(%rip),%ecx
@@ -3443,7 +3703,14 @@ x11_input: .skip 4096
 .Lpaste_drain:
     push %rbx
     push %r12
-    cmpl $0,x11_paste_pending(%rip)
+    cmpl $0,frontend_read_only(%rip)
+    je 101f
+    movl $0,x11_paste_pending(%rip)
+    movl $0,.Lpaste_length(%rip)
+    movl $0,.Lpaste_offset(%rip)
+    movl $0,.Lpaste_state(%rip)
+    jmp 9f
+101: cmpl $0,x11_paste_pending(%rip)
     je 9f
     mov x11_input_budget(%rip),%ebx
     sub $44,%ebx
@@ -3494,6 +3761,7 @@ x11_input: .skip 4096
 .Lselection_lo: .skip 4
 .Lselection_hi: .skip 4
 .Lselection_first_x: .skip 4
+.Lselection_row_wrap: .skip 4
 .Lselection_last_y: .skip 4
 .Lselection_last_x: .skip 4
 .Lselection_length: .skip 4
@@ -3525,10 +3793,10 @@ x11_input: .skip 4096
 .Lpaste_sequence: .skip 2
 .balign 16
 .Lclip_request: .skip 16416
-.Lselection_text: .skip 2097152
-.Lclipboard_text: .skip 2097152
-.Lsend_text: .skip 2097152
-.Lpaste_text: .skip 2097152
+.Lselection_text: .skip 4194304
+.Lclipboard_text: .skip 4194304
+.Lsend_text: .skip 4194304
+.Lpaste_text: .skip 4194304
 
 .section .text
 .Lclipboard_clock:
@@ -3582,3 +3850,192 @@ x11_input: .skip 4096
 .Lclipboard_timespec: .skip 16
 .Lpaste_deadline: .skip 8
 .Lsend_deadline: .skip 8
+
+.include "asm/x11_raster.inc"
+
+.include "asm/x11_xkb.inc"
+
+.include "asm/x11_clipboard_api.inc"
+
+.section .text
+.weak frontend_local_action
+.Lfrontend_action:
+    mov frontend_action(%rip),%edi
+    cmp $21,%edi
+    je 1f
+    cmp $22,%edi
+    je 2f
+    cmp $23,%edi
+    je 3f
+    cmp $24,%edi
+    je 4f
+    cmp $25,%edi
+    je 5f
+    cmp $33,%edi
+    je 8f
+    mov frontend_local_action@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz 9f
+    mov frontend_action_arg(%rip),%esi
+    xor %edx,%edx
+    call *%rax
+    test %eax,%eax
+    jnz 8f
+    ret
+1:  call .Lcopy_clipboard
+    jmp 8f
+2:  mov .Latom_clipboard(%rip),%edi
+    call .Lpaste_start
+    jmp 8f
+3:  mov $1,%edi
+    call .Lpaste_start
+    jmp 8f
+4:  mov term_rows(%rip),%eax
+    jmp 6f
+5:  mov term_rows(%rip),%eax
+    neg %eax
+6:  add %eax,x11_scroll_delta(%rip)
+    orl $X11_SCROLL,.Levent_flags(%rip)
+8:  movl $0,frontend_action(%rip)
+9:  ret
+
+.section .bss
+.balign 8
+.Lpointer_event_copy: .skip 32
+
+.include "asm/x11_appearance.inc"
+
+.section .text
+.weak frontend_ui_shutdown,frontend_scene_invalidate,frontend_scene_blur
+.Lui_hooks:
+    lea .Lui_wake(%rip),%rax
+    mov %rax,frontend_wake_hook(%rip)
+    lea .Lcopy_clipboard(%rip),%rax
+    mov %rax,frontend_copy_hook(%rip)
+    lea .Lui_paste(%rip),%rax
+    mov %rax,frontend_paste_hook(%rip)
+    lea x11_clipboard_set(%rip),%rax
+    mov %rax,frontend_set_clipboard_hook(%rip)
+    lea .Lui_selection_text(%rip),%rax
+    mov %rax,frontend_selection_text_hook(%rip)
+    ret
+.Lui_paste:
+    test %edi,%edi
+    jnz 1f
+    mov .Latom_clipboard(%rip),%edi
+    jmp .Lpaste_start
+1:  mov $1,%edi
+    jmp .Lpaste_start
+.Lui_selection_text:
+    cmpl $0,.Lselection_valid(%rip)
+    je 8f
+    push %rbx
+    push %r12
+    sub $8,%rsp
+    mov %rdi,%rbx
+    mov %rsi,%r12
+    call .Lextract_selection
+    test %rax,%rax
+    js 9f
+    mov .Lselection_length(%rip),%eax
+    cmp %r12,%rax
+    ja 7f
+    mov %rbx,%rdi
+    lea .Lselection_text(%rip),%rsi
+    mov %eax,%ecx
+    rep movsb
+    jmp 9f
+7:  mov $-28,%rax
+9:  add $8,%rsp
+    pop %r12
+    pop %rbx
+    ret
+8:  xor %eax,%eax
+    ret
+.Lui_hooks_clear:
+    movq $0,frontend_wake_hook(%rip)
+    movq $0,frontend_copy_hook(%rip)
+    movq $0,frontend_paste_hook(%rip)
+    movq $0,frontend_set_clipboard_hook(%rip)
+    movq $0,frontend_selection_text_hook(%rip)
+    mov frontend_ui_shutdown@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz 9f
+    jmp *%rax
+9:  ret
+
+.section .text
+.globl x11_request_size,x11_activate
+# Client-requested geometry; actual dimensions are committed by ConfigureNotify.
+x11_request_size:
+    cmpl $0,x11_fd(%rip)
+    jl 8f
+    test %edi,%edi
+    jle 7f
+    test %esi,%esi
+    jle 7f
+    cmp $8192,%edi
+    ja 7f
+    cmp $8192,%esi
+    ja 7f
+    mov %edi,%eax
+    imul %esi,%eax
+    cmp $16777216,%eax
+    ja 7f
+    sub $40,%rsp
+    movl $0x0005000c,(%rsp)
+    mov .Lwindow(%rip),%eax
+    mov %eax,4(%rsp)
+    movl $12,8(%rsp)
+    mov %edi,12(%rsp)
+    mov %esi,16(%rsp)
+    mov %rsp,%rdi
+    mov $20,%esi
+    call .Lemit
+    test %rax,%rax
+    js 1f
+    call .Lflush
+1:  add $40,%rsp
+    ret
+7:  mov $-22,%rax
+    ret
+8:  mov $-107,%rax
+    ret
+
+# Only called for an explicit local focus action, never observer startup.
+x11_activate:
+    cmpl $0,x11_fd(%rip)
+    jl 8f
+    sub $40,%rsp
+    movl $0x0004000c,(%rsp)
+    mov .Lwindow(%rip),%eax
+    mov %eax,4(%rsp)
+    movl $64,8(%rsp)
+    movl $0,12(%rsp) # Above
+    mov %rsp,%rdi
+    mov $16,%esi
+    call .Lemit
+    test %rax,%rax
+    js 1f
+    movl $0x0003012a,(%rsp)
+    mov .Lwindow(%rip),%eax
+    mov %eax,4(%rsp)
+    movl $0,8(%rsp) # CurrentTime
+    mov %rsp,%rdi
+    mov $12,%esi
+    call .Lemit
+    test %rax,%rax
+    js 1f
+    call .Lflush
+1:  add $40,%rsp
+    ret
+8:  mov $-107,%rax
+    ret
+
+.section .text
+.Lui_wake:
+    movl $1,x11_pending(%rip)
+    ret
+.globl x11_surface_width,x11_surface_height
+.set x11_surface_width,.Lwidth
+.set x11_surface_height,.Lheight

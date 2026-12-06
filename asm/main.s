@@ -7,6 +7,8 @@ _start:
     cld
     mov (%rsp),%r12
     lea 8(%rsp),%r13
+    mov %r12,process_argc(%rip)
+    mov %r13,process_argv(%rip)
     lea 16(%rsp,%r12,8),%rax
     mov %rax,process_env(%rip)
     and $-16,%rsp
@@ -18,15 +20,15 @@ _start:
     call env_get
     mov %rax,authority_name(%rip)
     test %rax,%rax
-    jne .Lcli
+    jne .Lcommand_dispatch
     lea env_home(%rip),%rdi
     call env_get
     test %rax,%rax
-    je .Lcli
+    je .Lcommand_dispatch
     mov %rax,%rdi
     call str_len
     cmp $4079,%rax
-    ja .Lcli
+    ja .Lcommand_dispatch
     mov %rdi,%rsi
     mov %rax,%rcx
     lea authority_buffer(%rip),%rdi
@@ -36,6 +38,41 @@ _start:
     rep movsb
     lea authority_buffer(%rip),%rax
     mov %rax,authority_name(%rip)
+.Lcommand_dispatch:
+    mov %r12,%rdi
+    mov %r13,%rsi
+    call session_reload_internal
+    cmp $-1,%eax
+    je 8f
+    mov %eax,%edi
+    jmp process_exit
+8:
+    mov %r12,%rdi
+    mov %r13,%rsi
+    call shell_cli
+    cmp $-1,%eax
+    je 9f
+    mov %eax,%edi
+    jmp process_exit
+9:
+    mov %r12,%rdi
+    mov %r13,%rsi
+    call plugin_cli
+    cmp $-1,%eax
+    je 0f
+    mov %eax,%edi
+    jmp process_exit
+0:
+    mov $session_cli_dispatch,%rax
+    test %rax,%rax
+    jz .Lcli
+    mov %r12,%rdi
+    mov %r13,%rsi
+    call *%rax
+    cmp $-1,%eax
+    je .Lcli
+    mov %eax,%edi
+    jmp process_exit
 .Lcli:
     cmp %r12,%rbx
     jae .Lparsed
@@ -61,7 +98,15 @@ _start:
     option opt_display,.Ldisplay
     option opt_title,.Ltitle
     option opt_font,.Lfont
+    option opt_config,.Lconfig
+    option opt_scrollback,.Lscrollback
+    option opt_text_plugin,.Ltext_plugin
+    option opt_observe,.Lobserve
     option opt_cwd,.Lcwd
+    option opt_name,.Lname
+    option opt_tab,.Ltab
+    option opt_split_right,.Lsplit_right
+    option opt_split_down,.Lsplit_down
     option opt_execute,.Lexecute
     option opt_long_execute,.Lexecute
     option opt_separator,.Lexecute
@@ -117,17 +162,25 @@ _start:
     call next_value
     option backend_auto,.Lbackend_auto
     option backend_x11,.Lbackend_x11
+    option backend_wayland,.Lbackend_wayland
     option backend_terminal,.Lheadless_option
     option backend_headless,.Lheadless_option
     jmp .Lusage_error
 .Lbackend_auto:
+    movl $0,backend_choice(%rip)
     movl $0,run_mode(%rip)
     jmp .Lnext
 .Lbackend_x11:
+    movl $1,backend_choice(%rip)
+    movl $1,run_mode(%rip)
+    jmp .Lnext
+.Lbackend_wayland:
+    movl $2,backend_choice(%rip)
     movl $1,run_mode(%rip)
     jmp .Lnext
 .Ldisplay:
     call next_value
+    movl $1,display_explicit(%rip)
     mov %rdi,display_name(%rip)
     jmp .Lnext
 .Ltitle:
@@ -137,16 +190,70 @@ _start:
 .Lfont:
     call next_value
     mov %rdi,x11_font_name(%rip)
+    mov %rdi,config_cli_font(%rip)
+    jmp .Lnext
+.Lconfig:
+    call next_value
+    mov %rdi,config_cli_path(%rip)
+    jmp .Lnext
+.Lscrollback:
+    call next_value
+    call parse_uint
+    cmp $100000,%rax
+    ja .Lusage_error
+    cmpb $0,(%rdx)
+    jne .Lusage_error
+    mov %eax,initial_history(%rip)
+    jmp .Lnext
+.Ltext_plugin:
+    call next_value
+    call config_cli_plugin
+    test %eax,%eax
+    js .Lusage_error
+    jmp .Lnext
+.Lobserve:
+    movl $1,session_observe(%rip)
     jmp .Lnext
 .Lcwd:
     call next_value
     mov %rdi,working_directory(%rip)
+    jmp .Lnext
+.Lname:
+    call next_value
+    cmpb $0,(%rdi)
+    je .Lusage_error
+    mov %rdi,session_name(%rip)
+    jmp .Lnext
+.Ltab:
+    movl $1,session_layout(%rip)
+    jmp .Llayout_target
+.Lsplit_right:
+    movl $2,session_layout(%rip)
+    jmp .Llayout_target
+.Lsplit_down:
+    movl $3,session_layout(%rip)
+.Llayout_target:
+    call next_value
+    cmpb $0,(%rdi)
+    je .Lusage_error
+    mov %rdi,session_target(%rip)
     jmp .Lnext
 .Lexecute:
     call next_value
     lea (%r13,%rbx,8),%rax
     mov %rax,child_argv(%rip)
 .Lparsed:
+    cmpl $0,session_observe(%rip)
+    je 0f
+    cmpq $0,session_target(%rip)
+    jne .Lusage_error
+0:  mov config_cli_path(%rip),%rdi
+    call config_load
+    test %eax,%eax
+    js .Lconfig_error
+    call frontend_prepare
+    test %eax,%eax
+    js .Lusage_error
     cmpl $3,run_mode(%rip)
     jb 1f
     cmpq $0,child_argv(%rip)
@@ -155,6 +262,10 @@ _start:
     mov initial_rows(%rip),%esi
     call term_init
     test %rax,%rax
+    js .Lmemory_error
+    mov initial_history(%rip),%edi
+    call term_history_rows
+    test %eax,%eax
     js .Lmemory_error
     cmpl $3,run_mode(%rip)
     jae .Lread_dump
@@ -177,7 +288,32 @@ _start:
 5:  mov %rax,default_argv(%rip)
     lea default_argv(%rip),%rax
     mov %rax,child_argv(%rip)
-4:  call pty_run
+4:  cmpl $2,run_mode(%rip)
+    jae 6f
+    cmpq $0,session_name(%rip)
+    jne 7f
+    cmpl $0,backend_choice(%rip)
+    jne 7f
+    lea wayland_backend(%rip),%rax
+    cmp active_backend(%rip),%rax
+    je 7f
+    mov display_name(%rip),%rax
+    test %rax,%rax
+    jz 8f
+    cmpb $0,(%rax)
+    je 8f
+    jmp 7f
+6:
+    cmpq $0,session_name(%rip)
+    je 8f
+7:
+    mov $session_launch,%rax
+    test %rax,%rax
+    jz .Lusage_error
+    call *%rax
+    jmp 9f
+8:  call pty_run
+9:
     mov %eax,%edi
     jmp process_exit
 .Lread_dump:
@@ -234,6 +370,10 @@ _start:
     mov $memory_error_end-memory_error,%edx
     mov $1,%ebx
     jmp .Lerror
+.Lconfig_error:
+    call config_report_error
+    mov $2,%edi
+    jmp process_exit
 .Lcwd_error:
     lea cwd_error(%rip),%rsi
     mov $cwd_error_end-cwd_error,%edx
@@ -260,6 +400,112 @@ next_value:
     mov (%r13,%rbx,8),%rdi
     ret
 
+# Shared, idempotent frontend setup for launch and persistent-session attach.
+# This does not initialize a model, change directory or launch a process.
+.global frontend_prepare
+frontend_prepare:
+    push %rbx
+    cmpl $2,run_mode(%rip)
+    jae .Lfrontend_ok
+    cmpq $0,config_generation(%rip)
+    jne 0f
+    xor %edi,%edi
+    call config_load
+    test %eax,%eax
+    js .Lfrontend_invalid
+0:
+    lea x11_backend(%rip),%rax
+    mov %rax,active_backend(%rip)
+    cmpl $0,display_explicit(%rip)
+    jne .Lfrontend_authority
+    lea env_display(%rip),%rdi
+    call env_get
+    mov %rax,display_name(%rip)
+.Lfrontend_authority:
+    lea env_xauthority(%rip),%rdi
+    call env_get
+    mov %rax,authority_name(%rip)
+    test %rax,%rax
+    jnz .Lfrontend_select
+    lea env_home(%rip),%rdi
+    call env_get
+    test %rax,%rax
+    jz .Lfrontend_select
+    mov %rax,%rbx
+    mov %rax,%rdi
+    call str_len
+    cmp $4079,%rax
+    ja .Lfrontend_select
+    mov %rbx,%rsi
+    mov %rax,%rcx
+    lea authority_buffer(%rip),%rdi
+    rep movsb
+    lea authority_suffix(%rip),%rsi
+    mov $13,%ecx
+    rep movsb
+    lea authority_buffer(%rip),%rax
+    mov %rax,authority_name(%rip)
+.Lfrontend_select:
+    cmpl $2,backend_choice(%rip)
+    je .Lfrontend_wayland
+    cmpl $1,backend_choice(%rip)
+    je .Lfrontend_ok
+    mov display_name(%rip),%rax
+    test %rax,%rax
+    jz .Lfrontend_try_wayland
+    cmpb $0,(%rax)
+    jne .Lfrontend_ok
+.Lfrontend_try_wayland:
+    lea env_wayland_socket(%rip),%rdi
+    call env_get
+    test %rax,%rax
+    jnz .Lfrontend_wayland
+    lea env_wayland_display(%rip),%rdi
+    call env_get
+    test %rax,%rax
+    jz .Lfrontend_ok
+    cmpb $0,(%rax)
+    je .Lfrontend_ok
+.Lfrontend_wayland:
+    lea env_wayland_socket(%rip),%rdi
+    call env_get
+    test %rax,%rax
+    jz 1f
+    mov %rax,%rdi
+    call parse_uint
+    cmp $0x7fffffff,%rax
+    ja .Lfrontend_invalid
+    cmpb $0,(%rdx)
+    jne .Lfrontend_invalid
+    mov $wayland_inherited_fd,%rdx
+    test %rdx,%rdx
+    jz .Lfrontend_invalid
+    mov %eax,(%rdx)
+1:  mov $wayland_backend,%rax
+    test %rax,%rax
+    jz .Lfrontend_invalid
+    mov %rax,active_backend(%rip)
+    movl $1,run_mode(%rip)
+    cmpl $0,display_explicit(%rip)
+    jne 3f
+    lea env_wayland_display(%rip),%rdi
+    call env_get
+    test %rax,%rax
+    jnz 2f
+    lea default_wayland_display(%rip),%rax
+2:  mov %rax,display_name(%rip)
+3:  lea env_runtime_directory(%rip),%rdi
+    call env_get
+    mov %rax,authority_name(%rip)
+.Lfrontend_ok:
+    xor %eax,%eax
+    pop %rbx
+    ret
+.Lfrontend_invalid:
+    mov $-22,%eax
+    pop %rbx
+    ret
+
 # Each dump uses live logical rows, independent of scrollback view offset.
 dump_text:
     push %r12
@@ -272,16 +518,9 @@ dump_text:
     xor %r14d,%r14d
 2:  cmpb $0,22(%r13)
     je 3f
-    mov (%r13),%edi
-    call append_utf8
-    mov 4(%r13),%edi
-    test %edi,%edi
-    je 4f
-    call append_utf8
-4:  mov 8(%r13),%edi
-    test %edi,%edi
-    je 3f
-    call append_utf8
+    mov %r13,%rdi
+    xor %esi,%esi
+    call dump_cell_utf8
 3:  add $24,%r13
     inc %r14d
     cmp term_cols(%rip),%r14d
@@ -347,16 +586,9 @@ dump_json:
 .Ljson_char:
     cmpb $0,22(%r13)
     je 3f
-    mov (%r13),%edi
-    call append_json_char
-    mov 4(%r13),%edi
-    test %edi,%edi
-    je 4f
-    call append_json_char
-4:  mov 8(%r13),%edi
-    test %edi,%edi
-    je 3f
-    call append_json_char
+    mov %r13,%rdi
+    mov $1,%esi
+    call dump_cell_utf8
 3:  add $24,%r13
     inc %r14d
     cmp term_cols(%rip),%r14d
@@ -384,13 +616,19 @@ dump_json:
     call append_byte
     xor %r15d,%r15d
 2:  mov (%r13,%r15,4),%edi
-    call append_number
+    cmp $2,%r15d
+    jne 6f
+    testw $0x8000,20(%r13)
+    jz 6f
+    xor %edi,%edi
+6:  call append_number
     mov $44,%edi
     call append_byte
     inc %r15d
     cmp $5,%r15d
     jb 2b
     movzwl 20(%r13),%edi
+    and $0x1ff,%edi
     call append_number
     mov $44,%edi
     call append_byte
@@ -405,7 +643,13 @@ dump_json:
     inc %r12d
     cmp term_rows(%rip),%r12d
     jb .Ljson_cell_row
-    lea json_end(%rip),%rdi
+    mov $93,%edi
+    call append_byte
+    mov $gfx_dump_json,%rax
+    test %rax,%rax
+    jz 8f
+    call *%rax
+8:  lea benchmark_end(%rip),%rdi
     call append_string
     add $8,%rsp
     pop %r15
@@ -414,10 +658,34 @@ dump_json:
     pop %r12
     ret
 
+# Render the complete cell text, including pooled extended graphemes.
+dump_cell_utf8:
+    push %rbx
+    sub $272,%rsp
+    mov %esi,%ebx
+    mov %rsp,%rsi
+    mov $264,%edx
+    call term_cell_utf8
+    test %rax,%rax
+    js 1f
+    movb $0,(%rsp,%rax)
+    mov %rsp,%rdi
+    test %ebx,%ebx
+    jnz 2f
+    call append_string
+    jmp 1f
+2:  call append_json_cstring
+1:  add $272,%rsp
+    pop %rbx
+    ret
+
 dump_benchmark:
+    push %rbx
     push %r12
     push %r13
     push %r14
+    push %r15
+    sub $32,%rsp
     lea json_bytes(%rip),%rdi
     call append_string
     mov input_bytes(%rip),%rdi
@@ -428,15 +696,35 @@ dump_benchmark:
     xor %r12d,%r12d
 1:  mov %r12d,%edi
     call term_row
-    mov term_cols(%rip),%ecx
-    imul $24,%ecx,%ecx
+    mov %rax,%rbx
+    xor %r15d,%r15d
     movabs $1099511628211,%r14
-2:  movzbl (%rax),%edx
+2:  # Hash public visible cell values, excluding provenance/pool flags.
+    mov (%rbx),%rax
+    mov %rax,(%rsp)
+    mov 8(%rbx),%rax
+    mov %rax,8(%rsp)
+    mov 16(%rbx),%rax
+    mov %rax,16(%rsp)
+    andw $0x1ff,20(%rsp)
+    movb $0,23(%rsp)
+    cmpb $0,22(%rsp)
+    jne 3f
+    movq $0,(%rsp)
+    movl $0,8(%rsp)
+    movw $0,20(%rsp)
+3:  mov %rsp,%rax
+    mov $24,%ecx
+4:  movzbl (%rax),%edx
     xor %rdx,%r13
     imul %r14,%r13
     inc %rax
     dec %ecx
-    jne 2b
+    jne 4b
+    add $24,%rbx
+    inc %r15d
+    cmp term_cols(%rip),%r15d
+    jb 2b
     inc %r12d
     cmp term_rows(%rip),%r12d
     jb 1b
@@ -444,9 +732,12 @@ dump_benchmark:
     call append_number
     lea benchmark_end(%rip),%rdi
     call append_string
+    add $32,%rsp
+    pop %r15
     pop %r14
     pop %r13
     pop %r12
+    pop %rbx
     ret
 
 .section .rodata
@@ -464,32 +755,53 @@ opt_backend: .asciz "--backend"
 opt_display: .asciz "--display"
 opt_title: .asciz "--title"
 opt_font: .asciz "--font"
+opt_config: .asciz "--config"
+opt_scrollback: .asciz "--scrollback"
+opt_text_plugin: .asciz "--text-plugin"
+opt_observe: .asciz "--observe"
+opt_tab: .asciz "--tab"
+opt_split_right: .asciz "--split-right"
+opt_split_down: .asciz "--split-down"
 opt_cwd: .asciz "--cwd"
+opt_name: .asciz "--name"
 opt_execute: .asciz "-e"
 opt_long_execute: .asciz "--execute"
 opt_separator: .asciz "--"
 backend_auto: .asciz "auto"
 backend_x11: .asciz "x11"
+backend_wayland: .asciz "wayland"
 backend_terminal: .asciz "terminal"
 backend_headless: .asciz "headless"
 env_display: .asciz "DISPLAY"
 env_xauthority: .asciz "XAUTHORITY"
 env_home: .asciz "HOME"
 env_shell: .asciz "SHELL"
+env_wayland_display: .asciz "WAYLAND_DISPLAY"
+env_wayland_socket: .asciz "WAYLAND_SOCKET"
+env_runtime_directory: .asciz "XDG_RUNTIME_DIR"
+default_wayland_display: .asciz "wayland-0"
 authority_suffix: .asciz "/.Xauthority"
 default_shell: .asciz "/bin/sh"
 default_title: .asciz "ztty"
-version_text: .ascii "ztty 0.6.6-asm (Linux x86_64, no linked libraries)\n"
+version_text: .ascii "ztty 0.7.0-asm (Linux x86_64, no linked libraries)\n"
 version_end:
 help_text:
     .ascii "Usage: ztty [options] [-e command [arguments...]]\n\n"
     .ascii "Linux x86_64 terminal written in assembly, built with ASMR.\n"
-    .ascii "The X11 backend connects directly to X11 or XWayland.\n\n"
-    .ascii "  --backend auto|x11|terminal   Select a window or the current terminal\n"
+    .ascii "Direct X11/Wayland, shared PTYs, Unicode shaping and software rendering.\n\n"
+    .ascii "  --backend auto|x11|wayland|terminal  Select the frontend\n"
     .ascii "  --headless                   Run a PTY and stream its output\n"
     .ascii "  --geometry COLSxROWS         Grid size (default 80x24, max 512x256)\n"
-    .ascii "  --display DISPLAY            Local X display (defaults to DISPLAY)\n"
-    .ascii "  --font XLFD                  X server monospace font\n"
+    .ascii "  --display DISPLAY            Display name for the selected backend\n"
+    .ascii "  --font FAMILY:size=POINTS    Font family and size, or pixelsize=PIXELS\n"
+    .ascii "  --config FILE                Appearance, bindings and trusted actions\n"
+    .ascii "  --scrollback ROWS            Retained history, bounded by memory budget\n"
+    .ascii "  --name NAME                  Named persistent session\n"
+    .ascii "  --tab TARGET                 Join a native workspace as a new tab\n"
+    .ascii "  --split-right TARGET         Split a native pane horizontally\n"
+    .ascii "  --split-down TARGET          Split a native pane vertically\n"
+    .ascii "  --observe                    Attach without acquiring input ownership\n"
+    .ascii "  --text-plugin NAME=PATH      Register an optional trusted text action\n"
     .ascii "  --title TEXT                 Window title\n"
     .ascii "  --cwd DIRECTORY              Child working directory\n"
     .ascii "  -e, --execute COMMAND ...    Program to run (defaults to SHELL)\n"
@@ -498,6 +810,15 @@ help_text:
     .ascii "  --read-size BYTES             Input chunk size for dump/bench (1..65536)\n"
     .ascii "  --bench                      Parse stdin; emit byte count and checksum\n"
     .ascii "  --help, --version            Show this help or the source version\n"
+    .ascii "\nCommands:\n"
+    .ascii "  list | attach [OPTIONS] SESSION | close SESSION\n"
+    .ascii "  mcp [--transport stdio|http]  Expose structured terminal tools\n"
+    .ascii "  mux attach [OPTIONS] SESSION Use a persistent PTY in this terminal\n"
+    .ascii "  ssh [OPTIONS] HOST [SESSION] Use system OpenSSH; see ssh --help\n"
+    .ascii "  reload [--binary PATH]       Validate and replace live executable images\n"
+    .ascii "  plugin check|run PATH        Inspect or run an isolated text action\n"
+    .ascii "  shell bash|zsh|fish|nu       Print the optional shell integration\n"
+    .ascii "\nSee docs/assembly.md for workspace snapshots, limits and test commands.\n"
 help_end:
 usage_error: .ascii "ztty: invalid or missing argument; run ztty --help\n"
 usage_error_end:
@@ -521,16 +842,30 @@ json_checksum: .asciz ",\"checksum\":"
 benchmark_end: .asciz "}\n"
 
 .section .data
-.globl run_mode,read_size,window_title,geometry_explicit
+.globl run_mode,read_size,window_title,geometry_explicit,active_backend,backend_choice
+.globl initial_cols,initial_rows,working_directory,session_name,session_target,session_layout,display_explicit
+.globl initial_history,session_observe,config_cli_path
+.weak session_cli_dispatch,session_launch,wayland_backend,wayland_inherited_fd,frontend_font_config,gfx_dump_json
+active_backend: .quad x11_backend
+session_layout: .long 0
+backend_choice: .long 0
+display_explicit: .long 0
 run_mode: .long 0
 geometry_explicit: .long 0
 read_size: .long 65536
 initial_cols: .long 80
 initial_rows: .long 24
+initial_history: .long 2000
+session_observe: .long 0
 window_title: .quad default_title
 .section .bss
 .align 16
-.globl process_env,child_argv,display_name,authority_name,read_buffer
+.globl process_env,process_argc,process_argv,child_argv,display_name,authority_name,read_buffer
+process_argc: .skip 8
+process_argv: .skip 8
+session_name: .skip 8
+session_target: .skip 8
+config_cli_path: .skip 8
 process_env: .skip 8
 child_argv: .skip 8
 display_name: .skip 8

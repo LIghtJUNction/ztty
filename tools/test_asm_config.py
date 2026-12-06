@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Appearance transactions, public binding grammar and real inotify replacements."""
+import ctypes as C
+import pathlib
+import struct
+import subprocess
+import tempfile
+import unittest
+
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+ADAPTER=r'''
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+extern char **environ;
+char **process_env;
+unsigned frontend_foreground,frontend_background,frontend_padding,frontend_opacity;
+unsigned frontend_blur,frontend_cursor_color,frontend_cursor_shape,frontend_cursor_blink_ms;
+unsigned frontend_selection_fg,frontend_selection_bg,changes,font_fail,font_calls;
+char font[1025];
+void setup(void){process_env=environ;}
+void term_reply(const void*p,size_t n){}
+int frontend_font_config(const char*p){font_calls++;strncpy(font,p,1024);return 0;}
+int frontend_font_reload(void){return font_fail?-2:0;}
+void frontend_config_changed(void){changes++;}
+'''
+
+class Configuration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp=tempfile.TemporaryDirectory(prefix='ztty-config-test-')
+        p=pathlib.Path(cls.temp.name);(p/'adapter.c').write_text(ADAPTER)
+        sources=[ROOT/'asm'/(n+'.s')for n in ('common','mcp_json','clipboard_protocol','config','config_actions','config_bindings','config_io')]
+        subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wa,-I'+str(ROOT/'asm'),*map(str,sources),str(p/'adapter.c'),'-o',str(p/'config.so')],check=True,capture_output=True)
+        cls.l=C.CDLL(str(p/'config.so'));cls.l.setup()
+        cls.l.config_parse.argtypes=[C.c_void_p,C.c_size_t]
+        cls.l.config_load.argtypes=[C.c_char_p]
+        cls.l.config_plugin_get.restype=C.c_void_p
+        cls.l.config_action_name.restype=C.c_char_p
+        cls.state=(C.c_ubyte*36368).in_dll(cls.l,'config_state')
+    @classmethod
+    def tearDownClass(cls):cls.temp.cleanup()
+    def u32(self,n):return C.c_uint.in_dll(self.l,n)
+    def u64(self,n):return C.c_uint64.in_dll(self.l,n)
+    def setUp(self):
+        self.u32('font_fail').value=0
+        self.u32('cfg_cli_plugin_count').value=0
+        C.c_void_p.in_dll(self.l,'config_cli_font').value=None
+        self.assertEqual(self.parse(b''),0)
+    def parse(self,text,commit=True):
+        if isinstance(text,str):text=text.encode()
+        result=self.l.config_parse(text,len(text))
+        return self.l.config_commit()if result==0 and commit else result
+    def test_all_appearance_fields_and_defaults(self):
+        self.assertEqual(self.u32('frontend_padding').value,16)
+        self.assertEqual(self.u32('frontend_opacity').value,235)
+        text='''# appearance\r\nfont = DejaVu Sans Mono:size=14
+renderer = software
+foreground=#ABCDEF
+background = #010203
+window-padding = 24
+background-opacity=50
+background-blur=false
+cursor-color=#a0b0c0
+cursor-shape=bar
+cursor-blink=false
+cursor-blink-interval=720
+selection-foreground=#334455
+selection-background=#667788
+palette =  3 = #2468aC
+'''
+        self.assertEqual(self.parse(text),0)
+        for name,value in [('foreground',0xabcdef),('background',0x010203),('padding',24),('opacity',128),
+            ('blur',0),('cursor_color',0xa0b0c0),('cursor_shape',3),('cursor_blink_ms',0),
+            ('selection_fg',0x334455),('selection_bg',0x667788)]:
+            self.assertEqual(self.u32('frontend_'+name).value,value,name)
+        self.assertEqual(struct.unpack_from('<I',bytes(self.state),1076+3*4)[0],0x2468ac)
+    def test_invalid_files_are_atomic_and_report_line(self):
+        before=bytes(self.state);generation=self.u64('config_generation').value
+        for bad in ('unknown=x','window-padding=129','background-opacity=-1','cursor-blink=yes',
+            'cursor-shape=round','foreground=#fffff','foreground=#gg0000','cursor-blink-interval=99',
+            'palette=16=#010203','font=','renderer=gpu','no equals'):
+            self.assertLess(self.parse('foreground=#123456\n'+bad),0,bad)
+            self.assertEqual(self.u64('config_error_line').value,2)
+            self.assertEqual(bytes(self.state),before)
+            self.assertEqual(self.u64('config_generation').value,generation)
+        for raw in (b'font=\xff',b'font=x\0y',b' '*1048577):self.assertLess(self.parse(raw),0)
+        self.u32('font_fail').value=1
+        self.assertLess(self.parse('font=BadFont:size=12\nforeground=#123456'),0)
+        self.assertEqual(bytes(self.state),before)
+        self.u32('font_fail').value=0
+    def test_default_custom_shifted_and_mouse_bindings(self):
+        self.assertEqual(self.l.config_key_action(ord('C'),5),21)
+        self.assertEqual(self.l.config_key_action(ord('+'),5),30)
+        self.assertEqual(self.l.config_key_action(0xfe20,5),5)
+        text='''keybind=ctrl+shift+c=none
+keybind=ctrl+shift+f12=search
+keybind=ctrl+x=copy
+keybind=ctrl+x=paste
+mousebind=alt+button11=palette
+keybind=super+kp-add=font-increase
+'''
+        self.assertEqual(self.parse(text),0)
+        self.assertEqual(self.l.config_key_action(ord('c'),5),33)
+        self.assertEqual(self.l.config_key_action(0xffbd+12,5),18)
+        self.assertEqual(self.l.config_key_action(ord('x'),4|2|16),22)
+        self.assertEqual(self.l.config_key_action(0x1000000b,8),19)
+        self.assertEqual(self.l.config_key_action(0xffab,64),30)
+        self.assertEqual(self.l.config_action_name(33),b'none')
+        self.assertIsNone(self.l.config_action_name(34))
+    def test_bad_binding_grammar_and_registration_capacity(self):
+        for bad in ('ctrl+ctrl+c=copy','ctrl+=copy','ctrl+x+y=copy','ctrl+f36=copy',
+            'ctrl+x=not-an-action','ctrl++x=copy','ctrl+Enter=copy'):
+            self.assertLess(self.parse('keybind='+bad),0,bad)
+        self.assertLess(self.parse('mousebind=button12=copy'),0)
+        self.assertLess(self.parse('mousebind=ctrl+c=copy'),0)
+        # More than128 distinct chords are rejected without changing live settings.
+        keys=[f'keybind={mod}f{n}=copy'for mod in ('ctrl+','shift+','alt+','super+')for n in range(1,36)]
+        self.assertEqual(self.parse('\n'.join(keys[:128])),0)
+        self.assertLess(self.parse('\n'.join(keys[:129])),0)
+    def test_plugins_normalization_replacement_and_bounds(self):
+        text='text-plugin=DeDent = /tmp/one.so\ntext-plugin=dedent=/tmp/two.so'
+        self.assertEqual(self.parse(text),0);self.assertEqual(self.l.config_plugin_count(),1)
+        pointer=self.l.config_plugin_get(0)
+        self.assertEqual(C.string_at(pointer),b'dedent');self.assertEqual(C.string_at(pointer+40),b'/tmp/two.so')
+        self.assertFalse(self.l.config_plugin_get(1))
+        for bad in ('1bad=/tmp/x','a b=/tmp/x','ok=relative.so','ok=/tmp/x\t','a'*33+'=/tmp/x'):
+            # Outer whitespace is trimmed before the registration parser.
+            if bad.endswith('\t'):continue
+            self.assertLess(self.parse('text-plugin='+bad),0,bad)
+        for n in (8,9):
+            result=self.parse('\n'.join(f'text-plugin=p{i}=/tmp/{i}.so'for i in range(n)))
+            self.assertEqual(result==0,n==8)
+    def test_file_watch_atomic_replacement_and_failed_reload(self):
+        with tempfile.TemporaryDirectory(prefix='ztty-config-file-')as d:
+            p=pathlib.Path(d)/'ztty.conf';p.write_text('window-padding=7')
+            self.assertEqual(self.l.config_load(str(p).encode()),0)
+            self.assertEqual(self.u32('frontend_padding').value,7)
+            replacement=p.with_suffix('.new');replacement.write_text('window-padding=27')
+            replacement.replace(p)
+            self.assertEqual(self.l.config_poll(),1)
+            self.assertEqual(self.u32('frontend_padding').value,27)
+            p.write_text('window-padding=invalid')
+            self.assertLess(self.l.config_poll(),0)
+            self.assertEqual(self.u32('frontend_padding').value,27)
+            p.write_text('window-padding=27')
+            before=self.u64('config_generation').value
+            self.assertEqual(self.l.config_poll(),0)
+            self.assertEqual(self.u64('config_generation').value,before)
+    def test_cli_overrides_reapply_after_reload(self):
+        with tempfile.TemporaryDirectory(prefix='ztty-config-cli-')as d:
+            p=pathlib.Path(d)/'ztty.conf';p.write_text('font=file:size=9\ntext-plugin=x=/tmp/file.so')
+            font=C.create_string_buffer(b'override:size=17');plugin=C.create_string_buffer(b'x=/tmp/cli.so')
+            C.c_void_p.in_dll(self.l,'config_cli_font').value=C.addressof(font)
+            self.assertEqual(self.l.config_cli_plugin(plugin),0)
+            self.assertEqual(self.l.config_load(str(p).encode()),0)
+            self.assertEqual(C.string_at(C.addressof(self.state)),font.value)
+            self.assertEqual(C.string_at(self.l.config_plugin_get(0)+40),b'/tmp/cli.so')
+            p.write_text('font=changed:size=9\ntext-plugin=x=/tmp/new.so')
+            self.assertEqual(self.l.config_reload(),0)
+            self.assertEqual(C.string_at(C.addressof(self.state)),font.value)
+    def test_special_files_and_large_input_rejected_without_blocking(self):
+        import os
+        with tempfile.TemporaryDirectory(prefix='ztty-config-bound-')as d:
+            p=pathlib.Path(d)/'pipe';os.mkfifo(p)
+            self.assertLess(self.l.config_load(str(p).encode()),0)
+            self.assertLess(self.l.config_load(d.encode()),0)
+            p=pathlib.Path(d)/'large';p.write_bytes(b' '*1048577)
+            self.assertLess(self.l.config_load(str(p).encode()),0)
+
+if __name__=='__main__':unittest.main()

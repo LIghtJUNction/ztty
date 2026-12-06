@@ -2,4 +2,4 @@
 set -eu
 
 cd "$(dirname "$0")/.."
-exec python3 tools/test_asm.py "$@"
+exec "${PYTHON:-python3}" tools/test_asm_all.py "$@"

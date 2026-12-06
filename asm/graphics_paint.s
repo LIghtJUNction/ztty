@@ -1,0 +1,366 @@
+# Shared integer RGBA compositor. Scaling maps are built once per draw row
+# transform; opaque pixels use a direct channel shuffle and alpha is exact.
+.include "graphics.inc"
+.section .text
+.global gfx_paint,gfx_draw,gfx_paint_invalidate
+gfx_paint_invalidate:
+    movq $-1,gp_sorted_revision(%rip)
+    ret
+gfx_paint:
+    push %rbx
+    push %r12
+    push %r13
+    push %r14
+    push %r15
+    mov %rdi,%r12
+    mov %esi,%r13d
+    cmpl $0,gfx_virtual_seen(%rip)
+    je 0f
+    cmp $-2,%r13d
+    jne .Lpaint_refresh_placeholders
+    call gfx_placeholder_invalidate
+.Lpaint_refresh_placeholders:
+    call gfx_placeholder_refresh
+0:
+    cmpq $0,GS_PIXELS(%r12)
+    je .Lpaint_return
+    cmpl $0,GS_WIDTH(%r12)
+    je .Lpaint_return
+    cmpl $262144,GS_WIDTH(%r12)
+    ja .Lpaint_return
+    cmpl $0,GS_HEIGHT(%r12)
+    je .Lpaint_return
+    mov GS_WIDTH(%r12),%eax
+    shl $2,%rax
+    cmp GS_STRIDE(%r12),%eax
+    ja .Lpaint_return
+    call gfx_scene
+    cmpl $0,G_SCENE_COUNT(%rax)
+    je .Lpaint_return
+    mov gfx_revision(%rip),%rax
+    cmp gp_sorted_revision(%rip),%rax
+    jne .Lpaint_sort
+    mov term_alt_active(%rip),%eax
+    cmp gp_sorted_scene(%rip),%eax
+    je .Lpaint_sorted
+.Lpaint_sort:
+    mov gfx_revision(%rip),%rax
+    mov %rax,gp_sorted_revision(%rip)
+    mov term_alt_active(%rip),%eax
+    mov %eax,gp_sorted_scene(%rip)
+    shl $9,%eax
+    imul $GP_SIZE,%rax,%rax
+    lea gfx_placements(%rip),%rbx
+    add %rax,%rbx
+    mov $512,%r14d
+    xor %r15d,%r15d
+.Lpaint_sort_loop:
+    cmpl $0,GP_USED(%rbx)
+    je .Lpaint_sort_next
+    mov GP_Z(%rbx),%eax
+    xor $0x80000000,%eax
+    shl $32,%rax
+    mov GP_IMAGE(%rbx),%ecx
+    imul $GI_SIZE,%rcx,%rcx
+    lea gfx_images(%rip),%rdx
+    mov GI_ID(%rdx,%rcx),%edx
+    or %rdx,%rax
+    mov %r15d,%ecx
+    shl $4,%rcx
+    lea gp_order(%rip),%rdx
+    add %rcx,%rdx
+    mov %r15d,%ecx
+1:  test %ecx,%ecx
+    jz 2f
+    cmp -16(%rdx),%rax
+    jae 2f
+    mov -16(%rdx),%r8
+    mov -8(%rdx),%r9
+    mov %r8,(%rdx)
+    mov %r9,8(%rdx)
+    sub $16,%rdx
+    dec %ecx
+    jmp 1b
+2:  mov %rax,(%rdx)
+    mov %rbx,8(%rdx)
+    inc %r15d
+.Lpaint_sort_next:
+    add $GP_SIZE,%rbx
+    dec %r14d
+    jnz .Lpaint_sort_loop
+    mov %r15d,gp_order_count(%rip)
+.Lpaint_sorted:
+    xor %r14d,%r14d
+.Lpaint_loop:
+    cmp gp_order_count(%rip),%r14d
+    jae .Lpaint_return
+    mov %r14d,%eax
+    shl $4,%rax
+    lea gp_order(%rip),%rdx
+    mov 8(%rdx,%rax),%rbx
+    mov GP_Z(%rbx),%eax
+    xor %edx,%edx
+    test %eax,%eax
+    jns 3f
+    dec %edx
+    cmp $-1073741824,%eax
+    jge 3f
+    dec %edx
+3:  cmp %r13d,%edx
+    jne .Lpaint_next
+    testl $2,GP_FLAGS(%rbx)
+    jnz .Lpaint_virtual
+    mov %rbx,%rdi
+    mov %r12,%rsi
+    call gfx_draw
+    jmp .Lpaint_next
+.Lpaint_virtual:
+    mov %rbx,%rdi
+    mov %r12,%rsi
+    call gfx_draw_virtual
+.Lpaint_next:
+    inc %r14d
+    jmp .Lpaint_loop
+.Lpaint_return:
+    pop %r15
+    pop %r14
+    pop %r13
+    pop %r12
+    pop %rbx
+    ret
+
+# Draw one resolved placement. A virtual tile may set gp_extra_clip first.
+gfx_draw:
+    push %rbx
+    push %r12
+    push %r13
+    push %r14
+    push %r15
+    mov %rdi,%rbx
+    mov %rsi,%r12
+    mov %rdi,gp_placement(%rip)
+    mov %rsi,gp_surface(%rip)
+    call term_graphics_history
+    mov %eax,%esi
+    mov %rbx,%rdi
+    call gfx_rect
+    jc .Ldraw_return
+    jmp .Ldraw_rect_ready
+.global gfx_draw_rectangle
+# Shared entry used by placeholder tiles: placement/surface globals set by
+# caller; rax/rdx rectangle origin, r8d/r9d rectangle size.
+gfx_draw_rectangle:
+    push %rbx
+    push %r12
+    push %r13
+    push %r14
+    push %r15
+    mov gp_placement(%rip),%rbx
+    mov gp_surface(%rip),%r12
+.Ldraw_rect_ready:
+    mov GS_PAD_X(%r12),%ecx
+    add %rcx,%rax
+    mov GS_PAD_Y(%r12),%ecx
+    add %rcx,%rdx
+    mov %rax,gp_x(%rip)
+    mov %rdx,gp_y(%rip)
+    mov %r8d,gp_w(%rip)
+    mov %r9d,gp_h(%rip)
+    mov GS_PAD_X(%r12),%r10d
+    cmp %rax,%r10
+    cmovl %rax,%r10
+    mov GS_PAD_Y(%r12),%r11d
+    cmp %rdx,%r11
+    cmovl %rdx,%r11
+    add %r8,%rax
+    add %r9,%rdx
+    mov term_cols(%rip),%ecx
+    imul GS_CELL_WIDTH(%r12),%ecx
+    add GS_PAD_X(%r12),%ecx
+    cmp GS_WIDTH(%r12),%ecx
+    cmova GS_WIDTH(%r12),%ecx
+    cmp %rcx,%rax
+    cmovg %rcx,%rax
+    mov term_rows(%rip),%ecx
+    imul GS_CELL_HEIGHT(%r12),%ecx
+    add GS_PAD_Y(%r12),%ecx
+    cmp GS_HEIGHT(%r12),%ecx
+    cmova GS_HEIGHT(%r12),%ecx
+    cmp %rcx,%rdx
+    cmovg %rcx,%rdx
+    cmpl $0,gp_extra_clip(%rip)
+    je 1f
+    cmp gp_clip_left(%rip),%r10
+    cmovl gp_clip_left(%rip),%r10
+    cmp gp_clip_top(%rip),%r11
+    cmovl gp_clip_top(%rip),%r11
+    cmp gp_clip_right(%rip),%rax
+    cmovg gp_clip_right(%rip),%rax
+    cmp gp_clip_bottom(%rip),%rdx
+    cmovg gp_clip_bottom(%rip),%rdx
+1:  cmp %r10,%rax
+    jle .Ldraw_return
+    cmp %r11,%rdx
+    jle .Ldraw_return
+    mov %r10,gp_left(%rip)
+    mov %r11,gp_top(%rip)
+    mov %rax,gp_right(%rip)
+    mov %rdx,gp_bottom(%rip)
+    mov %rax,%r13
+    sub %r10,%r13
+    mov %r13,gp_columns(%rip)
+    mov GP_IMAGE(%rbx),%eax
+    cmp $256,%eax
+    jae .Ldraw_return
+    imul $GI_SIZE,%rax,%rax
+    lea gfx_images(%rip),%r14
+    add %rax,%r14
+    cmpl $0,GI_USED(%r14)
+    je .Ldraw_return
+    mov %r14,gp_image(%rip)
+    lea gp_xmap(%rip),%r15
+    xor %ecx,%ecx
+2:  mov gp_left(%rip),%rax
+    add %rcx,%rax
+    sub gp_x(%rip),%rax
+    mov GP_SW(%rbx),%edi
+    imul %rdi,%rax
+    xor %edx,%edx
+    mov gp_w(%rip),%edi
+    div %rdi
+    add GP_SX(%rbx),%eax
+    mov %eax,(%r15,%rcx,4)
+    inc %rcx
+    cmp %r13,%rcx
+    jb 2b
+    mov gp_top(%rip),%r13
+.Ldraw_row:
+    mov %r13,%rax
+    sub gp_y(%rip),%rax
+    mov GP_SH(%rbx),%ecx
+    imul %rcx,%rax
+    xor %edx,%edx
+    mov gp_h(%rip),%ecx
+    div %rcx
+    add GP_SY(%rbx),%eax
+    mov GI_WIDTH(%r14),%ecx
+    imul %rcx,%rax
+    mov GI_PIXELS(%r14),%r8
+    lea (%r8,%rax,4),%r8
+    mov %r13,%rax
+    mov GS_STRIDE(%r12),%ecx
+    imul %rcx,%rax
+    mov gp_left(%rip),%rcx
+    lea (%rax,%rcx,4),%rax
+    add GS_PIXELS(%r12),%rax
+    mov %rax,%r9
+    xor %r10d,%r10d
+.Ldraw_pixel:
+    mov (%r15,%r10,4),%eax
+    mov (%r8,%rax,4),%edx
+    mov %edx,%edi
+    shr $24,%edi
+    test %edi,%edi
+    jz .Ldraw_pixel_next
+    cmp $255,%edi
+    je .Ldraw_opaque
+    mov $255,%r11d
+    sub %edi,%r11d
+    # source red + destination red
+    movzbl %dl,%eax
+    imul %edi,%eax
+    movzbl 2(%r9),%ecx
+    imul %r11d,%ecx
+    add %ecx,%eax
+    add $128,%eax
+    mov %eax,%ecx
+    shr $8,%ecx
+    add %ecx,%eax
+    shr $8,%eax
+    mov %al,2(%r9)
+    mov %edx,%eax
+    shr $8,%eax
+    and $255,%eax
+    imul %edi,%eax
+    movzbl 1(%r9),%ecx
+    imul %r11d,%ecx
+    add %ecx,%eax
+    add $128,%eax
+    mov %eax,%ecx
+    shr $8,%ecx
+    add %ecx,%eax
+    shr $8,%eax
+    mov %al,1(%r9)
+    mov %edx,%eax
+    shr $16,%eax
+    and $255,%eax
+    imul %edi,%eax
+    movzbl (%r9),%ecx
+    imul %r11d,%ecx
+    add %ecx,%eax
+    add $128,%eax
+    mov %eax,%ecx
+    shr $8,%ecx
+    add %ecx,%eax
+    shr $8,%eax
+    mov %al,(%r9)
+    # Destination is premultiplied ARGB; preserve translucent window coverage.
+    movzbl 3(%r9),%eax
+    imul %r11d,%eax
+    add $128,%eax
+    mov %eax,%ecx
+    shr $8,%ecx
+    add %ecx,%eax
+    shr $8,%eax
+    add %edi,%eax
+    mov %al,3(%r9)
+    jmp .Ldraw_pixel_next
+.Ldraw_opaque:
+    bswap %edx
+    shr $8,%edx
+    or $0xff000000,%edx
+    mov %edx,(%r9)
+.Ldraw_pixel_next:
+    add $4,%r9
+    inc %r10
+    cmp gp_columns(%rip),%r10
+    jb .Ldraw_pixel
+    inc %r13
+    cmp gp_bottom(%rip),%r13
+    jl .Ldraw_row
+.Ldraw_return:
+    pop %r15
+    pop %r14
+    pop %r13
+    pop %r12
+    pop %rbx
+    ret
+
+.section .data
+gp_sorted_revision: .quad -1
+gp_sorted_scene: .long -1
+.section .bss
+.balign 16
+.global gp_placement,gp_surface,gp_extra_clip,gp_clip_left,gp_clip_top
+.global gp_clip_right,gp_clip_bottom
+gp_placement: .skip 8
+gp_surface: .skip 8
+gp_image: .skip 8
+gp_x: .skip 8
+gp_y: .skip 8
+gp_left: .skip 8
+gp_top: .skip 8
+gp_right: .skip 8
+gp_bottom: .skip 8
+gp_columns: .skip 8
+gp_w: .skip 4
+gp_h: .skip 4
+gp_extra_clip: .skip 4
+gp_order_count: .skip 4
+gp_clip_left: .skip 8
+gp_clip_top: .skip 8
+gp_clip_right: .skip 8
+gp_clip_bottom: .skip 8
+gp_order: .skip 8192
+gp_xmap: .skip 1048576
+.section .note.GNU-stack,"",@progbits

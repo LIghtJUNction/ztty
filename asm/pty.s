@@ -1,9 +1,15 @@
 # Linux PTY ownership and a bounded, readiness-driven event loop.
 # No libc/libutil: ptmx + TIOCGPTPEER, fork, signalfd, poll and execve.
-.equ INPUT_CAPACITY,131072
+.equ INPUT_CAPACITY,6291456
 .equ OUTPUT_CAPACITY,262144
 .section .text
 .globl pty_run
+.globl master_fd,child_pid,child_result,child_reaped,close_requested,requested_status
+.globl input_offset,input_length,queue_input,flush_input,set_winsize
+.globl pty_state_write,pty_state_read,pty_resume,pty_signal_fd
+.set pty_signal_fd,signal_fd
+.weak graphics_tick,graphics_next_deadline,gfx_revision
+.weak session_reload_worker_gate
 .type pty_run,@function
 pty_run:
     push %rbp
@@ -17,6 +23,7 @@ pty_run:
     movl $-1,slave_fd(%rip)
     movl $-1,signal_fd(%rip)
     movl $-1,child_result(%rip)
+    movl $0,master_eof(%rip)
     # Block signals before creating the child, removing the SIGCHLD race.
     mov $14,%eax
     xor %edi,%edi
@@ -50,7 +57,8 @@ pty_run:
     mov display_name(%rip),%rdi
     mov authority_name(%rip),%rsi
     mov window_title(%rip),%rdx
-    call x11_open
+    mov active_backend(%rip),%r11
+    call *0(%r11)
     test %rax,%rax
     js .Lwindow_error
     movl $1,window_active(%rip)
@@ -109,6 +117,11 @@ pty_run:
     mov slave_fd(%rip),%edi
     syscall
     movl $-1,slave_fd(%rip)
+    cmpq $0,session_worker_slot(%rip)
+    je 9f
+    call session_worker_ready
+    jmp .Lloop_setup
+9:
     # Save and restore termios only when stdin is a terminal.
     cmpl $0,window_active(%rip)
     jne .Lloop_setup
@@ -140,6 +153,8 @@ pty_run:
     movl $1,raw_active(%rip)
 .Lloop_setup:
     movl $1,render_pending(%rip)
+    cmpq $0,session_worker_slot(%rip)
+    jne 1f
     cmpl $0,window_active(%rip)
     jne 1f
     movl $1,stdin_active(%rip)
@@ -173,19 +188,38 @@ pty_run:
 1:  call monotonic_ms
     mov %rax,next_frame(%rip)
 .Lmain_loop:
+    cmpq $0,session_worker_slot(%rip)
+    je 91f
+    lea session_reload_worker_gate(%rip),%rax
+    test %rax,%rax
+    je 91f
+    call *%rax
+91:
     cmpl $0,runtime_error(%rip)
     jne .Lruntime_failed
     cmpl $0,close_requested(%rip)
     jne .Lruntime_closed
     call flush_input
+    call .Lpty_graphics_tick
+    call monotonic_ms
+    mov %rax,%rdi
+    call session_clipboard_tick
     # Buffered X events must be processed without waiting for socket readiness.
     cmpl $0,window_active(%rip)
     je 1f
-    cmpl $0,x11_pending(%rip)
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    cmpl $0,16(%r11)
     jne 0f
-    cmpl $0,x11_transfer_pending(%rip)
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    cmpl $0,32(%r11)
     jne 0f
-    cmpl $0,x11_paste_pending(%rip)
+    cmpl $0,68(%r11)
+    jne 0f
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    cmpl $0,24(%r11)
     je 1f
     mov input_length(%rip),%eax
     sub input_offset(%rip),%eax
@@ -217,11 +251,13 @@ pty_run:
     cmp $OUTPUT_CAPACITY,%eax
     jb 8f
     movl $-1,(%rdi)
-8:  cmpl $0,child_reaped(%rip)
+8:  cmpl $0,master_eof(%rip)
+    jne 81f
+    cmpl $0,child_reaped(%rip)
     je 9f
     cmpl $0,output_drained(%rip)
     je 9f
-    movl $-1,(%rdi)
+81: movl $-1,(%rdi)
 9:
     mov input_length(%rip),%eax
     cmp input_offset(%rip),%eax
@@ -240,14 +276,23 @@ pty_run:
     movw $1,20(%rdi)
     cmpl $0,window_active(%rip)
     je 3f
-    cmpl $0,x11_pending(%rip)
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    mov 64(%r11),%eax
+    mov %ax,20(%rdi)
+    cmpl $0,16(%r11)
     je 8f
     mov input_length(%rip),%eax
     sub input_offset(%rip),%eax
     cmp $INPUT_CAPACITY-32,%eax
-    ja 3f
+    jbe 8f
+    andw $-2,20(%rdi)
+    cmpw $0,20(%rdi)
+    je 3f
 8:
-    mov x11_fd(%rip),%eax
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    mov 0(%r11),%eax
     mov %eax,16(%rdi)
 3:  mov signal_fd(%rip),%eax
     mov %eax,24(%rdi)
@@ -262,7 +307,9 @@ pty_run:
     mov $-1,%edx
     cmpl $0,window_active(%rip)
     je 8f
-    cmpl $0,x11_transfer_pending(%rip)
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    cmpl $0,32(%r11)
     je 8f
     mov $100,%edx
 8:
@@ -274,17 +321,31 @@ pty_run:
 .Lpoll_buffered:
     cmpl $0,window_active(%rip)
     je 4f
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    mov 68(%r11),%eax
+    test %eax,%eax
+    jz 0f
+    cmp %eax,%edx
+    cmova %eax,%edx
+0:
     mov input_length(%rip),%eax
     sub input_offset(%rip),%eax
     cmp $INPUT_CAPACITY-64,%eax
     ja 4f
-    cmpl $0,x11_paste_pending(%rip)
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    cmpl $0,24(%r11)
     jne .Lpoll_immediate
-    cmpl $0,x11_pending(%rip)
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    cmpl $0,16(%r11)
     je 4f
 .Lpoll_immediate:
     xor %edx,%edx
-4:  mov $7,%eax
+4:  call .Lpty_graphics_timeout
+    lea poll_fds(%rip),%rdi
+    mov $7,%eax
     mov $5,%esi
     syscall
     cmp $-4,%rax
@@ -295,7 +356,7 @@ pty_run:
     testw $0x3b,poll_fds+30(%rip)
     je 5f
     call handle_signals
-5:  testw $0x3b,poll_fds+22(%rip)
+5:  testw $0x3f,poll_fds+22(%rip)
     je 6f
     call handle_window
 6:  testw $0x3b,poll_fds+14(%rip)
@@ -312,6 +373,11 @@ pty_run:
     call drain_output
     jmp .Lmain_loop
 .Lruntime_finished:
+    cmpq $0,session_worker_slot(%rip)
+    je 9f
+    call session_worker_exited
+    jmp .Lpoll_prepare
+9:
     call term_finish
     call term_present
     mov child_result(%rip),%ebx
@@ -355,7 +421,8 @@ pty_run:
     movl $0,raw_active(%rip)
 1:  cmpl $0,window_active(%rip)
     je 2f
-    call x11_close
+    mov active_backend(%rip),%r11
+    call *24(%r11)
     movl $0,window_active(%rip)
 2:  mov master_fd(%rip),%edi
     test %edi,%edi
@@ -441,10 +508,253 @@ term_reply:
     je 1f
     cmpl $0,outer_terminal(%rip)
     jne 1f
+    mov input_length(%rip),%eax
+    sub input_offset(%rip),%eax
+    add %rsi,%rax
+    cmp $INPUT_CAPACITY,%rax
+    ja 2f
     jmp queue_input
 1:  xor %eax,%eax
     ret
+2:  mov $-105,%eax
+    ret
 .size term_reply,.-term_reply
+
+# Reload record:80-byte fixed header then exactly the pending input bytes.
+# magic[8]="ZTTYPTY1", total_sizeu64@8, masterfd i32@16, childpid@20,
+# signalfd@24, childstatus@28, reaped@32, masterEOF@36, close_requested@40,
+# requestedstatus@44, pendinglength@48, runmode@52(2), geometry@56(1),
+# reserved@60(0), previoussigmasku64@64, reservedu64@72(0).
+# Both APIs advance the supplied FD to the byte after their own record.
+pty_state_write:
+    push %rbx
+    push %r12
+    push %r13
+    mov %edi,%ebx
+    mov input_length(%rip),%r12d
+    sub input_offset(%rip),%r12d
+    cmp $INPUT_CAPACITY,%r12d
+    ja .Lps_write_bad
+    lea pty_state_header(%rip),%rdi
+    xor %eax,%eax
+    mov $10,%ecx
+    rep stosq
+    movabs $0x315954505954545a,%rax
+    mov %rax,pty_state_header(%rip)
+    lea 80(%r12),%rax
+    mov %rax,pty_state_header+8(%rip)
+    mov master_fd(%rip),%eax
+    mov %eax,pty_state_header+16(%rip)
+    mov child_pid(%rip),%eax
+    mov %eax,pty_state_header+20(%rip)
+    mov signal_fd(%rip),%eax
+    mov %eax,pty_state_header+24(%rip)
+    mov child_result(%rip),%eax
+    mov %eax,pty_state_header+28(%rip)
+    mov child_reaped(%rip),%eax
+    mov %eax,pty_state_header+32(%rip)
+    mov master_eof(%rip),%eax
+    mov %eax,pty_state_header+36(%rip)
+    mov close_requested(%rip),%eax
+    mov %eax,pty_state_header+40(%rip)
+    mov requested_status(%rip),%eax
+    mov %eax,pty_state_header+44(%rip)
+    mov %r12d,pty_state_header+48(%rip)
+    movl $2,pty_state_header+52(%rip)
+    movl $1,pty_state_header+56(%rip)
+    mov previous_mask(%rip),%rax
+    mov %rax,pty_state_header+64(%rip)
+    mov %ebx,%edi
+    lea pty_state_header(%rip),%rsi
+    mov $80,%edx
+    call write_all
+    test %rax,%rax
+    js .Lps_write_return
+    test %r12d,%r12d
+    je .Lps_write_return
+    mov %ebx,%edi
+    lea input_buffer(%rip),%rsi
+    mov input_offset(%rip),%eax
+    add %rax,%rsi
+    mov %r12d,%edx
+    call write_all
+    jmp .Lps_write_return
+.Lps_write_bad:
+    mov $-22,%eax
+.Lps_write_return:
+    pop %r13
+    pop %r12
+    pop %rbx
+    ret
+
+pty_state_read:
+    push %rbx
+    push %r12
+    push %r13
+    push %r14
+    push %r15
+    mov %edi,%ebx
+    xor %r14d,%r14d
+    lea pty_state_header(%rip),%rsi
+    mov $80,%edx
+    call .Lps_read_exact
+    test %rax,%rax
+    js .Lps_read_return
+    movabs $0x315954505954545a,%rax
+    cmp pty_state_header(%rip),%rax
+    jne .Lps_read_bad
+    mov pty_state_header+48(%rip),%r13d
+    cmp $INPUT_CAPACITY,%r13d
+    ja .Lps_read_bad
+    lea 80(%r13),%rax
+    cmp pty_state_header+8(%rip),%rax
+    jne .Lps_read_bad
+    cmpl $3,pty_state_header+16(%rip)
+    jl .Lps_read_bad
+    cmpl $3,pty_state_header+24(%rip)
+    jl .Lps_read_bad
+    mov pty_state_header+16(%rip),%eax
+    cmp pty_state_header+24(%rip),%eax
+    je .Lps_read_bad
+    cmpl $0,pty_state_header+20(%rip)
+    jle .Lps_read_bad
+    cmpl $1,pty_state_header+32(%rip)
+    ja .Lps_read_bad
+    cmpl $1,pty_state_header+36(%rip)
+    ja .Lps_read_bad
+    cmpl $1,pty_state_header+40(%rip)
+    ja .Lps_read_bad
+    cmpl $2,pty_state_header+52(%rip)
+    jne .Lps_read_bad
+    cmpl $1,pty_state_header+56(%rip)
+    jne .Lps_read_bad
+    cmpl $0,pty_state_header+60(%rip)
+    jne .Lps_read_bad
+    cmpq $0,pty_state_header+72(%rip)
+    jne .Lps_read_bad
+    test %r13d,%r13d
+    je .Lps_install
+    xor %edi,%edi
+    mov %r13,%rsi
+    mov $3,%edx
+    mov $0x22,%r10d
+    mov $-1,%r8d
+    xor %r9d,%r9d
+    mov $9,%eax
+    syscall
+    cmp $-4095,%rax
+    jae .Lps_read_return
+    mov %rax,%r14
+    mov %ebx,%edi
+    mov %rax,%rsi
+    mov %r13,%rdx
+    call .Lps_read_exact
+    test %rax,%rax
+    js .Lps_unmap_return
+.Lps_install:
+    mov pty_state_header+16(%rip),%eax
+    mov %eax,master_fd(%rip)
+    mov pty_state_header+20(%rip),%eax
+    mov %eax,child_pid(%rip)
+    mov pty_state_header+24(%rip),%eax
+    mov %eax,signal_fd(%rip)
+    mov pty_state_header+28(%rip),%eax
+    mov %eax,child_result(%rip)
+    mov pty_state_header+32(%rip),%eax
+    mov %eax,child_reaped(%rip)
+    mov pty_state_header+36(%rip),%eax
+    mov %eax,master_eof(%rip)
+    mov pty_state_header+40(%rip),%eax
+    mov %eax,close_requested(%rip)
+    mov pty_state_header+44(%rip),%eax
+    mov %eax,requested_status(%rip)
+    mov pty_state_header+64(%rip),%rax
+    mov %rax,previous_mask(%rip)
+    lea input_buffer(%rip),%rdi
+    mov %r14,%rsi
+    mov %r13,%rcx
+    rep movsb
+    movl $0,input_offset(%rip)
+    mov %r13d,input_length(%rip)
+    movl $2,run_mode(%rip)
+    movl $1,geometry_explicit(%rip)
+    xor %eax,%eax
+.Lps_unmap_return:
+    mov %rax,%r15
+    test %r14,%r14
+    je 1f
+    mov $11,%eax
+    mov %r14,%rdi
+    mov %r13,%rsi
+    syscall
+1:  mov %r15,%rax
+    jmp .Lps_read_return
+.Lps_read_bad:
+    mov $-22,%eax
+.Lps_read_return:
+    pop %r15
+    pop %r14
+    pop %r13
+    pop %r12
+    pop %rbx
+    ret
+.Lps_read_exact:
+1:  test %rdx,%rdx
+    jz 3f
+    xor %eax,%eax
+    syscall
+    test %rax,%rax
+    jg 2f
+    cmp $-4,%rax
+    je 1b
+    test %rax,%rax
+    jne 4f
+    mov $-5,%rax
+    ret
+2:  add %rax,%rsi
+    sub %rax,%rdx
+    jmp 1b
+3:  xor %eax,%eax
+4:  ret
+
+# A restored worker resumes its already-open master and existing child PID.
+# Caller restores the terminal checkpoint and session_worker_slot beforehand.
+pty_resume:
+    push %rbp
+    push %rbx
+    push %r12
+    push %r13
+    push %r14
+    push %r15
+    sub $8,%rsp
+    movl $-1,slave_fd(%rip)
+    movl $1,signals_blocked(%rip)
+    movl $0,window_active(%rip)
+    movl $0,stdin_active(%rip)
+    movl $0,stdout_nonblocking(%rip)
+    movl $0,outer_terminal(%rip)
+    movl $0,output_offset(%rip)
+    movl $0,output_length(%rip)
+    movl $0,output_drained(%rip)
+    movl $0,runtime_error(%rip)
+    mov $14,%eax
+    xor %edi,%edi
+    lea signal_mask(%rip),%rsi
+    xor %edx,%edx
+    mov $8,%r10d
+    syscall
+    mov $72,%eax
+    mov master_fd(%rip),%edi
+    mov $2,%esi
+    mov $1,%edx
+    syscall
+    mov $72,%eax
+    mov signal_fd(%rip),%edi
+    mov $2,%esi
+    mov $1,%edx
+    syscall
+    call session_worker_queue
+    jmp .Lmain_loop
 
 queue_input:
     push %rbx
@@ -513,7 +823,7 @@ flush_input:
     jb 3f
     movl $0,input_offset(%rip)
     movl $0,input_length(%rip)
-3:  ret
+3:  jmp session_worker_queue
 
 read_stdin:
     sub $8,%rsp
@@ -561,12 +871,16 @@ read_stdin:
 drain_output:
     push %r12
     mov $4,%r12d
+    cmpl $0,master_eof(%rip)
+    jne 4f
     movl $0,output_drained(%rip)
 1:  xor %eax,%eax
     mov master_fd(%rip),%edi
     lea read_buffer(%rip),%rsi
     mov $65536,%edx
     cmpl $0,window_active(%rip)
+    jne 8f
+    cmpq $0,session_worker_slot(%rip)
     jne 8f
     mov output_length(%rip),%ecx
     sub output_offset(%rip),%ecx
@@ -582,22 +896,30 @@ drain_output:
     cmp $-4,%rax
     je 1b
     cmp $-11,%rax
-    je 4f
+    je 5f
     cmp $-5,%rax
-    je 4f
+    je .Ldrain_eof
     test %rax,%rax
-    je 4f
+    je .Ldrain_eof
     movl $1,runtime_error(%rip)
     jmp 4f
 2:  push %rax
     sub $8,%rsp
+    cmpq $0,session_worker_slot(%rip)
+    je 9f
     lea read_buffer(%rip),%rdi
     mov %rax,%rsi
+    call session_worker_output
+9:
+    lea read_buffer(%rip),%rdi
+    mov 8(%rsp),%rsi
     call term_feed
     add $8,%rsp
     pop %rdx
     movl $1,render_pending(%rip)
     cmpl $0,window_active(%rip)
+    jne 3f
+    cmpq $0,session_worker_slot(%rip)
     jne 3f
     lea read_buffer(%rip),%rdi
     mov %rdx,%rsi
@@ -608,6 +930,18 @@ drain_output:
     pop %r12
     ret
 4:  movl $1,output_drained(%rip)
+    pop %r12
+    ret
+.Ldrain_eof:
+    movl $1,master_eof(%rip)
+    cmpq $0,session_worker_slot(%rip)
+    je 4b
+    call session_worker_output_eof
+    jmp 4b
+5:  cmpq $0,session_worker_slot(%rip)
+    je 4b
+    # A direct child may exit while its descendants still hold the slave.
+    # Persistent sessions retain that PTY until a real zero/EIO, not EAGAIN.
     pop %r12
     ret
 
@@ -691,6 +1025,11 @@ reap_child:
 1:  lea 128(%rdx),%eax
 2:  mov %eax,child_result(%rip)
     movl $1,child_reaped(%rip)
+    cmpq $0,session_worker_slot(%rip)
+    je 3f
+    sub $8,%rsp
+    call session_worker_child_status
+    add $8,%rsp
 3:  ret
 
 signal_child:
@@ -726,6 +1065,13 @@ handle_signals:
     je 2f
     cmp $13,%eax
     je 6f
+    cmp $10,%eax
+    jne 8f
+    cmpq $0,session_worker_slot(%rip)
+    je 8f
+    call session_worker_command
+    jmp 1b
+8:
     lea 128(%rax),%edx
     mov %edx,requested_status(%rip)
     movl $1,close_requested(%rip)
@@ -767,14 +1113,22 @@ handle_window:
     cmp $32,%eax
     jae 0f
     xor %eax,%eax
-0:  mov %eax,x11_input_budget(%rip)
-    call x11_handle
+0:
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+  mov %eax,20(%r11)
+    mov active_backend(%rip),%r11
+    call *8(%r11)
     test %rax,%rax
     js 6f
     mov %eax,%ebx
-    cmpl $0,x11_clipboard_status(%rip)
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    cmpl $0,28(%r11)
     jge 7f
-    movl $0,x11_clipboard_status(%rip)
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    movl $0,28(%r11)
     mov $2,%edi
     lea clipboard_error_text(%rip),%rsi
     mov $clipboard_error_end-clipboard_error_text,%edx
@@ -785,23 +1139,33 @@ handle_window:
     movl $1,close_requested(%rip)
 1:  test $2,%ebx
     je 2f
-    mov x11_cols(%rip),%edi
-    mov x11_rows(%rip),%esi
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    mov 4(%r11),%edi
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    mov 8(%r11),%esi
     call term_resize
     test %rax,%rax
     js 6f
     call set_winsize
 2:  test $16,%ebx
     je 3f
-    movslq x11_scroll_delta(%rip),%rdi
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    movslq 40(%r11),%rdi
     call term_scroll_view
 3:  test $8,%ebx
     je 4f
     mov term_view_offset(%rip),%edi
     neg %rdi
     call term_scroll_view
-    lea x11_input(%rip),%rdi
-    mov x11_input_len(%rip),%esi
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    mov 56(%r11),%rdi
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    mov 12(%r11),%esi
     call queue_input
 4:  test $27,%ebx
     je 5f
@@ -845,7 +1209,8 @@ term_present:
     cmpl $0,window_active(%rip)
     je 2f
     sub $8,%rsp
-    call x11_render
+    mov active_backend(%rip),%r11
+    call *16(%r11)
     test %rax,%rax
     jns 1f
     movl $1,runtime_error(%rip)
@@ -943,7 +1308,9 @@ child_start:
     syscall
     cmpl $0,window_active(%rip)
     je 3f
-    mov x11_fd(%rip),%edi
+    mov active_backend(%rip),%r11
+    mov 32(%r11),%r11
+    mov 0(%r11),%edi
     mov $3,%eax
     syscall
 3:  mov $14,%eax
@@ -1044,10 +1411,64 @@ child_fail:
     syscall
     ud2
 
+.Lpty_graphics_tick:
+    lea graphics_tick(%rip),%rax
+    test %rax,%rax
+    je 2f
+    push %rbx
+    mov %rax,%rbx
+    call monotonic_ms
+    mov %rax,%rdi
+    call *%rbx
+    mov %rax,pty_graphics_deadline(%rip)
+    lea gfx_revision(%rip),%rax
+    test %rax,%rax
+    je 1f
+    mov (%rax),%rax
+    cmp pty_graphics_revision(%rip),%rax
+    je 1f
+    mov %rax,pty_graphics_revision(%rip)
+    movl $1,render_pending(%rip)
+    call session_worker_visual_changed
+1:  pop %rbx
+2:  ret
+.Lpty_graphics_timeout:
+    push %rbx
+    push %r12
+    sub $8,%rsp
+    mov %edx,%ebx
+    mov pty_graphics_deadline(%rip),%r12
+    mov session_clipboard_deadline(%rip),%rax
+    test %rax,%rax
+    je 0f
+    test %r12,%r12
+    je 9f
+    cmp %r12,%rax
+    jae 0f
+9:  mov %rax,%r12
+0:  test %r12,%r12
+    je 2f
+    call monotonic_ms
+    mov %r12,%rdx
+    sub %rax,%rdx
+    mov $0,%eax
+    cmovs %rax,%rdx
+    mov $2147483647,%eax
+    cmp %rax,%rdx
+    cmova %rax,%rdx
+    cmp %ebx,%edx
+    cmova %ebx,%edx
+    mov %edx,%ebx
+2:  mov %ebx,%edx
+    add $8,%rsp
+    pop %r12
+    pop %rbx
+    ret
+
 .section .rodata
 ptmx_path: .asciz "/dev/ptmx"
 # HUP, INT, PIPE, TERM, CHLD, WINCH. signalfd handles them synchronously.
-signal_mask: .quad (1<<0)|(1<<1)|(1<<12)|(1<<14)|(1<<16)|(1<<27)
+signal_mask: .quad (1<<0)|(1<<1)|(1<<9)|(1<<12)|(1<<14)|(1<<16)|(1<<27)
 zero_mask: .quad 0
 term_prefix: .asciz "TERM="
 colorterm_prefix: .asciz "COLORTERM="
@@ -1068,6 +1489,7 @@ child_error_end:
 .section .bss
 .align 16
 master_fd: .skip 4
+master_eof: .skip 4
 slave_fd: .skip 4
 signal_fd: .skip 4
 child_pid: .skip 4
@@ -1096,6 +1518,9 @@ winsize: .skip 8
 previous_mask: .skip 8
 next_frame: .skip 8
 sync_started: .skip 8
+pty_graphics_deadline: .skip 8
+pty_graphics_revision: .skip 8
+pty_state_header: .skip 80
 poll_fds: .skip 40
 signal_event: .skip 128
 saved_termios: .skip 64

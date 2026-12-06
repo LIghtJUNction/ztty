@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import secrets
 import socket
 import struct
 import subprocess
@@ -330,6 +331,21 @@ def main():
         auth.write_bytes(struct.pack(">H", 65535) + field(b"") + field(str(display_number).encode()) + field(b"MIT-MAGIC-COOKIE-1") + field(cookie))
         auth.chmod(0o600)
         env = dict(os.environ, DISPLAY=display, XAUTHORITY=str(auth))
+        # Each run owns a private broker, so no test can attach to a user's
+        # sessions. Loopback transport is explicit only in restricted sandboxes.
+        env.pop("ZTTY_SESSION_TCP", None)
+        env.pop("ZTTY_SESSION_TOKEN", None)
+        if unix_allowed:
+            env["ZTTY_SOCKET"] = "@ztty-gui-" + secrets.token_hex(16)
+        else:
+            with socket.socket() as broker_reservation:
+                broker_reservation.bind(("127.0.0.1", 0))
+                broker_port = broker_reservation.getsockname()[1]
+            env.update(ZTTY_SESSION_TCP=str(broker_port), ZTTY_SESSION_TOKEN=secrets.token_hex(32))
+        fixture_config = folder / "fixture.conf"
+        fixture_config.write_text("font=monospace:pixelsize=15\nforeground=#e1e7f0\nbackground=#161a23\n"
+            "window-padding=12\nbackground-opacity=100\nbackground-blur=false\ncursor-blink=false\n")
+        ztty = [binary, "--config", str(fixture_config)]
         saved_auth = os.environ.get("XAUTHORITY")
         os.environ["XAUTHORITY"] = str(auth)
         command = [args.xvfb, f":{display_number}", "-screen", "0", "1920x1600x24", "-listen", "tcp", "-auth", str(auth)]
@@ -339,7 +355,7 @@ def main():
             command += ["-fp", args.font_path]
         reservation.close()
         server = subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        application, driver = None, None
+        application, driver, broker_pid = None, None, None
         try:
             for _ in range(100):
                 if server.poll() is not None:
@@ -351,20 +367,25 @@ def main():
                 except OSError:
                     time.sleep(.02)
             driver = Driver(display)
+            started = subprocess.run([binary, "list"], env=env, capture_output=True, timeout=6, check=True)
+            broker_pid = json.loads(started.stdout)["broker_pid"]
             # A wrong cookie must fail before the requested child is launched.
             bad_auth = folder / "bad-authority"
             bad_auth.write_bytes(auth.read_bytes()[:-16] + bytes(16))
-            rejected = subprocess.run([binary, "--backend", "x11", "-e", "/bin/true"], env=dict(env, XAUTHORITY=str(bad_auth)), capture_output=True, timeout=5)
+            marker = folder / "rejected-child-ran"
+            rejected = subprocess.run(ztty + ["--backend", "x11", "-e", "/bin/sh", "-c",
+                'printf unauthorized > "$1"', "sh", str(marker)], env=dict(env, XAUTHORITY=str(bad_auth)), capture_output=True, timeout=5)
             assert rejected.returncode != 0 and rejected.stderr, "invalid Xauthority was accepted"
+            assert not marker.exists(), "failed authentication still launched the child"
             if unix_allowed:
-                unix = subprocess.run([binary, "--backend", "x11", "--display", f":{display_number}", "-e", "/bin/true"], env=env, capture_output=True, timeout=5)
+                unix = subprocess.run(ztty + ["--backend", "x11", "--display", f":{display_number}", "-e", "/bin/true"], env=env, capture_output=True, timeout=5)
                 assert unix.returncode == 0 and not unix.stderr, (unix.returncode, unix.stderr)
                 print("PASS: authenticated native Unix-socket startup", flush=True)
             else:
                 print("SKIP: native Unix socket creation is denied by this environment; TCP protocol suite continues", flush=True)
             child = folder / "child.py"
             child.write_text(CHILD)
-            application = subprocess.Popen([binary, "--backend", "x11", "--title", "ztty assembly test", "--geometry", "80x24", "-e", os.sys.executable, str(child), str(folder)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            application = subprocess.Popen(ztty + ["--backend", "x11", "--title", "ztty assembly test", "--geometry", "80x24", "-e", os.sys.executable, str(child), str(folder)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             def running():
                 assert application.poll() is None, (application.returncode, application.stderr.read())
                 return (folder / "ready").exists()
@@ -374,7 +395,13 @@ def main():
             time.sleep(.1)
             width, height, pixels = driver.pixels(window)
             histogram = collections.Counter(pixels)
-            assert histogram[0x161A23] > 1000 and histogram[0xE1E7F0] > 100
+            if histogram[0x161A23] <= 1000 or histogram[0xE1E7F0] <= 100:
+                from PIL import Image
+                debug = Image.new("RGB", (width, height))
+                debug.putdata([((v >> 16) & 255, (v >> 8) & 255, v & 255) for v in pixels])
+                Path("artifacts/asm").mkdir(parents=True, exist_ok=True)
+                debug.save("artifacts/asm/gui-failed.png")
+            assert histogram[0x161A23] > 1000 and histogram[0xE1E7F0] > 100, (width, height, histogram.most_common(8))
             assert len(histogram) >= 5, "SGR colors did not reach visible pixels"
             try:
                 from PIL import Image
@@ -512,7 +539,7 @@ def main():
             # time out without permanently blocking later paste requests.
             retry_folder = folder / "retry"
             retry_folder.mkdir()
-            application = subprocess.Popen([binary, "--backend", "x11", "--title", "ztty clipboard retry", "-e", os.sys.executable, str(child), str(retry_folder)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            application = subprocess.Popen(ztty + ["--backend", "x11", "--title", "ztty clipboard retry", "-e", os.sys.executable, str(child), str(retry_folder)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             driver.wait(lambda: (retry_folder / "ready").exists())
             retry_window = driver.wait(lambda: next((w for w, name in driver.windows() if name == b"ztty clipboard retry"), None))
             retry_expected = b""
@@ -539,7 +566,7 @@ def main():
             vim = shutil.which("vim") or shutil.which("vi")
             assert vim, "vim-tiny or Vim is required for the TUI smoke test"
             edited = folder / "vim-edit.txt"
-            application = subprocess.Popen([binary, "--backend", "x11", "--title", "ztty vim smoke", "-e", vim, "-Nu", "NONE", "-n", str(edited)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            application = subprocess.Popen(ztty + ["--backend", "x11", "--title", "ztty vim smoke", "-e", vim, "-Nu", "NONE", "-n", str(edited)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             vim_window = driver.wait(lambda: next((w for w, name in driver.windows() if name == b"ztty vim smoke"), None))
             time.sleep(.2)
             driver.key(vim_window, ord('i'))
@@ -563,6 +590,20 @@ def main():
                 except subprocess.TimeoutExpired:
                     application.kill()
                     application.wait()
+            if broker_pid is not None:
+                # Broker is private to this fixture; close any failed test's
+                # persistent worker before terminating its broker process.
+                try:
+                    listing = subprocess.run([binary,"list"],env=env,capture_output=True,timeout=3)
+                    data = json.loads(listing.stdout)
+                    for session in data.get("sessions", []):
+                        uri = session.get("session_uri") or session.get("uri")
+                        if uri:
+                            subprocess.run([binary,"close",uri],env=env,capture_output=True,timeout=3)
+                except (OSError,ValueError,subprocess.TimeoutExpired):
+                    pass
+                try: os.kill(broker_pid, signal.SIGTERM)
+                except ProcessLookupError: pass
             if driver is not None:
                 driver.close()
             server.terminate()

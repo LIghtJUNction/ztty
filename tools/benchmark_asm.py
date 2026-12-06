@@ -179,7 +179,7 @@ def corpora() -> dict[str, bytes]:
 def command(binary: Path, variant: str, dump: bool) -> list[str]:
     result = [str(binary), "--dump-json" if dump else "--bench"]
     if variant == "assembly":
-        result += ["--geometry", "80x24", "--read-size", "65536"]
+        result += ["--geometry", "80x24", "--read-size", "65536", "--scrollback", "100000"]
     return result
 
 
@@ -270,14 +270,15 @@ def main() -> None:
         if reference_description.get(key) != expected:
             raise RuntimeError(f"reference measurement configuration differs: {key}")
     native_cell_bytes = {"assembly": 24, "rust": reference_description["cell_bytes"]}
-    retained_rows = {variant: 8 * 1024 * 1024 // (80 * size)
+    row_metadata_bytes = {"assembly": 2, "rust": 0}
+    retained_rows = {variant: 8 * 1024 * 1024 // (80 * size + row_metadata_bytes[variant])
                      for variant, size in native_cell_bytes.items()}
     if retained_rows["rust"] != reference_description["history_rows"]:
         raise RuntimeError("reference retained-row count differs from its stated memory budget")
     binary_records = {variant: file_record(binary) for variant, binary in binaries.items()}
     sources = source_records()
     report = {
-        "schema_version": 2,
+        "schema_version": 3,
         "timestamp_utc": utc(),
         "scope": "full terminal model; process startup + stdin + VT/screen/history + final checksum; no GUI",
         "limitations": [
@@ -293,10 +294,12 @@ def main() -> None:
         "history_cell_budget_bytes": 8 * 1024 * 1024,
         "cell_bytes": native_cell_bytes,
         "history_retention": {
+            "assembly_requested_rows": 100000,
+            "row_metadata_bytes": row_metadata_bytes,
             "maximum_rows": retained_rows,
             "maximum_cell_bytes": {variant: rows * 80 * native_cell_bytes[variant]
                                    for variant, rows in retained_rows.items()},
-            "equivalence": "equal 8 MiB cell budgets, different retained row counts; full history contents are not compared",
+            "equivalence": "equal 8 MiB history budgets; assembly includes two wrap-metadata bytes per row; different retained row counts; full history contents are not compared",
         },
         "checksum": {
             "algorithm": "FNV-1a-64",

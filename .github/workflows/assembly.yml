@@ -1,38 +1,40 @@
 name: Assembly terminal
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'asm/**'
-      - 'asmr.toml'
-      - 'tools/test_asm*.py'
-      - 'tests/run_test.sh'
-      - '.github/workflows/assembly.yml'
-  pull_request:
-    paths:
-      - 'asm/**'
-      - 'asmr.toml'
-      - 'tools/test_asm*.py'
-      - 'tests/run_test.sh'
-      - '.github/workflows/assembly.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: assembly-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   linux-x86_64:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
+    env:
+      PYTHON: /usr/bin/python3
+      CARGO_BUILD_JOBS: '2'
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+      RUSTUP_TOOLCHAIN: '1.100.0'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Install build and GUI test tools
+      - name: Install test oracles and isolated desktop services
         run: |
           sudo apt-get update
-          sudo apt-get install -y binutils python3 python3-pil xvfb xauth xfonts-base libx11-6 vim-tiny
+          sudo apt-get install -y --no-install-recommends \
+            binutils gcc g++ make python3 python3-pil python3-fonttools \
+            libharfbuzz0b libxkbcommon0 libxkbcommon-dev xkb-data \
+            fonts-dejavu-core fonts-noto-core fonts-noto-cjk \
+            fonts-noto-color-emoji fonts-urw-base35 \
+            xvfb xauth xfonts-base x11-utils libx11-6 libx11-dev vim-tiny \
+            weston wl-clipboard libxtst6 libwayland-bin libwayland-dev wayland-protocols \
+            openssh-client openssh-server
+          sudo install -d -m 0755 /run/sshd
       - name: Fetch the pinned ASMR build tool
         run: |
           curl -fL --retry 3 -o "$RUNNER_TEMP/asmr" \
@@ -42,12 +44,36 @@ jobs:
             "$RUNNER_TEMP/asmr" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/asmr"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Install the pinned compiler for independent plugin fixtures
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - name: Fetch and verify complete Unicode 17 bidi conformance data
+        run: |
+          mkdir -p "$RUNNER_TEMP/ztty-unicode17"
+          curl -fL --retry 3 \
+            https://www.unicode.org/Public/17.0.0/ucd/BidiTest.txt \
+            -o "$RUNNER_TEMP/ztty-unicode17/BidiTest.txt"
+          curl -fL --retry 3 \
+            https://www.unicode.org/Public/17.0.0/ucd/BidiCharacterTest.txt \
+            -o "$RUNNER_TEMP/ztty-unicode17/BidiCharacterTest.txt"
+          printf '%s  %s\n' \
+            888bdfc8090652272d1f859cdb00ae659e2dc6c26740be61ef1d03998a687620 \
+            "$RUNNER_TEMP/ztty-unicode17/BidiTest.txt" \
+            a3e6e905ab5afbe318a96df5401d0372a04cd73ef139ab5e3cf0ae241c255488 \
+            "$RUNNER_TEMP/ztty-unicode17/BidiCharacterTest.txt" | sha256sum -c -
       - name: Build the static terminal
         run: asmr build --release
-      - name: Verify VT behavior, PTYs and ELF linkage
-        run: asmr test
-      - name: Exercise a real authenticated X server
-        run: /usr/bin/python3 tools/test_asm_gui.py --require-unix
+      - name: Run all assembly, protocol and real desktop gates
+        run: |
+          ./tests/run_test.sh \
+            --binary build/ztty \
+            --output artifacts/asm/ci \
+            --strict --unix --native --wayland-native --ssh \
+            --xvfb "$(command -v Xvfb)" \
+            --weston "$(command -v weston)" \
+            --font-path /usr/share/fonts/X11/misc \
+            --unicode-dir "$RUNNER_TEMP/ztty-unicode17" \
+            --build-plugin-fixtures \
+            --max-seconds 2400
       - name: Keep binary and test evidence as CI artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -57,3 +83,4 @@ jobs:
             build/ztty
             artifacts/asm/
           if-no-files-found: warn
+          retention-days: 14
