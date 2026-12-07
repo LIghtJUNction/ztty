@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "version": "0.7.1",
+  "source_tag": "v0.7.1",
+  "source_commit": "7cc2e6cdc524d0406c3e98b27fa8f65b724c3ab5",
+  "observed_date": "2026-12-07",
+  "stage": "built_and_verified",
+  "official_linux": {
+    "workflow_url": "https://github.com/LIghtJUNction/ztty/actions/runs/47837561685",
+    "workflow_conclusion": "success",
+    "runner": "ubuntu-24.04",
+    "artifact_id": 16067967736,
+    "archive": {
+      "name": "ztty-linux-x86_64.tar.gz",
+      "bytes": 349159,
+      "sha256": "3694ef68b3d9b4e382335d3d880ddf19935710c1f0b63de730049231df788f4e",
+      "checksum_verified": true
+    },
+    "members": [
+      {
+        "name": "LICENSE",
+        "mode": "0644",
+        "bytes": 1070
+      },
+      {
+        "name": "ztty",
+        "mode": "0755",
+        "bytes": 652232
+      }
+    ],
+    "executable": {
+      "bytes": 652232,
+      "sha256": "58406846fbb262fcae518064ddf221bb9735ed8648883bd340928c8f8dbde45f"
+    }
+  },
+  "arch_package": {
+    "name": "ztty-0.7.1-1-x86_64.pkg.tar.zst",
+    "bytes": 383833,
+    "sha256": "0d36bf665de58cadd8bf00863b45d592cc66793b72a3913a1ff1c4c87d644a95",
+    "source_archive_sha256": "e624addbdbfb3c9d79e3c36b044d4dccc91a9ac0311727ca9288cdf961a5248a",
+    "executable": {
+      "bytes": 652320,
+      "sha256": "ec10afc0bac3a7f00078bcb79137eb2e094f9c90979aca56e2c2dfa963954465",
+      "matches_native_acceptance_binary": true
+    },
+    "package_check_tests": 62,
+    "package_check_result": "passed",
+    "assembler": "GNU assembler (GNU Binutils) 2.47"
+  }
+}
