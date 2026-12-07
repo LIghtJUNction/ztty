@@ -6,6 +6,7 @@
 .globl frontend_font_config,frontend_init,frontend_paint,frontend_paint_model,frontend_resolve
 .globl frontend_resolve_text
 .extern font_open,font_open_mapped,font_close,font_glyph,font_metrics,font_raster
+.weak env_get
 .extern term_cols,term_rows,term_view_row,term_cell_utf8,term_dirty
 .extern term_cursor_visible,term_cursor_x,term_cursor_y,term_view_offset
 .extern term_cursor_shape,term_set_cell_metrics,gfx_paint
@@ -253,6 +254,7 @@ frontend_font_config:
     lea .Lr_local_fonts(%rip),%rdi
     xor %esi,%esi
     call .Lr_scan_dir
+    call .Lr_scan_user_fonts
     movl $1,.Lr_catalog_ready(%rip)
 1:  ret
 
@@ -263,6 +265,8 @@ frontend_font_config:
     push %r13
     push %r14
     push %r15
+    sub $16,%rsp
+    mov %rsi,(%rsp)
     mov F_NAME(%rdi),%rbx
     mov F_NAME+8(%rdi),%r12
     cmp $6,%r12
@@ -302,7 +306,7 @@ frontend_font_config:
     mov $2,%r9d
     test $1,%ecx
     jnz 7f
-3:  lea .Lr_family(%rip),%rdi
+3:  mov (%rsp),%rdi
 4:  cmp %r8,%rsi
     jae 6f
     movzbl (%rsi),%eax
@@ -321,6 +325,8 @@ frontend_font_config:
     mov %eax,%edx
 5:  movzbl (%rdi),%eax
     inc %rdi
+    test %eax,%eax
+    jz 7f
     cmp $32,%eax
     je 5b
     cmp $45,%eax
@@ -339,7 +345,8 @@ frontend_font_config:
     dec %r13d
     jmp 1b
 8:  xor %eax,%eax
-9:  pop %r15
+9:  add $16,%rsp
+    pop %r15
     pop %r14
     pop %r13
     pop %r12
@@ -366,28 +373,9 @@ frontend_init:
     mov $10,%ecx
     repe cmpsb
     je 3f
-    call .Lr_catalog_init
-    xor %ebx,%ebx
-2:  cmp .Lr_catalog_count(%rip),%ebx
-    jae 3f
-    lea .Lr_catalog_offsets(%rip),%rdi
-    mov (%rdi,%rbx,4),%eax
-    lea .Lr_catalog(%rip),%rdi
-    add %rax,%rdi
-    xor %esi,%esi
-    call font_open
+    call .Lr_select_family
     test %rax,%rax
-    js 21f
-    mov %rax,%r12
-    mov %rax,%rdi
-    call .Lr_family_match
-    test %eax,%eax
-    jnz 22f
-    mov %r12,%rdi
-    call font_close
-21: inc %ebx
-    jmp 2b
-22: mov %r12,%rax
+    js 3f
     jmp 5f
 3:  lea .Lr_default_paths(%rip),%r12
 4:  mov (%r12),%rdi
@@ -1363,6 +1351,7 @@ frontend_preedit: .skip 4096
 
 .include "frontend_damage.inc"
 .include "raster_services.inc"
+.include "font_select.inc"
 
 .section .text
 .globl frontend_draw_rect,frontend_draw_text

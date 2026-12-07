@@ -1,0 +1,216 @@
+{
+  "scope": "Hyprland; process launch to compositor-reported mapped window",
+  "requested_backend": "auto",
+  "workload": "80x24 requested PTY; supplied real configuration; controlled ASCII shell",
+  "timing": "untraced monotonic clock; hyprctl polling with 5 ms sleeps",
+  "limitations": "includes polling and compositor scheduling; excludes panel scanout and interactive shell initialization",
+  "configuration": {
+    "path": "/usr/share/oh-my-ztty/config/ztty/config",
+    "sha256": "36f101739c79fc3327d3cd19f64566b931eb785ff509478666716b389df06020",
+    "font": [
+      "font = JetBrains Mono,JetBrainsMono Nerd Font,Caskaydia Mono,Cascadia Mono,monospace:size=13"
+    ]
+  },
+  "monitors": [
+    {
+      "id": 0,
+      "name": "eDP-1",
+      "width": 2560,
+      "height": 1600,
+      "refreshRate": 240.00301,
+      "scale": 1.25
+    }
+  ],
+  "binaries": {
+    "/usr/bin/ztty": {
+      "bytes": 686320,
+      "sha256": "38f9aa174d5f0383f33d065b73f155b3f881dd8bf8af5ca5aa5dac62272052e8",
+      "version": "ztty 0.7.0"
+    },
+    "$WORKSPACE/build/ztty": {
+      "bytes": 652320,
+      "sha256": "ec10afc0bac3a7f00078bcb79137eb2e094f9c90979aca56e2c2dfa963954465",
+      "version": "ztty 0.7.1"
+    }
+  },
+  "samples": [
+    {
+      "binary": "/usr/bin/ztty",
+      "broker": "cold",
+      "trial": 0,
+      "exec_to_mapped_ms": 4258.977637,
+      "view_pid": 177416,
+      "polls": 401,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": true
+    },
+    {
+      "binary": "/usr/bin/ztty",
+      "broker": "warm",
+      "trial": 0,
+      "exec_to_mapped_ms": 2449.15083,
+      "view_pid": 177863,
+      "polls": 223,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": true
+    },
+    {
+      "binary": "$WORKSPACE/build/ztty",
+      "broker": "cold",
+      "trial": 0,
+      "exec_to_mapped_ms": 117.110056,
+      "view_pid": 178104,
+      "polls": 4,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": false
+    },
+    {
+      "binary": "$WORKSPACE/build/ztty",
+      "broker": "warm",
+      "trial": 0,
+      "exec_to_mapped_ms": 75.653796,
+      "view_pid": 178128,
+      "polls": 2,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": false
+    },
+    {
+      "binary": "$WORKSPACE/build/ztty",
+      "broker": "cold",
+      "trial": 1,
+      "exec_to_mapped_ms": 53.955472,
+      "view_pid": 178140,
+      "polls": 4,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": false
+    },
+    {
+      "binary": "$WORKSPACE/build/ztty",
+      "broker": "warm",
+      "trial": 1,
+      "exec_to_mapped_ms": 356.350554,
+      "view_pid": 178158,
+      "polls": 3,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": false
+    },
+    {
+      "binary": "/usr/bin/ztty",
+      "broker": "cold",
+      "trial": 1,
+      "exec_to_mapped_ms": 3658.823841,
+      "view_pid": 178171,
+      "polls": 135,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": true
+    },
+    {
+      "binary": "/usr/bin/ztty",
+      "broker": "warm",
+      "trial": 1,
+      "exec_to_mapped_ms": 1244.750777,
+      "view_pid": 178495,
+      "polls": 115,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": true
+    },
+    {
+      "binary": "/usr/bin/ztty",
+      "broker": "cold",
+      "trial": 2,
+      "exec_to_mapped_ms": 1363.827744,
+      "view_pid": 178683,
+      "polls": 118,
+      "window_size": [
+        979,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": true
+    },
+    {
+      "binary": "/usr/bin/ztty",
+      "broker": "warm",
+      "trial": 2,
+      "exec_to_mapped_ms": 1036.079994,
+      "view_pid": 178833,
+      "polls": 105,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": true
+    },
+    {
+      "binary": "$WORKSPACE/build/ztty",
+      "broker": "cold",
+      "trial": 2,
+      "exec_to_mapped_ms": 43.736252,
+      "view_pid": 178958,
+      "polls": 4,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": false
+    },
+    {
+      "binary": "$WORKSPACE/build/ztty",
+      "broker": "warm",
+      "trial": 2,
+      "exec_to_mapped_ms": 26.251158,
+      "view_pid": 178976,
+      "polls": 3,
+      "window_size": [
+        980,
+        1221
+      ],
+      "monitor": 0,
+      "xwayland": false
+    }
+  ],
+  "median_ms": {
+    "/usr/bin/ztty": {
+      "cold": 3658.823841,
+      "warm": 1244.750777
+    },
+    "$WORKSPACE/build/ztty": {
+      "cold": 53.955472,
+      "warm": 75.653796
+    }
+  }
+}

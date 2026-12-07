@@ -21,13 +21,15 @@ def stat(pid):
     return int(p[1]),int(p[19])
 
 class Reload(BrokerTests):
+    previous_binary = None
     @classmethod
     def setUpClass(cls):
         cls.images=tempfile.TemporaryDirectory(prefix='ztty-reload-images-')
         p=Path(cls.images.name);source=Path(cls.binary).read_bytes()
         cls.before=p/'before';cls.after=p/'after'
-        cls.before.write_bytes(source+b'\nreload-before\n');cls.before.chmod(0o700)
-        cls.after.write_bytes(source+b'\nreload-after\n');cls.after.chmod(0o700)
+        cls.before.write_bytes(Path(cls.previous_binary).read_bytes() if cls.previous_binary else source+b'\nreload-before\n');cls.before.chmod(0o700)
+        cls.after.write_bytes(source if cls.previous_binary else source+b'\nreload-after\n');cls.after.chmod(0o700)
+        cls.image_hashes = dict(before=digest(cls.before), after=digest(cls.after))
         cls.binary=str(cls.before)
         super().setUpClass()
         cls.active=cls.before;cls.receipts=[]
@@ -126,6 +128,8 @@ time.sleep(60)
                (b'\x1b_ZUI;1;{"v":1,"op":"replace","surface":9,"rev":1,"root":1,"nodes":[',
                 b'{"id":1,"type":"text","text":"continued"}]}\x1b\\','ui')]
         for index,(prefix,suffix,expected) in enumerate(cases):
+            marker = ';RELOAD_PARSED;'
+            suffix += marker.encode()
             ready=self.root/('partial-ready-'+str(index))
             child='''import os,sys,tty,time,pathlib
 tty.setraw(0);os.write(1,bytes.fromhex(sys.argv[1]));pathlib.Path(sys.argv[3]).touch()
@@ -137,13 +141,19 @@ os.read(0,1);os.write(1,bytes.fromhex(sys.argv[2]));time.sleep(60)
                             (expected=='🙂' and r['has_more']))
             identity=self.identity(c);self.reload();self.assert_same(c,identity)
             self.rpc(dict(op='write',session=c['uri'],data='x'))
-            r=self.read_until(c,lambda r:r['next_cursor']>=len(prefix)+len(suffix))
-            if expected=='title':self.assertEqual(r['title'],'continued-title')
+            # Raw output and the terminal snapshot are sampled separately.
+            # Observe a parsed suffix marker before inspecting title/screen.
+            r=self.read_until(c,lambda r:r['next_cursor']>=len(prefix)+len(suffix)
+                              and marker in r['screen'])
+            visible=r['screen'].replace(marker,'',1).strip()
+            if expected=='title':
+                self.assertEqual(r['title'],'continued-title')
+                self.assertEqual(visible,'')
             elif expected in ('image','ui'):
                 # No parser bytes become visible text. Core frame ownership is
                 # independently checked by test_asm_graphics and test_asm_ui.
-                self.assertEqual(r['screen'].strip(),'')
-            else:self.assertIn(expected,r['screen'])
+                self.assertEqual(visible,'')
+            else:self.assertEqual(visible,expected)
 
     def test_invalid_targets_leave_existing_processes_and_input_usable(self):
         c=self.create(['/bin/cat']);identity=self.identity(c)
@@ -195,11 +205,13 @@ time.sleep(60)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--binary',default='build/ztty');p.add_argument('--unix',action='store_true')
+    p.add_argument('--previous-binary',type=Path,help='exercise a real upgrade from this existing executable')
     p.add_argument('--report',type=Path)
     args=p.parse_args();Reload.binary=str(Path(args.binary).resolve());Reload.unix=args.unix
+    Reload.previous_binary=args.previous_binary
     suite=unittest.TestSuite(Reload(name) for name in Reload.__dict__ if name.startswith('test_'))
     result=unittest.TextTestRunner(verbosity=2).run(suite)
     if args.report:
         args.report.parent.mkdir(parents=True,exist_ok=True)
-        args.report.write_text(json.dumps(dict(ok=result.wasSuccessful(),checks=result.testsRun,receipts=Reload.receipts),indent=2)+'\n')
+        args.report.write_text(json.dumps(dict(ok=result.wasSuccessful(),checks=result.testsRun,images=Reload.image_hashes,receipts=Reload.receipts),indent=2)+'\n')
     raise SystemExit(not result.wasSuccessful())

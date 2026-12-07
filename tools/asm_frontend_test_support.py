@@ -20,7 +20,12 @@ def build(frontend=True, extra=(), overrides=None):
     adapter = work / "adapter.c"
     adapter.write_text(r'''#include <stddef.h>
 #include <stdint.h>
+extern char **environ;
 char **process_env;
+__attribute__((constructor))
+static void frontend_test_init_environment(void) {
+    process_env = environ;
+}
 void term_present(void) {}
 void term_reply(const void *p, size_t n) { (void)p; (void)n; }
 ''')

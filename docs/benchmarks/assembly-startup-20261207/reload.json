@@ -1,0 +1,74 @@
+{
+  "ok": true,
+  "checks": 6,
+  "images": {
+    "before": "38f9aa174d5f0383f33d065b73f155b3f881dd8bf8af5ca5aa5dac62272052e8",
+    "after": "ec10afc0bac3a7f00078bcb79137eb2e094f9c90979aca56e2c2dfa963954465"
+  },
+  "receipts": [
+    {
+      "exit_code": 0,
+      "elapsed_ms": 23.235840000779717
+    },
+    {
+      "exit_code": 0,
+      "elapsed_ms": 17.641323999669112
+    },
+    {
+      "exit_code": 0,
+      "elapsed_ms": 21.476033999533684
+    },
+    {
+      "exit_code": 0,
+      "elapsed_ms": 23.082067999894207
+    },
+    {
+      "exit_code": 0,
+      "elapsed_ms": 18.563391000498086
+    },
+    {
+      "exit_code": 0,
+      "elapsed_ms": 51.061280000794795
+    },
+    {
+      "exit_code": 0,
+      "elapsed_ms": 62.69554099981178
+    },
+    {
+      "exit_code": 0,
+      "elapsed_ms": 53.09854799997993
+    },
+    {
+      "exit_code": 0,
+      "elapsed_ms": 73.24841399986326
+    },
+    {
+      "exit_code": 1,
+      "elapsed_ms": 0.5226070006756345
+    },
+    {
+      "exit_code": 1,
+      "elapsed_ms": 0.49526600014360156
+    },
+    {
+      "exit_code": 1,
+      "elapsed_ms": 0.6494629997177981
+    },
+    {
+      "exit_code": 1,
+      "elapsed_ms": 0.6593690004592645
+    },
+    {
+      "exit_code": 1,
+      "elapsed_ms": 1.4843149992884719
+    },
+    {
+      "exit_code": 0,
+      "elapsed_ms": 86.3194180001301
+    },
+    {
+      "exit_code": 0,
+      "elapsed_ms": 89.09790500001691
+    }
+  ]
+}

@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 — 2026-12-07
+
+- Honor ordered font-family lists and resolve all candidates in one directory pass.
+  Read font names before loading glyph data; share bounded scratch storage for
+  headers and names, and snapshot only a matching face.
+- Find fonts in `$XDG_DATA_HOME/fonts` (or `$HOME/.local/share/fonts`) and
+  `$HOME/.fonts`, including non-first faces in TrueType collections.
+- Preserve the monospace startup fast path, fixed three-scene memory targets and
+  a standalone Linux x86-64 executable smaller than 1 MiB.
+- Add real-desktop startup measurements and native font-selection regressions.
 
 - Restore Shift+Enter multiline input in the shared X11/Wayland keyboard encoder.
   Send a line feed, wrapped in bracketed-paste markers when the application enables

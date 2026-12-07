@@ -7,7 +7,9 @@ renderer uses those records, positions, complete graphemes and font fallbacks.
 """
 import ctypes as C
 import base64
+from contextlib import contextmanager
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,6 +18,7 @@ from asm_font_fixtures import resolve_font
 
 from asm_frontend_test_support import build, var
 from test_asm_frontend import Bitmap
+import test_asm_frontend as frontend_fixture
 from test_asm_native_ui import Surface
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,8 +77,68 @@ test_idle_raster_scratch:
     lea .Lrs_uncached+16384*24(%rip),%rax
     mov %rax,24(%rdi)
     ret
+
+.globl test_font_catalog_reset,test_font_catalog_override
+.globl test_font_catalog_ready,test_selected_font_name,test_probe_family
+test_font_catalog_reset:
+    movl $0,.Lr_catalog_ready(%rip)
+    movl $0,.Lr_catalog_count(%rip)
+    movl $0,.Lr_catalog_bytes(%rip)
+    ret
+test_font_catalog_override:
+    mov %edx,%r8d
+    mov %ecx,%r9d
+    mov %rdi,%r10
+    mov %rsi,%r11
+    lea .Lr_catalog(%rip),%rdi
+    mov %r10,%rsi
+    mov %r9d,%ecx
+    rep movsb
+    lea .Lr_catalog_offsets(%rip),%rdi
+    mov %r11,%rsi
+    mov %r8d,%ecx
+    rep movsl
+    mov %r8d,.Lr_catalog_count(%rip)
+    mov %r9d,.Lr_catalog_bytes(%rip)
+    movl $1,.Lr_catalog_ready(%rip)
+    ret
+test_font_catalog_ready:
+    mov .Lr_catalog_ready(%rip),%eax
+    ret
+test_selected_font_name:
+    movq $0,(%rdi)
+    mov frontend_font_face(%rip),%rax
+    test %rax,%rax
+    jz 1f
+    mov F_NAME+8(%rax),%rdx
+    mov %rdx,(%rdi)
+    mov F_NAME(%rax),%rax
+1:  ret
+test_probe_family:
+    push %rbx
+    mov %rcx,%rbx
+    xor %ecx,%ecx
+    call .Lr_probe_family
+    mov %edx,(%rbx)
+    pop %rbx
+    ret
+
 ''')
         cls.lib=build(overrides={"raster":source})
+        cls.lib.frontend_init.argtypes=[]
+        cls.lib.frontend_init.restype=C.c_long
+        cls.lib.frontend_font_reload.argtypes=[]
+        cls.lib.frontend_font_reload.restype=C.c_long
+        cls.lib.test_font_catalog_reset.argtypes=[]
+        cls.lib.test_font_catalog_reset.restype=None
+        cls.lib.test_font_catalog_override.argtypes=[C.c_void_p,C.POINTER(C.c_uint32),C.c_uint,C.c_uint]
+        cls.lib.test_font_catalog_override.restype=None
+        cls.lib.test_font_catalog_ready.argtypes=[]
+        cls.lib.test_font_catalog_ready.restype=C.c_uint
+        cls.lib.test_selected_font_name.argtypes=[C.POINTER(C.c_size_t)]
+        cls.lib.test_selected_font_name.restype=C.c_void_p
+        cls.lib.test_probe_family.argtypes=[C.c_char_p,C.POINTER(C.c_char_p),C.c_uint,C.POINTER(C.c_uint)]
+        cls.lib.test_probe_family.restype=C.c_long
         cls.lib.test_resolve_cache_base.restype=C.c_void_p
         cls.lib.test_blend_bitmap.argtypes=[C.c_void_p,C.c_void_p,C.c_int,C.c_int,C.c_uint,C.c_uint]
         cls.lib.test_blend_bitmap.restype=None
@@ -105,6 +168,270 @@ test_idle_raster_scratch:
         self.assertEqual(self.lib.frontend_font_config(f'{path}:pixelsize={pixels}'.encode()),0)
         self.assertEqual(self.lib.frontend_font_reload(),0)
         return C.c_void_p.in_dll(self.lib,'frontend_font_face').value
+
+    def make_selection_font(self,family,advance,marker):
+        font=frontend_fixture.ColorFontTests.make_font(self)
+        names=font["name"]
+        names.names.clear()
+        postscript="".join(c for c in family if c.isalnum())+"-Regular"
+        records={1:family,2:"Regular",3:postscript,4:family+" Regular",
+                 6:postscript,16:family,17:"Regular"}
+        for platform,encoding,language in ((1,0,0),(3,1,0x409)):
+            for name_id,value in records.items():
+                names.setName(value,name_id,platform,encoding,language)
+        font["hmtx"].metrics["A"]=(advance,0)
+        for table in font["cmap"].tables:
+            if table.isUnicode():
+                table.cmap[marker]="A"
+        return font
+
+    def write_selection_font(self,path,family,advance,marker):
+        path=Path(path)
+        path.parent.mkdir(parents=True,exist_ok=True)
+        font=self.make_selection_font(family,advance,marker)
+        try:
+            font.save(str(path))
+        finally:
+            font.close()
+        return path
+
+    def selected_font_names(self):
+        size=C.c_size_t()
+        address=self.lib.test_selected_font_name(C.byref(size))
+        self.assertTrue(address,"selected face has no name table")
+        self.assertGreaterEqual(size.value,6)
+        data=C.string_at(address,size.value)
+        _,count,strings=struct.unpack_from(">HHH",data)
+        self.assertLessEqual(6+12*count,len(data))
+        names=set()
+        for index in range(count):
+            platform,encoding,language,name_id,length,offset=struct.unpack_from(
+                ">HHHHHH",data,6+12*index)
+            if name_id not in (1,16):
+                continue
+            start=strings+offset
+            self.assertLessEqual(start+length,len(data))
+            raw=data[start:start+length]
+            if platform in (0,3):
+                value=raw.decode("utf-16-be")
+            elif platform==1:
+                value=raw.decode("mac_roman")
+            else:
+                continue
+            names.add(value)
+        return frozenset(names)
+
+    def select_font(self,description):
+        self.assertEqual(self.lib.frontend_font_config(description.encode()),0)
+        self.assertEqual(self.lib.frontend_font_reload(),0)
+        self.assertEqual(self.lib.frontend_init(),0)
+        face=C.c_void_p.in_dll(self.lib,"frontend_font_face").value
+        self.assertTrue(face)
+        return face
+
+    def assert_selected_font(self,family,advance,marker,pixels):
+        face=C.c_void_p.in_dll(self.lib,"frontend_font_face").value
+        self.assertIn(family,self.selected_font_names())
+        glyph=self.lib.font_glyph(face,marker)
+        self.assertNotEqual(glyph,0,"selected face lacks its unique cmap marker")
+        self.assertEqual(glyph,self.lib.font_glyph(face,ord("A")))
+        self.assertEqual(self.lib.font_advance(face,glyph),advance)
+        self.assertEqual(var(self.lib,"frontend_font_pixels"),pixels)
+
+    def selected_font_identity(self):
+        face=C.c_void_p.in_dll(self.lib,"frontend_font_face").value
+        glyph=self.lib.font_glyph(face,ord("A"))
+        self.assertNotEqual(glyph,0)
+        return (self.selected_font_names(),self.lib.font_advance(face,glyph),
+                var(self.lib,"frontend_font_pixels"))
+
+    @contextmanager
+    def font_selection_state(self,paths=None,environment=None):
+        process_env=C.c_void_p.in_dll(self.lib,"process_env")
+        saved_env=process_env.value
+        entries=[f"{key}={value}".encode() for key,value in (environment or {}).items()]
+        native_env=(C.c_char_p*(len(entries)+1))(*entries,None)
+        process_env.value=C.addressof(native_env)
+        self.lib.test_font_catalog_reset()
+        try:
+            if paths is not None:
+                encoded=[str(Path(path)).encode()+b"\0" for path in paths]
+                offsets=[]
+                used=0
+                for value in encoded:
+                    offsets.append(used)
+                    used+=len(value)
+                self.assertLessEqual(len(offsets),2048)
+                self.assertLessEqual(used,2048*1024)
+                packed=C.create_string_buffer(b"".join(encoded))
+                array=(C.c_uint32*max(1,len(offsets)))(*offsets)
+                self.lib.test_font_catalog_override(packed,array,len(offsets),used)
+            yield
+        finally:
+            process_env.value=saved_env
+            self.lib.test_font_catalog_reset()
+            self.select_font("monospace:pixelsize=32")
+
+    def test_font_list_respects_preference_not_catalog_order(self):
+        with tempfile.TemporaryDirectory(prefix="ztty-font-choice-") as temp:
+            root=Path(temp)
+            first=self.write_selection_font(root/"first.ttf","ztty First Choice",41,0xE401)
+            second=self.write_selection_font(root/"second.ttf","ztty Second Choice",53,0xE402)
+            with self.font_selection_state([second,first]):
+                self.select_font("ztty First Choice,ztty Second Choice,monospace:pixelsize=23")
+                self.assert_selected_font("ztty First Choice",41,0xE401,23)
+                face=C.c_void_p.in_dll(self.lib,"frontend_font_face").value
+                self.assertEqual(self.lib.font_glyph(face,0xE402),0)
+
+    def test_actual_user_font_list_selects_first_available_family(self):
+        with tempfile.TemporaryDirectory(prefix="ztty-font-user-list-") as temp:
+            root=Path(temp)
+            distractor=self.write_selection_font(root/"distractor.ttf","ztty List Distractor",47,0xE410)
+            wanted=self.write_selection_font(root/"wanted.ttf","JetBrainsMono Nerd Font",59,0xE411)
+            with self.font_selection_state([distractor,wanted]):
+                self.select_font("JetBrains Mono,JetBrainsMono Nerd Font,Caskaydia Mono,"
+                                 "Cascadia Mono,monospace:size=13")
+                self.assert_selected_font("JetBrainsMono Nerd Font",59,0xE411,17)
+
+    def test_font_list_trims_and_skips_empty_items(self):
+        with tempfile.TemporaryDirectory(prefix="ztty-font-empty-items-") as temp:
+            wanted=self.write_selection_font(Path(temp)/"wanted.ttf","ztty Second Choice",53,0xE420)
+            with self.font_selection_state([wanted]):
+                self.select_font(", , ztty Missing Choice ,, ZTTY-Second_Choice , ,monospace,:pixelsize=23")
+                self.assert_selected_font("ztty Second Choice",53,0xE420,23)
+
+    def test_missing_font_list_preserves_default_fallback(self):
+        with tempfile.TemporaryDirectory(prefix="ztty-font-fallback-") as temp:
+            other=self.write_selection_font(Path(temp)/"other.ttf","ztty Unrequested Choice",39,0xE430)
+            with self.font_selection_state([other]):
+                self.select_font("monospace:pixelsize=19")
+                expected=self.selected_font_identity()
+                for description in ("ztty Missing One,ztty Missing Two,monospace:pixelsize=19",
+                                    "ztty Missing One,ztty Missing Two:pixelsize=19"):
+                    with self.subTest(description=description):
+                        self.select_font(description)
+                        self.assertEqual(self.selected_font_identity(),expected)
+
+    def test_monospace_keeps_catalog_discovery_lazy(self):
+        with self.font_selection_state():
+            self.assertEqual(self.lib.test_font_catalog_ready(),0)
+            self.select_font("monospace:pixelsize=15")
+            self.assertEqual(var(self.lib,"frontend_font_pixels"),15)
+            self.assertEqual(self.lib.test_font_catalog_ready(),0)
+
+    def test_font_family_selects_nonzero_collection_face(self):
+        from fontTools.ttLib import TTCollection
+        with tempfile.TemporaryDirectory(prefix="ztty-font-collection-") as temp:
+            path=Path(temp)/"choices.ttc"
+            collection=TTCollection()
+            collection.fonts=[self.make_selection_font("ztty Collection First",37,0xE440),
+                              self.make_selection_font("ztty Collection Second",61,0xE441)]
+            try:
+                collection.save(str(path))
+            finally:
+                collection.close()
+            with self.font_selection_state([path]):
+                self.select_font("ztty Collection Second,monospace:pixelsize=21")
+                self.assert_selected_font("ztty Collection Second",61,0xE441,21)
+                face=C.c_void_p.in_dll(self.lib,"frontend_font_face").value
+                self.assertEqual(self.lib.font_glyph(face,0xE440),0)
+
+    def test_user_font_directories_are_discovered(self):
+        for kind,family,advance,marker in (("xdg","ztty XDG User Choice",45,0xE450),
+                                         ("local","ztty Local User Choice",49,0xE451),
+                                         ("legacy","ztty Legacy User Choice",57,0xE452)):
+            with self.subTest(directory=kind):
+                with tempfile.TemporaryDirectory(prefix="ztty-font-user-directory-") as temp:
+                    root=Path(temp)
+                    home=root/"home"
+                    home.mkdir()
+                    environment={"HOME":str(home)}
+                    if kind=="xdg":
+                        data=root/"custom-data"
+                        environment["XDG_DATA_HOME"]=str(data)
+                        directory=data/"fonts"
+                    elif kind=="local":
+                        directory=home/".local"/"share"/"fonts"
+                    else:
+                        directory=home/".fonts"
+                    self.write_selection_font(directory/"nested"/"fixture.ttf",family,advance,marker)
+                    with self.font_selection_state(environment=environment):
+                        self.select_font(f"{family},monospace:pixelsize=22")
+                        self.assert_selected_font(family,advance,marker,22)
+
+    def test_invalid_preferred_collection_face_keeps_valid_fallbacks(self):
+        from fontTools.ttLib import TTCollection
+        for earlier_family,later_family,broken_index,description in (
+                ("ztty Shared Choice","ztty Shared Choice",0,"ztty Shared Choice"),
+                ("ztty Fallback Choice","ztty Preferred Choice",1,
+                 "ztty Preferred Choice,ztty Fallback Choice")):
+            with self.subTest(broken_face=broken_index):
+                with tempfile.TemporaryDirectory(prefix="ztty-font-valid-face-") as temp:
+                    path=Path(temp)/"mixed.ttc"
+                    collection=TTCollection()
+                    collection.fonts=[self.make_selection_font(earlier_family,43,0xE470),
+                                      self.make_selection_font(later_family,59,0xE471)]
+                    try:
+                        collection.save(str(path))
+                    finally:
+                        collection.close()
+                    data=bytearray(path.read_bytes())
+                    face_offset=struct.unpack_from(">I",data,12+4*broken_index)[0]
+                    table_count=struct.unpack_from(">H",data,face_offset+4)[0]
+                    broken=False
+                    for index in range(table_count):
+                        entry=face_offset+12+16*index
+                        if data[entry:entry+4]==b"head":
+                            data[entry:entry+4]=b"none"
+                            broken=True
+                            break
+                    self.assertTrue(broken)
+                    path.write_bytes(data)
+                    with self.font_selection_state([path]):
+                        self.select_font(description+",monospace:pixelsize=23")
+                        if broken_index==0:
+                            self.assert_selected_font(later_family,59,0xE471,23)
+                        else:
+                            self.assert_selected_font(earlier_family,43,0xE470,23)
+
+    def test_font_name_probe_rejects_truncated_and_out_of_bounds_tables(self):
+        with tempfile.TemporaryDirectory(prefix="ztty-font-probe-") as temp:
+            root=Path(temp)
+            valid=self.write_selection_font(root/"valid.ttf","ztty Probe Choice",43,0xE460)
+            data=valid.read_bytes()
+            variants=[b"",data[:11],b"ttcf"+struct.pack(">II",0x10000,1000)]
+            excessive=bytearray(data)
+            struct.pack_into(">H",excessive,4,1025)
+            variants.append(bytes(excessive))
+            table_count=struct.unpack_from(">H",data,4)[0]
+            for index in range(table_count):
+                offset=12+16*index
+                if data[offset:offset+4]==b"name":
+                    outside=bytearray(data)
+                    struct.pack_into(">II",outside,offset+8,len(data)+4,0xFFFFFFFF)
+                    variants.append(bytes(outside))
+                    break
+            collection_count=4097
+            face_offset=12+4*collection_count
+            relocated=bytearray(data)
+            for index in range(table_count):
+                entry=12+16*index
+                offset=struct.unpack_from(">I",relocated,entry+8)[0]
+                struct.pack_into(">I",relocated,entry+8,offset+face_offset)
+            variants.append(b"ttcf"+struct.pack(">II",0x10000,collection_count)
+                            +struct.pack(">I",face_offset)*collection_count+relocated)
+            self.assertEqual(len(variants),6)
+            candidates=(C.c_char_p*1)(b"ztty Probe Choice")
+            face_index=C.c_uint()
+            for index,variant in enumerate(variants):
+                with self.subTest(variant=index):
+                    path=root/f"malformed-{index}.ttf"
+                    path.write_bytes(variant)
+                    self.assertEqual(self.lib.test_probe_family(
+                        str(path).encode(),candidates,1,C.byref(face_index)),-1)
+            self.assertEqual(self.lib.test_probe_family(
+                str(valid).encode(),candidates,1,C.byref(face_index)),0)
+            self.assertEqual(face_index.value,0)
 
     def surface(self,width=800,height=200,pad=0,background=0xff161a23):
         # An intentionally wider stride catches writes that assume tight rows.

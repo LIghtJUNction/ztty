@@ -67,9 +67,11 @@ fixtures; the production terminal does not.
 
 ## Measured memory and performance
 
-The measured main-branch build uses **534 / 1854 / 902 KiB** in the fixed 80×24 X11 idle tests for ASCII, CJK and emoji: **9.84% / 5.43% / 5.66%** of the original baseline. These are three-round medians of the four terminal roles using PSS + SwapPSS, sampled before pixel readback.
+The measured 0.7.1 build uses **534 / 1922 / 906 KiB** in the fixed 80×24 X11 idle tests for ASCII, CJK and emoji: **9.84% / 5.63% / 5.69%** of the original baseline. These are three-round medians of the four terminal roles using PSS + SwapPSS, sampled before pixel readback.
 
-The [measurement report](docs/benchmarks/assembly-memory-20261207/stage18.zh-CN.md) records complete samples, CPU and visible latency, retained slow responses, functional checks, and reproduction commands.
+With the actual desktop font list, Hyprland mapped-window startup medians changed from **3659 to 54 ms** with a cold broker and **1245 to 76 ms** with a warm broker. Each condition has three samples; automatic backend selection used XWayland in 0.7.0 and native Wayland in 0.7.1. This measures window mapping, not interactive shell initialization or display scanout.
+
+The [measurement report](docs/benchmarks/assembly-startup-20261207/README.zh-CN.md) records complete samples, CPU and visible latency, retained slow responses, functional checks, and reproduction commands.
 
 ## Compatibility
 

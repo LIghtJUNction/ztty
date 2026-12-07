@@ -783,7 +783,7 @@ default_wayland_display: .asciz "wayland-0"
 authority_suffix: .asciz "/.Xauthority"
 default_shell: .asciz "/bin/sh"
 default_title: .asciz "ztty"
-version_text: .ascii "ztty 0.7.0\n"
+version_text: .ascii "ztty 0.7.1\n"
 version_end:
 .pushsection .rodata.cold.help,"a",@progbits
 help_text:

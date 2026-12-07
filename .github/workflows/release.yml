@@ -23,6 +23,7 @@ jobs:
       - name: Build and verify release candidate
         env:
           TAG: ${{ inputs.tag }}
+          LC_ALL: C
         run: |
           set -eu
           printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
@@ -36,8 +37,10 @@ jobs:
           ! readelf -l build/ztty | grep -q INTERP
           ! readelf -d build/ztty | grep -q NEEDED
           python3 tools/test_asm.py --binary build/ztty
-          mkdir -p dist
-          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C build -cf - ztty | gzip -n > dist/ztty-linux-x86_64.tar.gz
+          mkdir -p dist "$RUNNER_TEMP/ztty-release"
+          install -m755 build/ztty "$RUNNER_TEMP/ztty-release/ztty"
+          install -m644 LICENSE "$RUNNER_TEMP/ztty-release/LICENSE"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP/ztty-release" -cf - LICENSE ztty | gzip -n > dist/ztty-linux-x86_64.tar.gz
           (cd dist && sha256sum ztty-linux-x86_64.tar.gz > ztty-linux-x86_64.tar.gz.sha256)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
