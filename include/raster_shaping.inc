@@ -274,7 +274,7 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     lea .Lr_catalog(%rip),%rdi
     add %rax,%rdi
     xor %esi,%esi
-    call font_open
+    call font_open_mapped
     test %rax,%rax
     js 65f
     mov %rax,%r12

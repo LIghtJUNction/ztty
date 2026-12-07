@@ -32,7 +32,20 @@ class RasterTests(unittest.TestCase):
         temp=tempfile.TemporaryDirectory(prefix="ztty-raster-cache-")
         cls.addClassCleanup(temp.cleanup)
         source=Path(temp.name)/"raster.s"
-        source.write_text((ROOT/"src/raster.s").read_text()+r'''
+        cls.cjk_source=Path(temp.name)/"SourceHanSansCN-Regular.otf"
+        cls.cjk_arch=Path(temp.name)/"arch-noto.ttc"
+        cls.cjk_debian=Path(temp.name)/"debian-noto.ttc"
+        candidates=(ROOT/"include/font_fallback.inc").read_text()
+        for original,replacement in (
+            ("/usr/share/fonts/adobe-source-han-sans/SourceHanSansCN-Regular.otf",cls.cjk_source),
+            ("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",cls.cjk_arch),
+            ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",cls.cjk_debian)):
+            candidates=candidates.replace(original,str(replacement))
+        # Exercise the actual resolver with deterministic files, without
+        # changing or depending on the machine's installed CJK packages.
+        renderer=(ROOT/"src/raster.s").read_text().replace(
+            '.include "font_fallback.inc"',candidates)
+        source.write_text(renderer+r'''
 .section .text
 .globl test_resolve_cache_base
 test_resolve_cache_base:
@@ -43,6 +56,7 @@ test_resolver_fallback:
     mov %rdi,.Lr_fallbacks(%rip)
     mov %esi,.Lr_fallback_count(%rip)
     movl $1,.Lr_cjk_tried(%rip)
+    movq $0,.Lr_cjk_face(%rip)
     movl $1,.Lr_catalog_ready(%rip)
     movl $0,.Lr_catalog_count(%rip)
     ret
@@ -76,6 +90,11 @@ test_idle_raster_scratch:
     mov %rax,16(%rdi)
     lea .Lrs_uncached+16384*24(%rip),%rax
     mov %rax,24(%rdi)
+    ret
+
+.globl test_fallback_count
+test_fallback_count:
+    mov .Lr_fallback_count(%rip),%eax
     ret
 
 .globl test_font_catalog_reset,test_font_catalog_override
@@ -140,6 +159,10 @@ test_probe_family:
         cls.lib.test_probe_family.argtypes=[C.c_char_p,C.POINTER(C.c_char_p),C.c_uint,C.POINTER(C.c_uint)]
         cls.lib.test_probe_family.restype=C.c_long
         cls.lib.test_resolve_cache_base.restype=C.c_void_p
+        cls.lib.test_resolver_scalar.argtypes=[C.c_uint,C.POINTER(C.c_uint)]
+        cls.lib.test_resolver_scalar.restype=C.c_void_p
+        cls.lib.test_fallback_count.argtypes=[]
+        cls.lib.test_fallback_count.restype=C.c_uint
         cls.lib.test_blend_bitmap.argtypes=[C.c_void_p,C.c_void_p,C.c_int,C.c_int,C.c_uint,C.c_uint]
         cls.lib.test_blend_bitmap.restype=None
         cls.lib.test_idle_trim.restype=C.c_int
@@ -271,6 +294,103 @@ test_probe_family:
             process_env.value=saved_env
             self.lib.test_font_catalog_reset()
             self.select_font("monospace:pixelsize=32")
+
+    @contextmanager
+    def cjk_fixture_state(self):
+        try:
+            yield
+        finally:
+            self.select_font("monospace:pixelsize=32")
+            for path in (self.cjk_source,self.cjk_arch,self.cjk_debian):
+                path.unlink(missing_ok=True)
+
+    def resolve_scalar(self,scalar):
+        glyph=C.c_uint()
+        face=self.lib.test_resolver_scalar(scalar,C.byref(glyph))
+        self.assertTrue(face)
+        self.assertNotEqual(glyph.value,0)
+        return face,self.lib.font_advance(face,glyph.value)
+
+    def save_collection(self,path,faces):
+        from fontTools.ttLib import TTCollection
+        collection=TTCollection()
+        collection.fonts=faces
+        try:
+            collection.save(str(path))
+        finally:
+            collection.close()
+
+    def test_cjk_prefers_regular_sans_before_an_already_loaded_serif(self):
+        with tempfile.TemporaryDirectory(prefix="ztty-cjk-priority-") as temp:
+            with self.cjk_fixture_state():
+                root=Path(temp)
+                primary=self.write_selection_font(root/"primary.ttf","ztty Latin Primary",37,0xe481)
+                serif=self.make_selection_font("ztty Serif Distractor",71,0xe480)
+                for table in serif["cmap"].tables:
+                    if table.isUnicode():
+                        table.cmap[0x4e2d]="A"
+                serif_path=root/"serif.ttf"
+                try:
+                    serif.save(str(serif_path))
+                finally:
+                    serif.close()
+                self.write_selection_font(self.cjk_source,"Source Han Sans CN",43,0x4e2d)
+                with self.font_selection_state([serif_path,primary]):
+                    self.select_font("ztty Latin Primary:pixelsize=23")
+                    previous,advance=self.resolve_scalar(0xe480)
+                    self.assertEqual(advance,71)
+                    self.assertEqual(self.lib.test_fallback_count(),1,
+                                     "a private-use symbol must not eagerly load CJK")
+                    chosen,advance=self.resolve_scalar(0x4e2d)
+                    self.assertNotEqual(chosen,previous)
+                    self.assertEqual(advance,43)
+                    self.assertEqual(self.lib.test_fallback_count(),2)
+                    raw="中".encode()
+                    self.assertEqual(self.lib.frontend_resolve_cluster(raw,len(raw)),chosen)
+                    self.assertEqual(self.resolve_scalar(0x4e2d),(chosen,43))
+                    self.assertEqual(self.lib.test_fallback_count(),2)
+
+    def test_cjk_collection_selects_sc_by_name_at_different_face_indices(self):
+        for distribution,sc_index in (("arch",1),("debian",0)):
+            with self.subTest(distribution=distribution,sc_index=sc_index):
+                with tempfile.TemporaryDirectory(prefix="ztty-cjk-collection-") as temp:
+                    with self.cjk_fixture_state():
+                        primary=self.write_selection_font(Path(temp)/"primary.ttf",
+                                                          "ztty Latin Primary",37,0xe481)
+                        faces=[self.make_selection_font("Noto Sans CJK JP",29,0x4e2d)]
+                        faces.insert(sc_index,self.make_selection_font("Noto Sans CJK SC",61,0x4e2d))
+                        self.save_collection(getattr(self,"cjk_"+distribution),faces)
+                        with self.font_selection_state([primary]):
+                            self.select_font("ztty Latin Primary:pixelsize=23")
+                            _,advance=self.resolve_scalar(0x4e2d)
+                            self.assertEqual(advance,61)
+                            self.assertEqual(self.lib.test_fallback_count(),1)
+
+    def test_cjk_invalid_file_and_collection_without_sc_keep_generic_fallback(self):
+        with tempfile.TemporaryDirectory(prefix="ztty-cjk-missing-sc-") as temp:
+            with self.cjk_fixture_state():
+                root=Path(temp)
+                primary=self.write_selection_font(root/"primary.ttf","ztty Latin Primary",37,0xe481)
+                generic=self.write_selection_font(root/"generic.ttf","ztty Generic CJK",73,0x4e2d)
+                self.cjk_source.write_bytes(b"not an OpenType font")
+                self.save_collection(self.cjk_arch,
+                    [self.make_selection_font("Noto Sans CJK JP",29,0x4e2d)])
+                with self.font_selection_state([generic,primary]):
+                    self.select_font("ztty Latin Primary:pixelsize=23")
+                    _,advance=self.resolve_scalar(0x4e2d)
+                    self.assertEqual(advance,73)
+                    self.assertEqual(self.lib.test_fallback_count(),1)
+
+    def test_cjk_primary_font_is_not_overridden(self):
+        with tempfile.TemporaryDirectory(prefix="ztty-cjk-primary-") as temp:
+            with self.cjk_fixture_state():
+                primary=self.write_selection_font(Path(temp)/"primary.ttf",
+                                                  "ztty Explicit CJK",67,0x4e2d)
+                self.write_selection_font(self.cjk_source,"Source Han Sans CN",43,0x4e2d)
+                with self.font_selection_state([primary]):
+                    chosen=self.select_font("ztty Explicit CJK:pixelsize=23")
+                    self.assertEqual(self.resolve_scalar(0x4e2d),(chosen,67))
+                    self.assertEqual(self.lib.test_fallback_count(),0)
 
     def test_font_list_respects_preference_not_catalog_order(self):
         with tempfile.TemporaryDirectory(prefix="ztty-font-choice-") as temp:
@@ -936,6 +1056,7 @@ assert not any(value&1 for value in resident),list(resident)
 
 
     def test_fractional_terminal_and_ui_images_share_device_edges(self):
+        from test_asm_image_filter import oracle_pixel
         self.font('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',15)
         lib=self.lib
         lib.frontend_paint_scaled.argtypes=[C.c_void_p,C.c_uint,C.c_uint,C.c_uint,C.c_uint]
@@ -992,7 +1113,9 @@ assert not any(value&1 for value in resident),list(resident)
                         right,bottom=min(edge(ox+sw),x0+iw),min(edge(oy+sh),y0+ih)
                     for y in range(top,bottom):
                         for x in range(left,right):
-                            expected[y*stride+x]=0xffff0000 if (x-x0)*2//iw==0 else 0xff0000ff
+                            expected[y*stride+x]=oracle_pixel(
+                                [(255,0,0,255),(0,0,255,255)],2,(0,0,2,1),
+                                (iw,ih),(x-x0,y-y0),bg)
                     self.assertEqual(lib.frontend_paint_scaled(C.byref(root),150,dw,dh,stride*4),0)
                     self.assertEqual(list(pixels),expected)
                     if mode=='ui':self.assertEqual(results,[1])

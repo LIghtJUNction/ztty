@@ -10,7 +10,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 DEPS = ROOT / Path(os.environ.get("ZTTY_DEPS_DIR", ".asmr"))
 CORE = "terminal text_protocol grapheme reflow".split()
-GRAPHICS = "graphics graphics_scene graphics_sixel graphics_event graphics_paint graphics_io graphics_inspect graphics_animation graphics_query graphics_placeholder graphics_checkpoint".split()
+GRAPHICS = "graphics graphics_scene graphics_sixel graphics_event graphics_paint graphics_filter graphics_io graphics_inspect graphics_animation graphics_query graphics_placeholder graphics_checkpoint".split()
 TEMP = []
 
 def build(frontend=True, extra=(), overrides=None):

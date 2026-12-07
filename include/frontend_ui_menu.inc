@@ -1,10 +1,10 @@
 # Context-menu layout and gestures. Other overlay modes keep their own layout.
-.equ U_MENU_BG,0x202124
-.equ U_MENU_BORDER,0x3c4043
-.equ U_MENU_HOVER,0x35363a
-.equ U_MENU_FG,0xe8eaed
-.equ U_MENU_HINT,0x9aa0a6
-.equ U_MENU_DISABLED,0x70757a
+.equ U_MENU_BG,ZTTY_THEME_PANEL
+.equ U_MENU_BORDER,ZTTY_THEME_BORDER
+.equ U_MENU_HOVER,ZTTY_THEME_HOVER
+.equ U_MENU_FG,ZTTY_THEME_FG
+.equ U_MENU_HINT,ZTTY_THEME_MUTED
+.equ U_MENU_DISABLED,ZTTY_THEME_DISABLED
 .section .text
 
 # Add four short built-ins; the caller appends the existing plugin items.

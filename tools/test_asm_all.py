@@ -178,6 +178,7 @@ def suites(args, output):
         Suite("shaping", "tests/core/test_shaping.py", ["-v"]),
         Suite("image-decoders", "tools/test_asm_images.py", ["-v"]),
         Suite("graphics", "tools/test_asm_graphics.py", ["-v"]),
+        Suite("image-filter", "tools/test_asm_image_filter.py", ["-v"]),
         Suite("terminal-ui-protocol", "tools/test_asm_ui.py", ["-v"]),
         Suite("font-keyboard", "tools/test_asm_frontend.py", ["-v"], requirements=("xkbcommon",)),
         Suite("compound-text", "tools/test_asm_compound_text.py", ["-v"]),

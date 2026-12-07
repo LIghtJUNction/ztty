@@ -20,7 +20,10 @@ frontend_fork_discard:
     inc %ebx
     jmp 1b
 2:  movl $0,.Lr_fallback_count(%rip)
-    movq $0,.Lr_emoji_face(%rip) # An alias of an entry in .Lr_fallbacks.
+    movl $0,.Lr_cjk_tried(%rip)
+    movl $0,.Lr_emoji_tried(%rip)
+    movq $0,.Lr_emoji_face(%rip) # Aliases of entries in .Lr_fallbacks.
+    movq $0,.Lr_cjk_face(%rip)
     pop %rbx
     ret
 
@@ -54,6 +57,7 @@ frontend_font_reload:
     jmp 2b
 3:  movl $0,.Lr_fallback_count(%rip)
     movl $0,.Lr_cjk_tried(%rip)
+    movq $0,.Lr_cjk_face(%rip)
     movl $0,.Lr_emoji_tried(%rip)
     movq $0,.Lr_emoji_face(%rip)
     lea .Lr_resolved(%rip),%rdi
@@ -207,11 +211,11 @@ frontend_premultiply:
 .globl frontend_opacity,frontend_blur,frontend_tick_ms,frontend_blink_visible
 frontend_font_ready: .long 0
 frontend_generation: .long 0
-frontend_selection_fg: .long 0xe1e7f0
-frontend_selection_bg: .long 0x3b4b65
-frontend_cursor_color: .long 0xe1e7f0
-frontend_cursor_shape: .long 2
-frontend_cursor_blink_ms: .long 500
+frontend_selection_fg: .long ZTTY_THEME_SELECTION_FG
+frontend_selection_bg: .long ZTTY_THEME_SELECTION_BG
+frontend_cursor_color: .long ZTTY_THEME_ACCENT
+frontend_cursor_shape: .long 3
+frontend_cursor_blink_ms: .long 0
 frontend_opacity: .long 255
 frontend_blur: .long 0
 frontend_tick_ms: .long 0

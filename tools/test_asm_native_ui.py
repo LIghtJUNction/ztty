@@ -7,6 +7,7 @@ from pathlib import Path
 import unittest
 import tempfile
 
+from test_asm_image_filter import oracle_pixel, unpack
 from asm_frontend_test_support import ROOT, build, var
 
 class Surface(C.Structure):
@@ -86,7 +87,7 @@ class NativeUI(unittest.TestCase):
 
     def menu_bounds(self,pixels,surface):
         pitch=surface.stride//4
-        border=[(i%pitch,i//pitch) for i,pixel in enumerate(pixels) if pixel==0xff3c4043]
+        border=[(i%pitch,i//pitch) for i,pixel in enumerate(pixels) if pixel==0xff45382e]
         self.assertTrue(border,"context menu border was not painted")
         xs,ys=zip(*border)
         return min(xs),min(ys),max(xs)+1,max(ys)+1
@@ -120,10 +121,10 @@ class NativeUI(unittest.TestCase):
         self.assertLessEqual(right-left,480)
         self.assertEqual(bottom-top,4*(var(self.lib,"frontend_cell_height")+14)+12)
         self.assertEqual(pixels[top*640+left],baseline[top*640+left])
-        self.assertIn(0xff202124,pixels)
-        self.assertIn(0xff9aa0a6,pixels)
-        self.assertNotIn(0xff11151d,pixels)
-        self.assertNotIn(0xff35363a,pixels)
+        self.assertIn(0xff211d19,pixels)
+        self.assertIn(0xffa99a8b,pixels)
+        self.assertNotIn(0xff14110f,pixels)
+        self.assertNotIn(0xff382f27,pixels)
 
     def test_context_menu_clamps_edges_small_windows_and_padded_stride(self):
         for width,height,x,y,stride in ((350,260,349,259,370*4),
@@ -165,11 +166,11 @@ class NativeUI(unittest.TestCase):
         x=left+20;copy_y=top+6+line//2;paste_y=copy_y+line
         self.assertEqual(self.lib.frontend_pointer(3,x,copy_y,0,0),1)
         pixels,_=self.paint(640,360)
-        self.assertEqual(pixels[copy_y*640+left+8],0xff35363a)
+        self.assertEqual(pixels[copy_y*640+left+8],0xff382f27)
         self.assertEqual(self.lib.frontend_pointer(3,x,paste_y,0,0),1)
         pixels,_=self.paint(640,360)
-        self.assertEqual(pixels[copy_y*640+left+8],0xff202124)
-        self.assertEqual(pixels[paste_y*640+left+8],0xff35363a)
+        self.assertEqual(pixels[copy_y*640+left+8],0xff211d19)
+        self.assertEqual(pixels[paste_y*640+left+8],0xff382f27)
         self.assertEqual(self.lib.frontend_pointer(1,x,copy_y,1,0),1)
         self.assertEqual(self.lib.frontend_pointer(3,right+10,bottom+10,1,0),1)
         self.assertEqual(self.lib.frontend_pointer(2,right+10,bottom+10,1,0),1)
@@ -231,7 +232,7 @@ class NativeUI(unittest.TestCase):
         actions=self.menu_callbacks()
         var(self.lib,"frontend_read_only",1)
         pixels,_,(left,top,_,_)=self.open_menu()
-        self.assertIn(0xff70757a,pixels)
+        self.assertIn(0xff807467,pixels)
         line=var(self.lib,"frontend_cell_height")+14
         y=top+6+line+line//2
         self.assertEqual(self.lib.frontend_pointer(3,left+20,y,0,0),1)
@@ -344,7 +345,7 @@ class NativeUI(unittest.TestCase):
         self.assertEqual([self.lib.frontend_search_cell(i) for i in range(8)],[1,1,1,0,1,1,1,0])
         for row in range(height):
             self.assertEqual(list(pixels)[row*496+width:(row+1)*496],[0]*16)
-        self.assertIn(0xff1b202b,pixels)
+        self.assertIn(0xff211d19,pixels)
         # Outside click closes and consumes its matching release.
         self.assertEqual(self.lib.frontend_pointer(1,1,1,1,0),1)
         self.assertEqual(self.lib.frontend_pointer(2,1,1,1,0),1)
@@ -433,8 +434,8 @@ class NativeUI(unittest.TestCase):
         actions=self.capture_scene_actions()
         self.apply_scene(self.scene())
         pixels,surface=self.paint()
-        self.assertIn(0xff121a24,pixels)
-        self.assertIn(0xff8ab4f8,pixels)
+        self.assertIn(0xff211d19,pixels)
+        self.assertIn(0xffd4a373,pixels)
         self.assertEqual(self.lib.frontend_pointer(1,50,145,1,0),1)
         self.assertEqual(self.lib.frontend_pointer(2,50,145,1,0),1)
         self.assertEqual(actions,[(4,91,1)])
@@ -516,11 +517,14 @@ class NativeUI(unittest.TestCase):
         surface=Surface(C.addressof(pixels),6,4,8*4,10,18,0,0,0)
         rect=(C.c_int*4)(-1,0,6,4)
         self.assertEqual(self.lib.frontend_draw_image(C.byref(surface),42,2**64-1,rect),1)
-        # 6x3 aspect fit; first sampled source is half-alpha red on premul dst.
-        div=lambda x:(x+128+((x+128)>>8))>>8
-        expected=((128+div(128*127))<<24)|(div(255*128+64*127)<<16)|(div(32*127)<<8)|div(16*127)
-        self.assertEqual(pixels[0],expected)
-        self.assertEqual(pixels[2],0xff0000ff)
+        # 6x3 aspect fit clipped one pixel at its left; compare the entire
+        # visible transition, including premultiplied translucent coverage.
+        for y in range(3):
+            for x in range(5):
+                expected=oracle_pixel([(255,0,0,128),(0,0,255,255)],2,
+                                      (0,0,2,1),(6,3),(x+1,y),0x80402010)
+                self.assertLessEqual(max(abs(a-b) for a,b in
+                    zip(unpack(pixels[y*8+x]),unpack(expected))),2)
         self.assertEqual(pixels[5],0x80402010)
         self.assertEqual(pixels[6],0x80402010)
         self.assertEqual(pixels[24],0x80402010)

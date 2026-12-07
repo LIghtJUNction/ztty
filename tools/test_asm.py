@@ -22,8 +22,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "build" / "ztty"
-DEFAULT_FG = 0xE1E7F0
-DEFAULT_BG = 0x161A23
+DEFAULT_FG = 0xE8DED2
+DEFAULT_BG = 0x161412
 
 
 def invoke(*arguments, data=b"", timeout=8, env=None):

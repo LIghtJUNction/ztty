@@ -1,5 +1,6 @@
 # Linux PTY ownership and a bounded, readiness-driven event loop.
 # No libc/libutil: ptmx + TIOCGPTPEER, fork, signalfd, poll and execve.
+.include "version.inc"
 .equ INPUT_CAPACITY,6291456
 .equ OUTPUT_CAPACITY,262144
 .section .text
@@ -1245,7 +1246,17 @@ prepare_child_env:
     call has_prefix
     test %eax,%eax
     jne 2f
-    cmp $8189,%ebx
+    mov (%r12),%rdi
+    lea term_program_prefix(%rip),%rsi
+    call has_prefix
+    test %eax,%eax
+    jne 2f
+    mov (%r12),%rdi
+    lea term_program_version_prefix(%rip),%rsi
+    call has_prefix
+    test %eax,%eax
+    jne 2f
+    cmp $8187,%ebx
     jae 4f
     mov (%r12),%rax
     mov %rax,(%r13,%rbx,8)
@@ -1256,7 +1267,11 @@ prepare_child_env:
     mov %rax,(%r13,%rbx,8)
     lea colorterm_environment(%rip),%rax
     mov %rax,8(%r13,%rbx,8)
-    movq $0,16(%r13,%rbx,8)
+    lea term_program_environment(%rip),%rax
+    mov %rax,16(%r13,%rbx,8)
+    lea term_program_version_environment(%rip),%rax
+    mov %rax,24(%r13,%rbx,8)
+    movq $0,32(%r13,%rbx,8)
     xor %eax,%eax
     jmp 5f
 4:  mov $-7,%eax
@@ -1478,8 +1493,14 @@ signal_mask: .quad (1<<0)|(1<<1)|(1<<9)|(1<<12)|(1<<14)|(1<<16)|(1<<27)
 zero_mask: .quad 0
 term_prefix: .asciz "TERM="
 colorterm_prefix: .asciz "COLORTERM="
+term_program_prefix: .asciz "TERM_PROGRAM="
+term_program_version_prefix: .asciz "TERM_PROGRAM_VERSION="
 term_environment: .asciz "TERM=xterm-256color"
 colorterm_environment: .asciz "COLORTERM=truecolor"
+term_program_environment: .asciz "TERM_PROGRAM=ztty"
+term_program_version_environment: .ascii "TERM_PROGRAM_VERSION="
+    ZTTY_VERSION
+    .byte 0
 path_environment_name: .asciz "PATH"
 default_path: .asciz "/usr/local/bin:/usr/bin:/bin"
 pty_error_text: .ascii "ztty: could not create the PTY session\n"

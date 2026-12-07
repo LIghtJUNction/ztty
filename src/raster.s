@@ -1,3 +1,4 @@
+.include "theme.inc"
 # Shared font selection, cluster painting, and framebuffer composition.
 .include "sfnt/font.inc"
 .include "raster.inc"
@@ -482,7 +483,16 @@ frontend_resolve_text:
     jz 2f
     mov frontend_font_face(%rip),%r14
     jmp 7f
-2:  xor %ebx,%ebx
+2:  mov %r12d,%edi
+    call .Lr_cjk_resolve
+    testl $FR_PREFETCH_STOP,.Lrows_flags(%rip)
+    jnz 9f
+    test %rax,%rax
+    jz 20f
+    mov %rax,%r14
+    mov %edx,%eax
+    jmp 7f
+20: xor %ebx,%ebx
 21: cmp .Lr_fallback_count(%rip),%ebx
     jae 3f
     lea .Lr_fallbacks(%rip),%rax
@@ -506,27 +516,7 @@ frontend_resolve_text:
     jmp 21b
 3:  testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
     jnz .Lr_prefetch_unavailable
-    # Prefer the common CJK collection before walking every installed family.
-    cmpl $0,.Lr_cjk_tried(%rip)
-    jne 4f
-    movl $1,.Lr_cjk_tried(%rip)
-    lea .Lr_cjk_path(%rip),%rdi
-    xor %esi,%esi
-    call font_open_mapped
-    test %rax,%rax
-    js 4f
-    mov %rax,%r14
-    mov %rax,%rdi
-    mov %r12d,%esi
-    call font_glyph
-    mov .Lr_fallback_count(%rip),%edx
-    lea .Lr_fallbacks(%rip),%rdi
-    mov %r14,(%rdi,%rdx,8)
-    incl .Lr_fallback_count(%rip)
-    FRONTEND_ROWS_FONT_CHANGED
-    test %eax,%eax
-    jnz 7f
-4:  cmpl $62,.Lr_fallback_count(%rip)
+    cmpl $62,.Lr_fallback_count(%rip)
     jae 6f
     call .Lr_catalog_init
     xor %ebx,%ebx
@@ -537,7 +527,7 @@ frontend_resolve_text:
     lea .Lr_catalog(%rip),%rdi
     add %rax,%rdi
     xor %esi,%esi
-    call font_open
+    call font_open_mapped
     test %rax,%rax
     js 51f
     mov %rax,%r14
@@ -699,7 +689,7 @@ frontend_resolve_text:
     pop %rax
     test %r8d,%r8d
     jz 32f
-    mov $0x10151e,%eax
+    mov $ZTTY_THEME_BG,%eax
     mov $0xe8c36a,%edx
 32:
     cmpl $0,frontend_selection_valid(%rip)
@@ -1236,7 +1226,7 @@ frontend_paint_model:
     mov R_WIDTH(%r15),%edx
     sub %edi,%edx
     mov R_CELL_H(%r15),%ecx
-    mov $0x263247,%r8d
+    mov $ZTTY_THEME_BUTTON,%r8d
     call .Lr_rect
     mov frontend_foreground(%rip),%eax
     mov %eax,.Lr_draw_fg(%rip)
@@ -1280,7 +1270,6 @@ frontend_paint_model:
 .Lr_noto_ttf: .asciz "/usr/share/fonts/noto/NotoSansMono-Regular.ttf"
 .Lr_liberation: .asciz "/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf"
 .Lr_liberation_ttf: .asciz "/usr/share/fonts/liberation/LiberationMono-Regular.ttf"
-.Lr_cjk_path: .asciz "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 .balign 8
 .Lr_default_paths: .quad .Lr_dejavu,.Lr_dejavu_ttf,.Lr_noto,.Lr_noto_ttf,.Lr_liberation,.Lr_liberation_ttf,0
 .section .data
@@ -1294,8 +1283,8 @@ frontend_font_base_pixels: .long 15
 frontend_cell_width: .long 9
 frontend_cell_height: .long 18
 frontend_ascent: .long 14
-frontend_foreground: .long 0xe1e7f0
-frontend_background: .long 0x161a23
+frontend_foreground: .long ZTTY_THEME_FG
+frontend_background: .long ZTTY_THEME_BG
 frontend_padding: .long 12
 frontend_selection_valid: .long 0
 frontend_selection_lo: .long 0
@@ -1352,6 +1341,7 @@ frontend_preedit: .skip 4096
 .include "frontend_damage.inc"
 .include "raster_services.inc"
 .include "font_select.inc"
+.include "font_fallback.inc"
 
 .section .text
 .globl frontend_draw_rect,frontend_draw_text

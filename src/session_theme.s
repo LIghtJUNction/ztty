@@ -132,8 +132,7 @@ session_theme_worker:
 .Lst_theme_key: .asciz "_theme"
 .Lst_defaults:
     .long TERM_DEFAULT_FG,TERM_DEFAULT_BG
-    .long 0x000000,0xcd3131,0x0dbc79,0xe5e510,0x2472c8,0xbc3fbc,0x11a8cd,0xe5e5e5
-    .long 0x666666,0xf14c4c,0x23d18b,0xf5f543,0x3b8eea,0xd670d6,0x29b8db,0xffffff
+    ZTTY_DEFAULT_PALETTE
 .section .bss
 .balign 8
     .skip 72 # Complete state span lives in .bss.hot_extra.

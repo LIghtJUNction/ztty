@@ -1,3 +1,4 @@
+.include "theme.inc"
 # Native Linux x86-64 X11 protocol frontend. No Xlib, libc or font library.
 # X11 resources (including the core font) live in the display server.
 # Wire layouts follow the X Consortium X11 protocol specification.
@@ -1233,8 +1234,8 @@ x11_open:
     mov .Lwindow(%rip),%eax
     mov %eax,.Lrequest+8(%rip)
     movl $0x1400c,.Lrequest+12(%rip)
-    movl $0xe1e7f0,.Lrequest+16(%rip)
-    movl $0x161a23,.Lrequest+20(%rip)
+    movl $ZTTY_THEME_FG,.Lrequest+16(%rip)
+    movl $ZTTY_THEME_BG,.Lrequest+20(%rip)
     mov .Lfont(%rip),%eax
     mov %eax,.Lrequest+24(%rip)
     movl $0,.Lrequest+28(%rip)
@@ -1484,7 +1485,7 @@ x11_close:
     movl $1,.Lforce_redraw(%rip)
     movl $-1,.Lcurrent_fg(%rip)
     movl $-1,.Lcurrent_bg(%rip)
-    mov $0x161a23,%edi
+    mov $ZTTY_THEME_BG,%edi
     mov %edi,%esi
     call .Lcolors
     test %rax,%rax
@@ -1523,8 +1524,8 @@ x11_close:
     jb 31f
     cmp .Lselection_hi(%rip),%eax
     ja 31f
-    mov $0x161a23,%r8d
-    mov $0x83b5e5,%r9d
+    mov $ZTTY_THEME_SELECTION_FG,%r8d
+    mov $ZTTY_THEME_SELECTION_BG,%r9d
 31: mov %r8d,%eax
     mov %r9d,%edx
 4:  ret

@@ -274,17 +274,35 @@ gfx_draw_rectangle:
     cmpl $0,GI_USED(%r14)
     je .Ldraw_return
     mov %r14,gp_image(%rip)
+    movl $0,.Lgp_filter(%rip)
+    mov GP_SW(%rbx),%eax
+    cmp gp_w(%rip),%eax
+    jne .Lgp_filter_enable
+    mov GP_SH(%rbx),%eax
+    cmp gp_h(%rip),%eax
+    je .Lgp_filter_ready
+.Lgp_filter_enable:
+    movl $1,.Lgp_filter(%rip)
+.Lgp_filter_ready:
     lea gp_xmap(%rip),%r15
     xor %ecx,%ecx
 2:  mov gp_left(%rip),%rax
     add %rcx,%rax
     sub gp_x(%rip),%rax
-    mov GP_SW(%rbx),%edi
-    imul %rdi,%rax
-    xor %edx,%edx
-    mov gp_w(%rip),%edi
-    div %rdi
+    cmpl $0,.Lgp_filter(%rip)
+    je .Lgp_map_direct
+    mov %eax,%edi
+    mov GP_SW(%rbx),%esi
+    mov gp_w(%rip),%edx
+    push %rcx
+    push %r13
+    call gfx_filter_axis
+    pop %r13
+    pop %rcx
+    jmp .Lgp_map_store
+.Lgp_map_direct:
     add GP_SX(%rbx),%eax
+.Lgp_map_store:
     mov %eax,(%r15,%rcx,4)
     inc %rcx
     cmp %r13,%rcx
@@ -293,16 +311,41 @@ gfx_draw_rectangle:
 .Ldraw_row:
     mov %r13,%rax
     sub gp_y(%rip),%rax
-    mov GP_SH(%rbx),%ecx
-    imul %rcx,%rax
-    xor %edx,%edx
-    mov gp_h(%rip),%ecx
-    div %rcx
+    cmpl $0,.Lgp_filter(%rip)
+    je .Lgp_row_direct
+    mov %eax,%edi
+    mov GP_SH(%rbx),%esi
+    mov gp_h(%rip),%edx
+    call gfx_filter_axis
+    mov %eax,%edx
+    shr $16,%edx
+    mov %edx,.Lgp_filter_y(%rip)
+    and $65535,%eax
+    add GP_SY(%rbx),%eax
+    lea 1(%rax),%ecx
+    mov GP_SY(%rbx),%edx
+    add GP_SH(%rbx),%edx
+    cmp %edx,%ecx
+    cmovae %eax,%ecx
+    mov GI_WIDTH(%r14),%edx
+    imul %rdx,%rcx
+    imul %rdx,%rax
+    mov GP_SX(%rbx),%edx
+    add %rdx,%rcx
+    add %rdx,%rax
+    mov GI_PIXELS(%r14),%rdi
+    lea (%rdi,%rcx,4),%rcx
+    lea (%rdi,%rax,4),%r8
+    mov %rcx,.Lgp_filter_row1(%rip)
+    mov %r8,.Lgp_filter_row0(%rip)
+    jmp .Lgp_row_ready
+.Lgp_row_direct:
     add GP_SY(%rbx),%eax
     mov GI_WIDTH(%r14),%ecx
     imul %rcx,%rax
     mov GI_PIXELS(%r14),%r8
     lea (%r8,%rax,4),%r8
+.Lgp_row_ready:
     mov %r13,%rax
     mov GS_STRIDE(%r12),%ecx
     imul %rcx,%rax
@@ -312,6 +355,23 @@ gfx_draw_rectangle:
     mov %rax,%r9
     xor %r10d,%r10d
 .Ldraw_pixel:
+    cmpl $0,.Lgp_filter(%rip)
+    je .Lgp_pixel_direct
+    push %r9
+    push %r10
+    mov .Lgp_filter_row0(%rip),%rdi
+    mov .Lgp_filter_row1(%rip),%rsi
+    mov (%r15,%r10,4),%edx
+    mov GP_SW(%rbx),%ecx
+    mov .Lgp_filter_y(%rip),%r8d
+    call gfx_filter_sample
+    mov 8(%rsp),%rdi
+    mov %eax,%esi
+    call gfx_filter_blend
+    pop %r10
+    pop %r9
+    jmp .Ldraw_pixel_next
+.Lgp_pixel_direct:
     mov (%r15,%r10,4),%eax
     mov (%r8,%rax,4),%edx
     mov %edx,%edi
@@ -423,4 +483,8 @@ gp_order: .skip 8192
 gp_xmap: .skip 1048576
 .Lgp_device_rect: .skip 16
 .Lgp_device_surface: .skip 40
+.Lgp_filter_row0: .skip 8
+.Lgp_filter_row1: .skip 8
+.Lgp_filter_y: .skip 4
+.Lgp_filter: .skip 4
 .section .note.GNU-stack,"",@progbits

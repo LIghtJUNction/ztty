@@ -1,3 +1,4 @@
+.include "theme.inc"
 # Bounded view-local command palette, history search and native actions.
 # Only explicit view actions invoke clipboard/plugin/opener operations. The
 # terminal model never treats UI labels or OSC8 strings as shell commands.

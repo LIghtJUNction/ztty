@@ -106,6 +106,16 @@ frontend_draw_image: # surface,id,generation(-1 any),rect{x,y,w,h} -> paintedboo
     cmp $16384,%eax
     ja .Lfi_none
     mov %eax,.Lfi_columns(%rip)
+    movl $0,.Lfi_filter(%rip)
+    mov GI_WIDTH(%r12),%eax
+    cmp .Lfi_width(%rip),%eax
+    jne .Lfi_filter_enable
+    mov GI_HEIGHT(%r12),%eax
+    cmp .Lfi_height(%rip),%eax
+    je .Lfi_filter_ready
+.Lfi_filter_enable:
+    movl $1,.Lfi_filter(%rip)
+.Lfi_filter_ready:
     lea .Lfi_xmap(%rip),%rdi
     xor %r8d,%r8d
 4:  cmp .Lfi_columns(%rip),%r8d
@@ -113,11 +123,17 @@ frontend_draw_image: # surface,id,generation(-1 any),rect{x,y,w,h} -> paintedboo
     mov .Lfi_left(%rip),%eax
     add %r8d,%eax
     sub .Lfi_x(%rip),%eax
-    mov GI_WIDTH(%r12),%ecx
-    imul %rcx,%rax
-    xor %edx,%edx
-    mov .Lfi_width(%rip),%ecx
-    div %rcx
+    cmpl $0,.Lfi_filter(%rip)
+    je .Lfi_map_store
+    push %rdi
+    push %r8
+    mov %eax,%edi
+    mov GI_WIDTH(%r12),%esi
+    mov .Lfi_width(%rip),%edx
+    call gfx_filter_axis
+    pop %r8
+    pop %rdi
+.Lfi_map_store:
     mov %eax,(%rdi,%r8,4)
     inc %r8d
     jmp 4b
@@ -127,15 +143,33 @@ frontend_draw_image: # surface,id,generation(-1 any),rect{x,y,w,h} -> paintedboo
     jae .Lfi_done
     mov %r13d,%eax
     sub .Lfi_y(%rip),%eax
-    mov GI_HEIGHT(%r12),%ecx
-    imul %rcx,%rax
-    xor %edx,%edx
-    mov .Lfi_height(%rip),%ecx
-    div %rcx
+    cmpl $0,.Lfi_filter(%rip)
+    je .Lfi_row_direct
+    mov %eax,%edi
+    mov GI_HEIGHT(%r12),%esi
+    mov .Lfi_height(%rip),%edx
+    call gfx_filter_axis
+    mov %eax,%edx
+    shr $16,%edx
+    mov %edx,.Lfi_filter_y(%rip)
+    and $65535,%eax
+    lea 1(%rax),%ecx
+    cmp GI_HEIGHT(%r12),%ecx
+    cmovae %eax,%ecx
+    mov GI_WIDTH(%r12),%edx
+    imul %rdx,%rcx
+    imul %rdx,%rax
+    mov GI_PIXELS(%r12),%rdi
+    lea (%rdi,%rcx,4),%rcx
+    lea (%rdi,%rax,4),%r15
+    mov %rcx,.Lfi_filter_row1(%rip)
+    jmp .Lfi_row_ready
+.Lfi_row_direct:
     mov GI_WIDTH(%r12),%ecx
     imul %rcx,%rax
     mov GI_PIXELS(%r12),%r15
     lea (%r15,%rax,4),%r15
+.Lfi_row_ready:
     mov %r13d,%eax
     mov GS_STRIDE(%rbx),%ecx
     imul %rcx,%rax
@@ -146,6 +180,23 @@ frontend_draw_image: # surface,id,generation(-1 any),rect{x,y,w,h} -> paintedboo
     lea .Lfi_xmap(%rip),%rsi
     xor %r10d,%r10d
 .Lfi_pixel:
+    cmpl $0,.Lfi_filter(%rip)
+    je .Lfi_pixel_direct
+    push %rsi
+    push %r10
+    mov %r15,%rdi
+    mov (%rsi,%r10,4),%edx
+    mov .Lfi_filter_row1(%rip),%rsi
+    mov GI_WIDTH(%r12),%ecx
+    mov .Lfi_filter_y(%rip),%r8d
+    call gfx_filter_sample
+    mov %r14,%rdi
+    mov %eax,%esi
+    call gfx_filter_blend
+    pop %r10
+    pop %rsi
+    jmp .Lfi_next
+.Lfi_pixel_direct:
     mov (%rsi,%r10,4),%eax
     mov (%r15,%rax,4),%edx
     mov %edx,%edi
@@ -230,6 +281,9 @@ frontend_draw_image: # surface,id,generation(-1 any),rect{x,y,w,h} -> paintedboo
 .section .bss
 .balign 16
 .Lfi_surface: .skip 40
+.Lfi_filter_row1: .skip 8
+.Lfi_filter_y: .skip 4
+.Lfi_filter: .skip 4
 .Lfi_xmap: .skip 16384*4
 .Lfi_x: .skip 4
 .Lfi_y: .skip 4

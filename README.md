@@ -27,6 +27,29 @@ Right-click opens a compact menu beside the pointer: Copy, Paste, Find and
 Command palette, followed by registered plugin actions. The menu shows shortcut
 hints and supports arrow keys, Enter and Esc. Paste is disabled in read-only sessions.
 
+The default Ink palette uses a warm dark background, light text and amber
+accents. Missing Han glyphs prefer an installed Regular CJK face; the selected
+primary font keeps priority. Scaled images use bilinear filtering with
+premultiplied alpha. See [fonts](docs/assembly.md#text-fonts-and-input) and
+[images](docs/assembly.md#images-clipboard-and-local-ui) for the supported paths.
+
+## Remote sessions
+
+With compatible ztty builds installed on both hosts and OpenSSH on the client:
+
+```sh
+ztty ssh user@host work
+ztty ssh --terminal user@host work
+ztty ssh --terminal --observe user@host work
+```
+
+Automatic recovery keeps the resolved remote session identity and never replays
+the creation command. It makes at most eight delayed retries per outage;
+`--no-reconnect` disables recovery. Ctrl+] detaches, or cancels a retry wait.
+Recovery respects input ownership: an owner that is still alive can cause a
+conflict and exit. This uses SSH/TCP; local input prediction is not implemented.
+See [remote sessions](docs/remote-sessions.md) for setup, delays and failure cases.
+
 ## Architecture
 
 The terminal uses Linux system calls and implements X11 and Wayland directly.

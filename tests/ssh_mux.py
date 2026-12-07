@@ -248,10 +248,12 @@ class Fixture:
         return self.rpc({"op": "read", "session": name})
 
     def start(self, name, *, ssh=False, observe=False, takeover=False, command=None,
-              cols=80, rows=24):
+              cols=80, rows=24, reconnect=False):
         if ssh:
             argv = [self.binary, "ssh", "--terminal", "-F", self.ssh_config,
                     "--remote-bin", self.remote_binary]
+            if not reconnect:
+                argv.append("--no-reconnect")
             if observe:
                 argv.append("--observe")
             if takeover:
@@ -621,6 +623,161 @@ def ssh_checks(fixture, report):
         require(fixture.cli("list", ssh=True)["sessions"] == [], "closed remote sessions remain listed")
 
 
+
+def resolve_identity_checks(fixture, report):
+    name = 'resolved-identity'
+    size_file = fixture.file('resolve-initial-size')
+    with check(report, 'structured_resolve_pins_identity_without_taking_an_attachment'):
+        result = run([fixture.binary, 'mux', 'resolve', '--terminal', '--geometry', '113x37', name,
+                      '--', '/bin/sh', '-c', 'stty size > '+shlex.quote(str(size_file))+
+                      '; exec /bin/sleep 20'], env=fixture.env)
+        resolved = json.loads(result.stdout)
+        current = fixture.info(name)
+        same_session(resolved, current)
+        fixture.wait(lambda: size_file.exists(), 'resolve first command geometry')
+        require(size_file.read_bytes() == b'37 113\n', 'resolve used the wrong initial PTY size')
+        expected = {key: resolved[key] for key in ('uri', 'id', 'created_at', 'broker_pid')}
+        exact = json.dumps(expected, separators=(',', ':'))
+        checked = run([fixture.binary, 'mux', 'resolve', '--expected', exact, resolved['uri']],
+                      env=fixture.env)
+        same_session(resolved, json.loads(checked.stdout))
+        require(fixture.info(name)['input_owner'] == current['input_owner'],
+                'identity query changed input ownership')
+
+    changed_identities = [dict(expected, **{key: value + '-changed' if key == 'uri' else value + 1})
+                          for key, value in expected.items()]
+    with check(report, 'native_attach_checks_expected_identity_before_opening_a_window'):
+        for changed in changed_identities:
+            rejected = run([fixture.binary, 'attach', '--expected', json.dumps(changed), resolved['uri']],
+                           env=fixture.env, check=False)
+            require(rejected.returncode != 0 and b'session identity changed' in rejected.stderr,
+                    {'expected': changed, 'status': rejected.returncode,
+                     'stderr': rejected.stderr.decode(errors='replace')})
+        same_session(resolved, fixture.info(name))
+
+    with check(report, 'resolve_rejects_each_changed_identity_field'):
+        for changed in changed_identities:
+            rejected = run([fixture.binary, 'mux', 'resolve', '--expected', json.dumps(changed),
+                            resolved['uri']], env=fixture.env, check=False)
+            require(rejected.returncode != 0 and b'session identity changed' in rejected.stderr,
+                    {'expected': changed, 'status': rejected.returncode,
+                     'stderr': rejected.stderr.decode(errors='replace')})
+        same_session(resolved, fixture.info(name))
+
+    with check(report, 'terminal_attach_rejects_each_changed_identity_field'):
+        for changed in changed_identities:
+            client = TerminalClient([fixture.binary, 'mux', 'attach', '--expected', json.dumps(changed),
+                                     resolved['uri']], fixture.env)
+            fixture.clients.append(client)
+            require(client.wait() != 0 and b'session identity changed' in client.tail,
+                    {'expected': changed, **client.diagnostic()})
+        same_session(resolved, fixture.info(name))
+        require(fixture.info(name)['input_owner'] == current['input_owner'],
+                'a rejected identity request changed input ownership')
+
+    with check(report, 'expected_resolve_never_creates_a_missing_session'):
+        fixture.cli('close', name)
+        rejected = run([fixture.binary, 'mux', 'resolve', '--expected', exact, resolved['uri']],
+                       env=fixture.env, check=False)
+        require(rejected.returncode != 0, 'expected resolve recreated a closed session')
+        require(fixture.info(name) is None, 'expected resolve created a replacement session')
+
+
+def automatic_reconnect_checks(fixture, report):
+    name = 'automatic-reconnect'
+    starts = fixture.file('automatic-starts')
+    initial_size = fixture.file('automatic-initial-size')
+    command = ['/bin/sh', '-c', 'stty size > '+shlex.quote(str(initial_size))+
+               '; printf x >> ' + shlex.quote(str(starts)) + '; exec /bin/sh -i']
+    with check(report, 'automatic_reconnect_restores_same_process_and_runs_command_once') as row:
+        client = fixture.start(name, ssh=True, reconnect=True, command=command,cols=101,rows=29)
+        before = fixture.wait(lambda: fixture.info(name), 'automatic remote session')
+        fixture.prime_shell(client, 'automatic')
+        require(initial_size.read_bytes() == b'29 101\n',
+                'remote command started before the requested terminal geometry was applied')
+        client.send('ZTTY_AUTOMATIC_VALUE=retained; printf ready > ' +
+                    shlex.quote(str(fixture.file('automatic-value-ready'))) + '\n')
+        fixture.wait(lambda: fixture.written('automatic-value-ready', b'ready'), 'automatic shell value')
+        before = fixture.info(name)
+        masters = fixture.masters()
+        require(len(masters) == 1, 'automatic session did not use the private master')
+        disconnected_at = time.monotonic()
+        fixture.disconnect_master(masters[0])
+        fixture.wait(lambda: b'disconnected; retry' in client.tail, 'visible automatic retry')
+        fixture.wait(lambda: (info := fixture.info(name)) and info['input_owner'] and
+                     info['input_owner'] != before['input_owner'], 'new remote attachment')
+        require(client.poll() is None, client.diagnostic())
+        client.send('printf "%s" "$ZTTY_AUTOMATIC_VALUE" > ' +
+                    shlex.quote(str(fixture.file('automatic-restored'))) + '\n')
+        fixture.wait(lambda: fixture.written('automatic-restored', b'retained'), 'automatic restored input')
+        after = fixture.info(name)
+        same_session(before, after)
+        require(starts.read_bytes() == b'x', 'automatic reconnect reexecuted the creation command')
+        row.update(remote_pid=after['pid'], command_executions=1,
+                   recovered_ms=round((time.monotonic()-disconnected_at)*1000,3))
+
+    with check(report, 'automatic_reconnect_preserves_read_only_observer'):
+        observer = fixture.start(name, ssh=True, observe=True, reconnect=True)
+        fixture.wait(lambda: observer.bytes_received > 0, 'automatic observer initial frame')
+        writer_owner = fixture.info(name)['input_owner']
+        for master in fixture.masters(): fixture.disconnect_master(master)
+        fixture.wait(lambda: b'disconnected; retry' in observer.tail, 'observer automatic retry')
+        fixture.wait(lambda: (info := fixture.info(name)) and info['input_owner'] and
+                     info['input_owner'] != writer_owner, 'writer after second recovery')
+        require(observer.poll() is None and client.poll() is None,
+                {'observer':observer.diagnostic(),'writer':client.diagnostic()})
+        client.send('printf "OBSERVER_RECONNECTED_ONCE\\n"\n')
+        fixture.wait(lambda: b'OBSERVER_RECONNECTED_ONCE' in observer.tail,
+                     'observer frame after automatic recovery')
+        marker = fixture.file('observer-must-not-write')
+        observer.send('printf forbidden > ' + shlex.quote(str(marker)) + '\n')
+        # Use the writer as an acknowledgement after the observer attempted input.
+        client.send('printf ack > ' + shlex.quote(str(fixture.file('observer-ack'))) + '\n')
+        fixture.wait(lambda: fixture.written('observer-ack',b'ack'), 'writer after observer recovery')
+        require(not marker.exists(), 'reconnected observer acquired input permission')
+        observer.send(b'\x1d')
+        require(observer.wait() == 0, observer.diagnostic())
+
+    with check(report, 'automatic_reconnect_rejects_same_name_replacement'):
+        for master in fixture.masters(): fixture.disconnect_master(master)
+        fixture.cli('close',name)
+        replacement = fixture.start(name,command=['/bin/sh','-i'])
+        newer = fixture.wait(lambda: fixture.info(name), 'replacement session')
+        require(newer['id'] != before['id'], 'fixture failed to replace the session identity')
+        require(client.wait() == 1, client.diagnostic())
+        same_session(newer,fixture.info(name))
+        require(starts.read_bytes() == b'x', 'replacement triggered the old creation command')
+        replacement.send(b'\x1d')
+        require(replacement.wait() == 0,replacement.diagnostic())
+        fixture.cli('close',name)
+
+    with check(report, 'automatic_reconnect_returns_remote_exit_255_without_retry') as row:
+        marker='REMOTE_NORMAL_EXIT_255'
+        started=time.monotonic()
+        exited=fixture.start('normal-exit-255',ssh=True,reconnect=True,
+                             command=['/bin/sh','-c','printf "'+marker+'\\n"; exit 255'])
+        require(exited.wait() == 255,exited.diagnostic())
+        require(marker.encode() in exited.tail, 'normal exit 255 lost its final frame')
+        require(b'disconnected; retry' not in exited.tail, 'normal exit 255 started a retry')
+        row['elapsed_ms']=round((time.monotonic()-started)*1000,3)
+        fixture.cli('close','normal-exit-255')
+
+    with check(report, 'automatic_reconnect_initial_authentication_denial_is_single_attempt'):
+        run(['ssh-keygen','-q','-t','ed25519','-N','','-f',fixture.root/'unauthorized-key'])
+        denied_config=fixture.root/'denied-ssh-config'
+        denied_config.write_text(fixture.ssh_config.read_text().replace(
+            str(fixture.root/'identity'),str(fixture.root/'unauthorized-key')))
+        runtime=fixture.root/'denied-runtime'
+        runtime.mkdir(mode=0o700)
+        denied=TerminalClient([fixture.binary,'ssh','--terminal','-F',denied_config,
+                               '--remote-bin',fixture.remote_binary,'ztty-fixture','denied'],
+                              dict(fixture.env,XDG_RUNTIME_DIR=str(runtime)))
+        fixture.clients.append(denied)
+        require(denied.wait() == 255,denied.diagnostic())
+        require(b'disconnected; retry' not in denied.tail,'initial denial entered a retry loop')
+        require(fixture.info('denied') is None,'unauthenticated prepare created a session')
+
+
 def completed_command_checks(fixture, report):
     for remote in (False, True):
         transport = "ssh" if remote else "local"
@@ -782,7 +939,9 @@ def main():
                 with check(report, "private_ssh_server_and_pinned_host_key"):
                     fixture.start_sshd()
                 local_checks(fixture, report)
+                resolve_identity_checks(fixture, report)
                 ssh_checks(fixture, report)
+                automatic_reconnect_checks(fixture, report)
                 completed_command_checks(fixture, report)
                 binary_input_checks(fixture, report)
                 backpressure_checks(fixture, report)

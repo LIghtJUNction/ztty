@@ -1,5 +1,6 @@
 .weak frontend_rows_prefetch
 .weak frontend_damage_prepare_hook
+.include "theme.inc"
 # Native panes are separate worker models rendered into clipped sub-surfaces.
 # Per-pane frames are private immutable copies, never aliases of a worker's
 # reusable export memfd. A failed import is never presented as a partial frame.
@@ -568,7 +569,7 @@ session_workspace_paint:
     xor %edx,%edx
     mov 8(%r12),%ecx
     mov 12(%r12),%r8d
-    mov $0x303643,%r9d
+    mov $ZTTY_THEME_BORDER,%r9d
     call frontend_draw_rect
     mov %r12,%rdi
     call .Lws_draw_tabs
@@ -777,10 +778,10 @@ session_workspace_paint:
     xor %edx,%edx
     mov %r14d,%ecx
     mov %eax,%r8d
-    mov $0x202633,%r9d
+    mov $ZTTY_THEME_PANEL,%r9d
     cmp session_workspace_model+W_ACTIVE(%rip),%r13d
     jne 2f
-    mov $0x303a4a,%r9d
+    mov $ZTTY_THEME_HOVER,%r9d
 2:  call frontend_draw_rect
     lea session_workspace_tabs(%rip),%rax
     mov (%rax,%r13,4),%eax
@@ -801,7 +802,7 @@ session_workspace_paint:
     mov $6,%esi
     mov $4,%edx
     lea S_NAME(%rbx),%rcx
-    mov $0xe1e7f0,%r9d
+    mov $ZTTY_THEME_FG,%r9d
     call frontend_draw_text
     inc %r13d
     cmp session_workspace_model+W_TABCOUNT(%rip),%r13d

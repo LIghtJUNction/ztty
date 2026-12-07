@@ -1,7 +1,8 @@
 .include "mcp_json.inc"
 .section .text
 .globl session_attach_cli,session_view_command,session_view_is_mux
-.weak session_view_run,frontend_prepare
+.globl session_view_expected
+.weak session_view_run,frontend_prepare,session_mux_resolve
 .macro sa_option label,target
     mov %r14,%rdi
     lea \label(%rip),%rsi
@@ -25,6 +26,8 @@ session_attach_cli:
     xor %r15d,%r15d
     movl $0,session_view_is_mux(%rip)
     movq $0,session_view_command(%rip)
+    movq $0,session_view_expected(%rip)
+    movl $0,.Lsa_resolve_only(%rip)
     mov 8(%r13),%rdi
     lea .Lsa_mux(%rip),%rsi
     call str_eq
@@ -40,7 +43,10 @@ session_attach_cli:
     sa_option .Lsa_list_name,.Lsa_list
     sa_option .Lsa_close_name,.Lsa_close
     sa_option .Lsa_attach,.Lsa_mux_attach
+    sa_option .Lsa_resolve,.Lsa_mux_resolve
     jmp .Lsa_bad
+.Lsa_mux_resolve:
+    movl $1,.Lsa_resolve_only(%rip)
 .Lsa_mux_attach:
     mov $3,%ebx
     jmp .Lsa_options
@@ -57,6 +63,8 @@ session_attach_cli:
     sa_option .Lsa_observe,.Lsa_set_observe
     sa_option .Lsa_takeover,.Lsa_set_takeover
     sa_option .Lsa_terminal,.Lsa_set_terminal
+    sa_option .Lsa_expected,.Lsa_set_expected
+    sa_option .Lsa_geometry,.Lsa_set_geometry
     sa_option .Lsa_backend,.Lsa_set_backend
     sa_option .Lsa_help_opt,.Lsa_help
     sa_option .Lsa_help_short,.Lsa_help
@@ -84,6 +92,8 @@ session_attach_cli:
     inc %rbx
     cmp %r12,%rbx
     jae .Lsa_bad
+    cmpq $0,session_view_expected(%rip)
+    jne .Lsa_bad
     lea (%r13,%rbx,8),%rax
     mov %rax,session_view_command(%rip)
 .Lsa_view:
@@ -96,13 +106,73 @@ session_attach_cli:
     call *%rax
     test %eax,%eax
     js .Lsa_bad
-2:  lea session_view_run(%rip),%rax
+2:  cmpl $0,.Lsa_resolve_only(%rip)
+    je 21f
+    mov .Lsa_selector(%rip),%rdi
+    mov %r15d,%esi
+    lea session_mux_resolve(%rip),%rax
+    test %rax,%rax
+    jz .Lsa_bad
+    call *%rax
+    jmp .Lsa_return
+21: lea session_view_run(%rip),%rax
     test %rax,%rax
     jz .Lsa_bad
     mov .Lsa_selector(%rip),%rdi
     mov %r15d,%esi
     call *%rax
     jmp .Lsa_return
+.Lsa_set_expected:
+    cmpq $0,session_view_expected(%rip)
+    jne .Lsa_bad
+    inc %rbx
+    cmp %r12,%rbx
+    jae .Lsa_bad
+    mov (%r13,%rbx,8),%r14
+    mov %r14,%rdi
+    call str_len
+    test %rax,%rax
+    jz .Lsa_bad
+    cmp $1023,%rax
+    ja .Lsa_bad
+    mov %rax,%rsi
+    mov %r14,%rdi
+    call json_parse
+    test %rax,%rax
+    jz .Lsa_bad
+    cmpl $J_OBJECT,J_TYPE(%rax)
+    jne .Lsa_bad
+    cmpl $4,J_LENGTH(%rax)
+    jne .Lsa_bad
+    mov %r14,session_view_expected(%rip)
+    and $-9,%r15d
+    jmp .Lsa_next
+.Lsa_set_geometry:
+    cmpl $0,.Lsa_resolve_only(%rip)
+    je .Lsa_bad
+    inc %rbx
+    cmp %r12,%rbx
+    jae .Lsa_bad
+    mov (%r13,%rbx,8),%rdi
+    call parse_uint
+    cmp $1,%rax
+    jl .Lsa_bad
+    cmp $512,%rax
+    ja .Lsa_bad
+    cmpb $'x',(%rdx)
+    jne .Lsa_bad
+    mov %eax,initial_cols(%rip)
+    lea 1(%rdx),%rdi
+    call parse_uint
+    cmp $1,%rax
+    jl .Lsa_bad
+    cmp $256,%rax
+    ja .Lsa_bad
+    cmpb $0,(%rdx)
+    jne .Lsa_bad
+    mov %eax,initial_rows(%rip)
+    movl $1,geometry_explicit(%rip)
+    jmp .Lsa_next
 .Lsa_set_observe:
     or $1,%r15d
     jmp .Lsa_next
@@ -260,9 +330,12 @@ session_attach_cli:
     pop %r12
     pop %rbx
     ret
-.section .rodata
+.section .rodata.cold.session_attach,"a",@progbits
 .Lsa_mux: .asciz "mux"
 .Lsa_attach: .asciz "attach"
+.Lsa_resolve: .asciz "resolve"
+.Lsa_expected: .asciz "--expected"
+.Lsa_geometry: .asciz "--geometry"
 .Lsa_list_name: .asciz "list"
 .Lsa_list_opt: .asciz "--list"
 .Lsa_close_name: .asciz "close"
@@ -294,11 +367,17 @@ session_attach_cli:
 .Lsa_attached: .asciz "attached"
 .Lsa_detached: .asciz "detached"
 .Lsa_empty: .asciz "No ztty sessions.\n"
-.Lsa_help_text: .ascii "Usage: ztty attach [--observe|--takeover] [--backend auto|x11|wayland|terminal] NAME\n       ztty attach [--list]\n       ztty mux attach [--observe|--takeover] NAME [-- COMMAND...]\n       ztty mux list | close NAME\nCtrl+] detaches a terminal view and preserves its real PTY.\n"
+.Lsa_help_text: .ascii "Usage: ztty attach [--observe|--takeover] [--backend auto|x11|wayland|terminal] [--expected JSON] NAME\n       ztty attach [--list]\n       ztty mux attach [--observe|--takeover] [--expected JSON] NAME [-- COMMAND...]\n       ztty mux resolve [--observe] [--geometry COLSxROWS] [--expected JSON] NAME [-- COMMAND...]\n       ztty attach --terminal [--observe|--takeover] [--expected JSON] NAME\n       ztty mux list | close NAME\nresolve returns the persistent session identity; --expected never creates a session.\nCtrl+] detaches a terminal view and preserves its real PTY.\n"
 .Lsa_help_end:
 .section .bss
 .balign 8
 session_view_command: .skip 8
+.skip 8 # preserve ordinary-state offsets; expected is in the reserved hot page
+.Lsa_resolve_only: .skip 4
 session_view_is_mux: .skip 4
 .Lsa_selector: .skip 8
+.pushsection .bss.hot_extra.ssh_expected,"aw",@nobits
+.balign 8
+session_view_expected: .skip 8
+.popsection
 .section .note.GNU-stack,"",@progbits

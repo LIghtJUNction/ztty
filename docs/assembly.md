@@ -313,8 +313,11 @@ slots and a 1 MiB accounting budget for UTF-8 data plus 16 bytes per record.
 History is separately capped by the requested row count and an 8 MiB cell/wrap
 storage budget. These are storage limits, not a process-memory measurement.
 
-Style and color provenance are separate: reloading a theme updates default and
-palette colors while preserving literal RGB cells.
+The default Ink theme uses background `#161412`, foreground `#e8ded2` and
+accent `#d4a373`, shared by the terminal model and native controls. Appearance
+settings can override these defaults. Style and color provenance are separate:
+reloading a theme updates default and palette colors while preserving literal
+RGB cells. The shared values are defined in [theme.inc](../include/theme.inc).
 
 The `unicode` library provides Unicode 17 layout properties and bidi ordering;
 `sfnt` owns font reading and rasterization. ztty keeps grapheme segmentation,
@@ -339,6 +342,14 @@ ARGB pixel surfaces and preserves full emoji clusters within their cell span.
 `--font 'monospace:size=12'` selects a family and point size;
 `pixelsize=16` selects pixels. Font files must be installed on the host.
 The terminal does not use an X server core font as its glyph renderer.
+
+The primary face always gets the first glyph lookup. For missing Han and
+related East Asian glyphs, the [fallback selector](../include/font_fallback.inc)
+tries `SourceHanSansCN-Regular.otf`, then `NotoSansCJK-Regular.ttc` in the common
+Arch and Debian font directories, before generic fallback. For a Noto collection,
+it selects `Noto Sans CJK SC` by the font's name table, independent of face order.
+Missing or unusable candidates leave generic fallback available. This is font
+selection; it does not add TrueType hinting or change the configured primary face.
 
 Input includes application cursor/keypad modes, Kitty keyboard flags and
 modifier reporting, pointer modes, bracketed paste and selection overrides.
@@ -385,6 +396,15 @@ placeholders, animation and transactional scene checkpoints. Input file
 identity and ownership are checked before an external transport is consumed.
 Malformed or oversized replacement data does not partially replace a live
 image. Encoded control data and decoded pixels have separate budgets.
+
+Scaled terminal placements and native UI images use center-aligned bilinear
+filtering. Samples are premultiplied by alpha before interpolation and blended
+over the destination, so transparent RGB does not bleed into visible edges.
+Unscaled images retain the direct pixel path. The shared
+[filter](../src/graphics_filter.s) uses bounded row maps without allocating a
+resized copy; it does not implement area filtering for large reductions.
+[Yazi compatibility](yazi.md) describes its separate protocol-selection path;
+terminal resampling cannot restore colors or alpha discarded by an application.
 
 The native UI provides history search, command/session palettes, zoom,
 selection, shell-marker navigation and explicit link opening. Right-click opens
@@ -433,11 +453,22 @@ sandbox for arbitrary hostile native code.
 
 MCP exposes the existing structured terminal tools over stdio or HTTP/SSE.
 HTTP authentication, session IDs, cancellation, raw reads and idle streams
-are exercised by the original protocol tests. Remote SSH launches use literal
-OpenSSH argument vectors and explicit remote-shell quoting. A private
-ControlMaster directory permits connection reuse; authentication and host-key
-verification remain OpenSSH's responsibility. Related remote panes preserve
-the connection profile without replaying a one-shot command.
+are exercised by the original protocol tests.
+
+New PTYs identify themselves with `TERM_PROGRAM=ztty` and
+`TERM_PROGRAM_VERSION` from the build version (`0.8.0` in this release).
+`TERM=xterm-256color` supplies the terminal capability name. Inherited copies
+of these identity variables are replaced. Applications can use protocol queries
+to detect graphics support; `TERM_PROGRAM` identifies the terminal itself.
+
+Remote SSH launches use literal OpenSSH argument vectors and explicit
+remote-shell quoting. Native windows, related remote panes and `--terminal`
+clients share a bounded recovery supervisor. It pins the remote session's
+identity, preserves observation mode and never replays the creation command.
+A private ControlMaster directory permits connection reuse; authentication
+and host-key verification remain OpenSSH's responsibility. See
+[remote sessions](remote-sessions.md) for usage, retry limits and ownership
+conflicts. SSH recovery does not provide Mosh-style local input prediction.
 
 Executable reload first pins and seals the selected ELF image. A separate
 new-image validator must return the expected nonce receipt and successfully
@@ -560,11 +591,40 @@ linked library dependencies.
 
 ## Verification and performance
 
-The [2026-12-07 memory checkpoint](benchmarks/assembly-memory-20261207/README.zh-CN.md) records fixed ASCII/CJK/emoji process-tree targets, measured results and the remaining acceptance gaps. Its latest memory and native results refer to stage11b; the separately labeled GUI screen refers to stage9.
+The 0.8.0 release ELF is **660,512 bytes**. Fixed 80×24 X11 memory measurements
+sample PSS + SwapPSS 750 ms after the colored marker and sum the broker, view,
+PTY worker and watcher. The child program and Xvfb are excluded. The results
+below are three-round medians in KiB; the original limits are unchanged.
 
-The [2026-12-06 runtime report](benchmarks/assembly-runtime-20261206/README.zh-CN.md)
-records the final native acceptance, executable identities, measured throughput,
-build times and memory scope. It includes the raw text evidence for each result.
+| Scenario | 0.7.1 reference | 0.8.0 measured | Fixed limit | Result |
+| --- | ---: | ---: | ---: | --- |
+| ASCII | 534 | 538 | 542.9 | Pass |
+| CJK | 1922 | 1186 | 3416.5 | Pass |
+| Emoji | 906 | 918 | 1592.9 | Pass |
+
+The [0.8.0 evidence record](benchmarks/assembly-0.8.0-20261208.json) retains
+all memory samples, paired VT measurements, native Wayland startup observations
+and the final executable hash. The six 8 MiB VT workloads and a longer SGR
+follow-up vary by workload and run length; they do not establish a uniform
+throughput improvement. Startup measures compositor window mapping, including
+polling and scheduling, rather than shell readiness or physical input latency.
+
+CJK memory decreased in this comparison; ASCII and emoji increased slightly.
+These figures describe the fixed idle scenarios and do not establish lower
+memory use or faster interaction for every workload. The
+[0.7.1 measurement report](benchmarks/assembly-startup-20261207/README.zh-CN.md)
+records the reference conditions. The earlier
+[memory checkpoint](benchmarks/assembly-memory-20261207/README.zh-CN.md) and
+[runtime report](benchmarks/assembly-runtime-20261206/README.zh-CN.md) retain
+historical stages and their evidence.
+
+Separate integration validation passed the native GUI checks, 12 workspace
+checks and 6 reload checks. The private localhost SSH suite passed 28 checks,
+including same-session recovery, identity rejection, normal exit status 255
+and cleanup. One controlled disconnect recovered in **1291.690 ms**, retaining
+the same remote child PID and executing the creation command once. This timing
+is limited to the localhost fixture; it does not measure public-network latency.
+See [remote sessions](remote-sessions.md) for the recovery contract and limits.
 
 `tools/test_asm_all.py` groups independent model, protocol, image/font, native
 UI, session, reload, plugin and SSH tests. Its report records the executable

@@ -3,7 +3,7 @@
 .include "mcp_json.inc"
 .include "session_workspace.inc"
 .section .text
-.globl session_view_connect,session_view_lock,session_view_unlock
+.globl session_view_connect,session_view_lock,session_view_unlock,session_mux_resolve
 .globl session_view_acquire,session_view_release,session_view_frame
 .globl session_open_proc_fd,session_view_selector,session_view_actor
 .weak graphics_frame_read,gfx_revision
@@ -20,6 +20,42 @@
     test %edx,%edx
     jz .Lvc_bad
 .endm
+
+# Resolve/create uses the same mux actor and lookup rules without acquiring input.
+# The ephemeral owner dies when this command returns; attach takes its dead lease.
+.pushsection .ztty.optional_text.ssh_resolve,"ax",@progbits
+session_mux_resolve: # selector,flags -> CLI status; stdout is structured info
+    push %rbx
+    push %r12
+    sub $8,%rsp
+    mov %rdi,%rbx
+    mov %esi,%r12d
+    lea session_view_state(%rip),%rdi
+    xor %eax,%eax
+    mov $V_SIZE/8,%ecx
+    rep stosq
+    mov %r12d,session_view_state+V_FLAGS(%rip)
+    mov initial_cols(%rip),%eax
+    mov %eax,session_view_state+V_COLS(%rip)
+    mov initial_rows(%rip),%eax
+    mov %eax,session_view_state+V_ROWS(%rip)
+    lea session_view_selector(%rip),%rdi
+    mov %rbx,%rsi
+    mov $4096,%edx
+    call session_copy_z
+    test %rax,%rax
+    js 1f
+    movl $1,.Lvc_resolve_only(%rip)
+    call session_view_connect
+    movl $0,.Lvc_resolve_only(%rip)
+    test %eax,%eax
+    jns 2f
+1:  mov $1,%eax
+2:  add $8,%rsp
+    pop %r12
+    pop %rbx
+    ret
+.popsection
 
 session_view_connect:
     push %rbx
@@ -64,8 +100,14 @@ session_view_connect:
 2:  movl $0,.Lvc_created(%rip)
 .Lvc_lookup:
     call json_begin
-    vc_text .Lvc_view_request
-    lea session_view_selector(%rip),%rdi
+    testl $VF_TERMINAL,session_view_state+V_FLAGS(%rip)
+    jz 21f
+    cmpl $0,.Lvc_resolve_only(%rip)
+    je 21f
+    vc_text .Lvc_info_request
+    jmp 22f
+21: vc_text .Lvc_view_request
+22: lea session_view_selector(%rip),%rdi
     call json_quote_z
     xor %edi,%edi
     call .Lvc_exchange
@@ -85,7 +127,14 @@ session_view_connect:
     call .Lvc_create
     jmp .Lvc_lookup
 .Lvc_map:
-    mov %rax,%rbx
+    testl $VF_TERMINAL,session_view_state+V_FLAGS(%rip)
+    jz 23f
+    cmpl $0,.Lvc_resolve_only(%rip)
+    je 23f
+    mov %r12,%rdi
+    call session_cli_print
+    jmp .Lvc_return
+23: mov %rax,%rbx
     vc_field .Lvc_broker_key
     cmp $2147483647,%rax
     ja .Lvc_bad
@@ -158,12 +207,22 @@ session_view_connect:
 .Lvc_bad:
     mov $-22,%eax
 .Lvc_return:
+    movq $0,session_view_expected(%rip)
     pop %r13
     pop %r12
     pop %rbx
     ret
 
 .Lvc_exchange:
+    push %rbx
+    mov %edi,%ebx
+    cmpq $0,session_view_expected(%rip)
+    je 1f
+    vc_text .Lvc_expected_field
+    mov session_view_expected(%rip),%rdi
+    call json_z
+1:  mov %ebx,%edi
+    pop %rbx
     call session_rpc_context
     mov $125,%edi
     call json_byte
@@ -501,6 +560,8 @@ session_open_proc_fd:
 .Lvc_mux_origin: .asciz "mux"
 .Lvc_local: .asciz "local"
 .Lvc_view_request: .asciz "{\"op\":\"__view\",\"session\":"
+.Lvc_info_request: .asciz "{\"op\":\"info\",\"session\":"
+.Lvc_expected_field: .asciz ",\"expected_session\":"
 .Lvc_create_request: .asciz "{\"op\":\"create\",\"name\":"
 .Lvc_cols: .asciz ",\"cols\":"
 .Lvc_rows: .asciz ",\"rows\":"
@@ -521,6 +582,7 @@ session_open_proc_fd:
 .Lvc_cwd_buffer: .skip 4096
 .Lvf_proc_path: .skip 64
 .Lvf_revision: .skip 8
+.Lvc_resolve_only: .skip 4
 .section .note.GNU-stack,"",@progbits
 
 .section .bss.hot_extra,"aw",@nobits

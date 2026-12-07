@@ -76,7 +76,7 @@ frontend_ui_paint:
     mov .Lu_panel_y(%rip),%edx
     mov .Lu_panel_w(%rip),%ecx
     mov .Lu_panel_h(%rip),%r8d
-    mov $0x3b4b65,%r9d
+    mov $ZTTY_THEME_BORDER,%r9d
     cmpl $4,frontend_ui_mode(%rip)
     jne .Lup_square_border
     mov $U_MENU_BORDER,%r9d
@@ -108,7 +108,7 @@ frontend_ui_paint:
     sub $2,%ecx
     mov .Lu_panel_h(%rip),%r8d
     sub $2,%r8d
-    mov $0x1b202b,%r9d
+    mov $ZTTY_THEME_PANEL,%r9d
     cmpl $4,frontend_ui_mode(%rip)
     jne .Lup_square_body
     mov $U_MENU_BG,%r9d
@@ -150,7 +150,7 @@ frontend_ui_paint:
     sub $24,%ecx
     mov frontend_cell_height(%rip),%r8d
     add $16,%r8d
-    mov $0x11151d,%r9d
+    mov $ZTTY_THEME_INPUT,%r9d
     call frontend_draw_rect
     lea .Lu_panel_surface(%rip),%rdi
     mov $20,%esi
@@ -173,7 +173,7 @@ frontend_ui_paint:
     add $34,%edx
     lea frontend_preedit(%rip),%rcx
     mov frontend_preedit_len(%rip),%r8d
-    mov $0x8ab4f8,%r9d
+    mov $ZTTY_THEME_ACCENT,%r9d
     call frontend_draw_text
 4:  mov frontend_cell_height(%rip),%eax
     add %eax,%eax
@@ -215,7 +215,7 @@ frontend_ui_paint:
     mov .Lu_panel_w(%rip),%ecx
     sub $24,%ecx
     mov .Lu_line_h(%rip),%r8d
-    mov $0x2b3951,%r9d
+    mov $ZTTY_THEME_HOVER,%r9d
     call frontend_draw_rect
 6:  imul $U_ITEM,%r14,%rax
     lea .Lu_items(%rip),%r15
@@ -266,7 +266,7 @@ frontend_ui_paint:
     mov .Lu_panel_h(%rip),%edx
     sub frontend_cell_height(%rip),%edx
     sub $14,%edx
-    mov $0x98a5bd,%r9d
+    mov $ZTTY_THEME_MUTED,%r9d
     call frontend_draw_text
 .Lup_status:
     cmpl $0,.Lu_status_len(%rip)
@@ -281,7 +281,7 @@ frontend_ui_paint:
     sub $24,%ecx
     mov frontend_cell_height(%rip),%r8d
     add $12,%r8d
-    mov $0x263247,%r9d
+    mov $ZTTY_THEME_BUTTON,%r9d
     call frontend_draw_rect
     mov %rbx,%rdi
     mov $20,%esi

@@ -1,3 +1,4 @@
+.include "theme.inc"
 # Appearance snapshot. Parsing is staged; a bad file never changes the live view.
 .equ CFG_FONT,0
 .equ CFG_RENDERER,1028

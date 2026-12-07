@@ -27,6 +27,27 @@ Wayland，即使同时存在 XWayland 的 `DISPLAY`。可用 `--backend x11` 或
 随后列出已注册的插件动作。菜单显示快捷键提示，支持方向键、Enter 和 Esc；
 只读会话中禁用粘贴。
 
+默认 Ink 配色采用暖深色背景、浅色文字和琥珀色强调。主字体缺失的汉字优先
+回退到已安装的 CJK Regular 字体，用户选择的主字体仍优先。图片缩放采用
+双线性插值和预乘 alpha。具体范围见[字体说明](docs/assembly.md#text-fonts-and-input)
+与[图片说明](docs/assembly.md#images-clipboard-and-local-ui)。
+
+## 远程会话
+
+两端安装兼容的 ztty，客户端安装 OpenSSH 后，可以运行：
+
+```sh
+ztty ssh user@host work
+ztty ssh --terminal user@host work
+ztty ssh --terminal --observe user@host work
+```
+
+默认自动恢复会固定远端会话身份，不重放创建会话时的命令。每次中断最多退避
+重试八次；`--no-reconnect` 可关闭恢复。Ctrl+] 可分离会话，也可取消重试等待。
+恢复仍遵守输入所有权：旧 owner 尚活时，所有权冲突会使连接退出。传输使用
+SSH/TCP，尚未实现本地输入预测。安装要求、退避间隔和失败处理见
+[远程会话说明](docs/remote-sessions.md)。
+
 ## 架构
 
 直接使用 Linux 系统调用并实现 X11、Wayland 协议。Release ELF 不链接任何

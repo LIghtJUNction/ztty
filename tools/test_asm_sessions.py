@@ -153,6 +153,28 @@ print(json.dumps(dict(arg=hashlib.sha256(os.fsencode(sys.argv[1])).hexdigest(),
         self.assertEqual(value["name"], name)
         self.assertEqual(value["pid"], created["pid"])
 
+    def test_child_reports_ztty_identity_without_inherited_terminal_duplicates(self):
+        keys = ("TERM", "COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION")
+        version = subprocess.run([self.binary, "--version"], capture_output=True,
+                                 text=True, check=True, timeout=3).stdout.strip().split()[1]
+        child = r'''import json,os
+keys=("TERM","COLORTERM","TERM_PROGRAM","TERM_PROGRAM_VERSION")
+entries=open("/proc/self/environ","rb").read().split(b"\0")
+print(json.dumps(dict(values={key:os.environ.get(key) for key in keys},
+                      counts={key:sum(entry.startswith(key.encode()+b"=") for entry in entries) for key in keys},
+                      sentinel=os.environ.get("TERM_PROGRAM_SENTINEL"))))
+'''
+        environment = ["PATH=/usr/bin:/bin", "TERM=vt100", "COLORTERM=outside",
+                       "TERM_PROGRAM=outside-terminal", "TERM_PROGRAM_VERSION=old",
+                       "TERM_PROGRAM_SENTINEL=preserved"]
+        created = self.create([sys.executable, "-c", child], _env=environment)
+        value = self.read_until(created, lambda result: result["output_eof"])
+        self.assertEqual(value["exit_code"], 0)
+        self.assertEqual(json.loads(value["output"]), dict(
+            values=dict(TERM="xterm-256color", COLORTERM="truecolor",
+                        TERM_PROGRAM="ztty", TERM_PROGRAM_VERSION=version),
+            counts={key: 1 for key in keys}, sentinel="preserved"))
+
     def test_control_requires_explicit_takeover_and_preserves_child(self):
         created = self.create(["/bin/cat"], _actor="operator:a")
         uri = created["uri"]

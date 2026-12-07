@@ -53,7 +53,10 @@ class Configuration(unittest.TestCase):
         return self.l.config_commit()if result==0 and commit else result
     def test_all_appearance_fields_and_defaults(self):
         self.assertEqual(self.u32('frontend_padding').value,16)
-        self.assertEqual(self.u32('frontend_opacity').value,235)
+        self.assertEqual(self.u32('frontend_opacity').value,255)
+        self.assertEqual(self.u32('frontend_blur').value,0)
+        self.assertEqual(self.u32('frontend_cursor_shape').value,3)
+        self.assertEqual(self.u32('frontend_cursor_blink_ms').value,0)
         text='''# appearance\r\nfont = DejaVu Sans Mono:size=14
 renderer = software
 foreground=#ABCDEF
@@ -75,6 +78,14 @@ palette =  3 = #2468aC
             ('selection_fg',0x334455),('selection_bg',0x667788)]:
             self.assertEqual(self.u32('frontend_'+name).value,value,name)
         self.assertEqual(struct.unpack_from('<I',bytes(self.state),1076+3*4)[0],0x2468ac)
+    def test_ink_default_colors_and_palette(self):
+        for name,value in (('foreground',0xe8ded2),('background',0x161412),
+                           ('cursor_color',0xd4a373),('selection_fg',0xfff3e5),
+                           ('selection_bg',0x45382e)):
+            self.assertEqual(self.u32('frontend_'+name).value,value,name)
+        expected=(0x302a25,0xdc8e84,0xc4b18b,0xd9b67e,0xbea38f,0xc5a4b6,0xc9b3a0,0xd7ccbf,
+                  0x817569,0xedaaa0,0xd7c7a4,0xedd0a0,0xd6bba5,0xddbfce,0xe0cbb8,0xf3eadf)
+        self.assertEqual(struct.unpack_from('<16I',bytes(self.state),1076),expected)
     def test_invalid_files_are_atomic_and_report_line(self):
         before=bytes(self.state);generation=self.u64('config_generation').value
         for bad in ('unknown=x','window-padding=129','background-opacity=-1','cursor-blink=yes',

@@ -85,9 +85,9 @@ def main():
         check('font reset restores configured cell geometry')
         # Manual context menu is owned by the frontend; pointer gestures never enter the PTY.
         d.mouse(w,4,3,300,200);d.mouse(w,5,3,300,200)
-        d.wait(lambda:count(0x202124)>100)
+        d.wait(lambda:count(0x211d19)>100)
         width,height,pixels=shot('context-menu')
-        border=[(i%width,i//width) for i,pixel in enumerate(pixels) if pixel==0x3c4043]
+        border=[(i%width,i//width) for i,pixel in enumerate(pixels) if pixel==0x45382e]
         assert border,'context menu border is missing'
         xs,ys=zip(*border)
         check('context menu is compact and anchored at the click',
@@ -119,7 +119,7 @@ def main():
             check('registered native plugin transforms visible text asynchronously into CLIPBOARD',value.startswith(b'plugin result\nsecond line') and read()==before,payload=value.decode())
             d.own_clipboard(b'previous context value')
             d.mouse(w,4,3,300,200);d.mouse(w,5,3,300,200)
-            d.wait(lambda:count(0x202124)>100)
+            d.wait(lambda:count(0x211d19)>100)
             for _ in range(5):d.key(w,0xff54)
             d.key(w,0xff0d)
             d.wait(lambda:d.x.XGetSelectionOwner(d.d,d.atoms['CLIPBOARD'])==w)
@@ -133,7 +133,7 @@ def main():
                 {'id':2,'type':'text','style':'heading','text':'Assembly native scene · 中文'},
                 {'id':3,'type':'button','label':'Send checked action','action':'confirm','enabled':True}]}
             return b'\x1b_ZUI;1;'+json.dumps(value,ensure_ascii=False,separators=(',',':')).encode()+b'\x1b\\'
-        output(b'\x1b[2J\x1b[H'+scene(7));d.wait(lambda:count(0x121a24)>100)
+        output(b'\x1b[2J\x1b[H'+scene(7));d.wait(lambda:count(0x211d19)>100)
         shot('scene');before=read()
         # Button is the second child: panel y24 + heading42 + text18 + gap10.
         d.mouse(w,4,1,65,110);d.mouse(w,5,1,65,110)

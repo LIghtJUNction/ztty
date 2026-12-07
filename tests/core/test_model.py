@@ -245,8 +245,8 @@ for scalar in [*range(256), 0x300, 0x329a, 0xac00, 0x1f600, 0x10ffff, 0x110000, 
 
     def test_color_queries_match_terminator(self):
         self.feed(b"\33]4;1;?;255;?\7\33]10;?;?\33\\")
-        self.assertEqual(self.replies(), b"\33]4;1;rgb:cdcd/3131/3131\7\33]4;255;rgb:eeee/eeee/eeee\7"
-                         b"\33]10;rgb:e1e1/e7e7/f0f0\33\\\33]11;rgb:1616/1a1a/2323\33\\")
+        self.assertEqual(self.replies(), b"\33]4;1;rgb:dcdc/8e8e/8484\7\33]4;255;rgb:eeee/eeee/eeee\7"
+                         b"\33]10;rgb:e8e8/dede/d2d2\33\\\33]11;rgb:1616/1414/1212\33\\")
 
     def test_xtgettcap_bounded(self):
         self.feed(b"\33P+q544e;436F;5463;7878;zz;1\33\\", chunk=1)
@@ -335,7 +335,7 @@ for scalar in [*range(256), 0x300, 0x329a, 0xac00, 0x1f600, 0x10ffff, 0x110000, 
         self.feed(b"\33[" + b";".join([b"1"] * 32) + b"m\33[3;12H\33[H")
         self.assertEqual((self.val("term_cursor_x"), self.val("term_cursor_y")), (0, 0))
         self.feed(b"\33[38:2::12:34:56mA\33[;31mB\33[mC")
-        self.assertEqual([self.cell(i)[3] for i in range(3)], [0x0c2238, 0xcd3131, 0xe1e7f0])
+        self.assertEqual([self.cell(i)[3] for i in range(3)], [0x0c2238, 0xdc8e84, 0xe8ded2])
         self.assertEqual(self.cell(2)[5] & 511, 0)
         self.feed(b"\33[=8;2u\33[=1u")
         self.assertEqual(self.val("term_keyboard_flags"), 1)
@@ -351,8 +351,8 @@ for scalar in [*range(256), 0x300, 0x329a, 0xac00, 0x1f600, 0x10ffff, 0x110000, 
         self.lib.term_init(20, 4)
         self.feed("\33[1;31me\33[0m\u0301\u0308X")
         self.assertEqual(self.cluster(0), "e\u0301\u0308")
-        self.assertEqual((self.cell(0)[3], self.cell(0)[5] & 511), (0xcd3131, 1))
-        self.assertEqual((self.cell(1)[3], self.cell(1)[5] & 511), (0xe1e7f0, 0))
+        self.assertEqual((self.cell(0)[3], self.cell(0)[5] & 511), (0xdc8e84, 1))
+        self.assertEqual((self.cell(1)[3], self.cell(1)[5] & 511), (0xe8ded2, 0))
 
     def test_unicode17_complete_grapheme_boundaries(self):
         checks = 0
@@ -413,7 +413,7 @@ for scalar in [*range(256), 0x300, 0x329a, 0xac00, 0x1f600, 0x10ffff, 0x110000, 
     def test_sgr_keeps_cluster_and_style(self):
         self.feed("\33[31m👩\33[32m‍💻")
         self.assertEqual(self.cluster(0), "👩‍💻")
-        self.assertEqual(self.cell(0)[3], 0xCD3131)
+        self.assertEqual(self.cell(0)[3], 0xDC8E84)
         self.feed("\33[1;3H👨")
         self.assertEqual(self.cluster(0), "👩‍💻")
         self.assertEqual(self.cluster(2), "👨")

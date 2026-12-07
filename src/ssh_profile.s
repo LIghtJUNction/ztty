@@ -51,6 +51,18 @@ session_ssh_store: # slot, parsed create request ->0/-EINVAL
     cmp $65535,%rax
     ja .Lsp_bad
     mov %eax,sp_stage+SSH_PORT(%rip)
+    mov %r12,%rdi
+    lea sp_reconnect(%rip),%rsi
+    call json_get
+    test %rax,%rax
+    je 1f
+    mov %rax,%rdi
+    call json_bool
+    test %edx,%edx
+    jz .Lsp_bad
+    xor $1,%eax
+    mov %eax,sp_stage+SSH_FLAGS(%rip)
+1:
     cmpb $'/',sp_stage+SSH_CONTROL_PATH(%rip)
     jne .Lsp_bad
     cmpb $'-',sp_stage+SSH_REMOTE_BIN(%rip)
@@ -190,11 +202,9 @@ session_ssh_related: # slot,new session name ->argv pointer or NULL
     test %eax,%eax
     js 4f
     mov %r12,ssh_session(%rip)
-    call ssh_build_argv
-    test %eax,%eax
-    js 4f
+    call ssh_build_native_argv
     movl $1,ssh_profile_active(%rip)
-    lea ssh_argv(%rip),%rax
+    lea ssh_native_argv(%rip),%rax
     jmp 5f
 4:  xor %eax,%eax
 5:  add $8,%rsp
@@ -226,6 +236,7 @@ sp_remote_bin: .asciz "remote_bin"
 sp_control: .asciz "control_path"
 sp_identity: .asciz "identity"
 sp_config: .asciz "ssh_config"
+sp_reconnect: .asciz "reconnect"
 sp_port: .asciz "port"
 sp_remote_prefix: .asciz ",\"remote\":{\"destination\":"
 sp_session_field: .asciz ",\"session\":"

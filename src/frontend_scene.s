@@ -1,3 +1,4 @@
+.include "theme.inc"
 # Native ZUI/1 presentation. The scene is declarative; activation emits only a
 # captured intent through the session's owner/epoch-checked callback.
 .include "ui.inc"
@@ -362,7 +363,7 @@ frontend_scene_paint:
     mov .Lz_panel+4(%rip),%edx
     mov .Lz_panel+8(%rip),%ecx
     mov .Lz_panel+12(%rip),%r8d
-    mov $0x354457,%r9d
+    mov $ZTTY_THEME_BORDER,%r9d
     call frontend_draw_rect
     mov %rbx,%rdi
     mov .Lz_panel(%rip),%esi
@@ -373,7 +374,7 @@ frontend_scene_paint:
     sub $2,%ecx
     mov .Lz_panel+12(%rip),%r8d
     sub $2,%r8d
-    mov $0x121a24,%r9d
+    mov $ZTTY_THEME_PANEL,%r9d
     call frontend_draw_rect
     mov .Lz_panel(%rip),%eax
     add $16,%eax
@@ -396,7 +397,7 @@ frontend_scene_paint:
     lea .Lz_readonly(%rip),%rsi
     mov $(.Lz_readonly_end-.Lz_readonly),%edx
 21: lea .Lz_sub(%rip),%rdi
-    mov $0x94a3b8,%ecx
+    mov $ZTTY_THEME_MUTED,%ecx
     call .Lz_text
     xor %r12d,%r12d
 .Lz_paint_nodes:
@@ -432,7 +433,7 @@ frontend_scene_paint:
     mov (%rcx,%rax,4),%ecx
     jmp .Lz_node_text
 .Lz_progress:
-    mov $0xcdd6e4,%ecx
+    mov $ZTTY_THEME_FG,%ecx
     call .Lz_node_text_call
     mov .Lz_ch(%rip),%eax
     add $10,%eax
@@ -444,7 +445,7 @@ frontend_scene_paint:
     add $6,%edx
     mov 8(%r14),%ecx
     mov $4,%r8d
-    mov $0x314155,%r9d
+    mov $ZTTY_THEME_TRACK,%r9d
     call frontend_draw_rect
     mov 8(%r14),%eax
     imul UI_NODE_VALUE(%r13),%eax
@@ -457,7 +458,7 @@ frontend_scene_paint:
     mov .Lz_ch(%rip),%edx
     add $6,%edx
     mov $4,%r8d
-    mov $0x8ab4f8,%r9d
+    mov $ZTTY_THEME_ACCENT,%r9d
     call frontend_draw_rect
     jmp .Lz_next_node
 .Lz_button:
@@ -465,27 +466,27 @@ frontend_scene_paint:
     add $16,%eax
     cmp 12(%r14),%eax
     jg .Lz_next_node
-    mov $0x40536b,%r9d
+    mov $ZTTY_THEME_BORDER,%r9d
     cmpl $0,frontend_paint_active(%rip)
     je 31f
     mov UI_NODE_ID(%r13),%eax
     cmp .Lz_focus(%rip),%eax
     jne 31f
-    mov $0x8ab4f8,%r9d
+    mov $ZTTY_THEME_ACCENT,%r9d
 31: lea .Lz_sub(%rip),%rdi
     xor %esi,%esi
     xor %edx,%edx
     mov 8(%r14),%ecx
     mov 12(%r14),%r8d
     call frontend_draw_rect
-    mov $0x202731,%r9d
-    mov $0x7c8999,%r15d
+    mov $ZTTY_THEME_PANEL,%r9d
+    mov $ZTTY_THEME_DISABLED,%r15d
     cmpl $0,frontend_read_only(%rip)
     jne 32f
     cmpl $0,UI_NODE_ENABLED(%r13)
     je 32f
-    mov $0x23354a,%r9d
-    mov $0xdce9fb,%r15d
+    mov $ZTTY_THEME_BUTTON,%r9d
+    mov $ZTTY_THEME_BRIGHT,%r15d
 32: lea .Lz_sub(%rip),%rdi
     mov $1,%esi
     mov $1,%edx
@@ -526,11 +527,11 @@ frontend_scene_paint:
     xor %edx,%edx
     mov .Lz_auxrect+8(%rip),%ecx
     mov .Lz_auxrect+12(%rip),%r8d
-    mov $0x202b3a,%r9d
+    mov $ZTTY_THEME_INPUT,%r9d
     call frontend_draw_rect
     mov $8,%edi
     mov $8,%esi
-    mov $0x94a3b8,%ecx
+    mov $ZTTY_THEME_MUTED,%ecx
     call .Lz_inset_text
     jmp .Lz_next_node
 .Lz_node_text:
@@ -935,7 +936,7 @@ frontend_scene_key:
     ret
 
 .section .rodata
-.Lz_colors: .long 0xcdd6e4,0xe8eef8,0x94a3b8,0x8ab4f8
+.Lz_colors: .long ZTTY_THEME_FG,ZTTY_THEME_BRIGHT,ZTTY_THEME_MUTED,ZTTY_THEME_ACCENT
 .Lz_header: .ascii "ztty UI   Click to focus   Tab select   Enter activate   Esc return"
 .Lz_header_end:
 .Lz_readonly: .ascii "ztty UI   Read-only preview"

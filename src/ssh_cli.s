@@ -6,6 +6,11 @@
 .globl session_ssh_cli,session_ssh_json
 .globl ssh_destination,ssh_session,ssh_profile_active
 .globl ssh_value_validate,ssh_build_argv,ssh_argv,ssh_profile_prepare
+.globl ssh_build_native_argv,ssh_native_argv,ssh_transport_action,ssh_transport_command
+.globl ssh_transport_expected,ssh_transport_retry,ssh_no_reconnect,ssh_exec_path
+.set ssh_transport_action,.Lsh_action
+.set ssh_transport_command,.Lsh_command
+.set ssh_exec_path,.Lsh_exec_path
 .set ssh_value_validate,.Lsh_valid_value
 .set ssh_build_argv,.Lsh_build
 .set ssh_argv,.Lsh_argv
@@ -73,6 +78,8 @@ session_ssh_cli:
     sh_option .Lsh_observe_opt,.Lsh_set_observe
     sh_option .Lsh_takeover_opt,.Lsh_set_takeover
     sh_option .Lsh_terminal_opt,.Lsh_set_terminal
+    sh_option .Lsh_no_reconnect_opt,.Lsh_set_no_reconnect
+    sh_option .Lsh_reconnect_opt,.Lsh_set_reconnect
     sh_option .Lsh_tab_opt,.Lsh_set_tab
     sh_option .Lsh_right_opt,.Lsh_set_right
     sh_option .Lsh_down_opt,.Lsh_set_down
@@ -147,6 +154,12 @@ session_ssh_cli:
     jmp .Lsh_next
 .Lsh_set_takeover:
     movl $1,.Lsh_takeover(%rip)
+    jmp .Lsh_next
+.Lsh_set_no_reconnect:
+    movl $1,ssh_no_reconnect(%rip)
+    jmp .Lsh_next
+.Lsh_set_reconnect:
+    movl $0,ssh_no_reconnect(%rip)
     jmp .Lsh_next
 .Lsh_set_terminal:
     movl $1,.Lsh_terminal(%rip)
@@ -229,9 +242,10 @@ session_ssh_cli:
     cmpl $0,.Lsh_action(%rip)
     jne .Lsh_exec
     cmpl $0,.Lsh_terminal(%rip)
-    jne .Lsh_exec
+    jne .Lsh_supervise
     movl $1,ssh_profile_active(%rip)
-    lea .Lsh_argv(%rip),%rax
+    call ssh_build_native_argv
+    lea ssh_native_argv(%rip),%rax
     mov %rax,child_argv(%rip)
     mov .Lsh_observe(%rip),%eax
     mov %eax,session_observe(%rip)
@@ -244,6 +258,9 @@ session_ssh_cli:
     test %rax,%rax
     js .Lsh_bad
     call session_launch
+    jmp .Lsh_return
+.Lsh_supervise:
+    call ssh_transport_run
     jmp .Lsh_return
 .Lsh_exec:
     call .Lsh_exec_path
@@ -565,7 +582,11 @@ session_ssh_cli:
     call .Lsh_put_z
     mov .Lsh_remote_bin(%rip),%rdi
     call .Lsh_word
-2:  sh_word .Lsh_mux
+2:  cmpl $4,.Lsh_action(%rip)
+    je .Lsh_existing_attach
+    sh_word .Lsh_mux
+    cmpl $3,.Lsh_action(%rip)
+    je .Lsh_resolve
     cmpl $1,.Lsh_action(%rip)
     je 3f
     cmpl $2,.Lsh_action(%rip)
@@ -575,13 +596,35 @@ session_ssh_cli:
 3:  sh_word .Lsh_list
     jmp 8f
 4:  sh_word .Lsh_close
+    jmp 5f
+.Lsh_existing_attach:
+    sh_word .Lsh_mux
+    sh_word .Lsh_attach
+    sh_word .Lsh_terminal_opt
+    jmp 5f
+.Lsh_resolve:
+    sh_word .Lsh_resolve_name
+    sh_word .Lsh_terminal_opt
+    cmpq $0,ssh_transport_expected(%rip)
+    jne 5f
+    cmpb $0,ssh_transport_geometry(%rip)
+    je 5f
+    sh_word .Lsh_geometry_opt
+    sh_word ssh_transport_geometry
 5:  cmpl $0,.Lsh_observe(%rip)
     je 6f
     sh_word .Lsh_observe_opt
-6:  cmpl $0,.Lsh_takeover(%rip)
+6:  cmpl $3,.Lsh_action(%rip)
+    je 7f
+    cmpl $0,.Lsh_takeover(%rip)
     je 7f
     sh_word .Lsh_takeover_opt
-7:  mov ssh_session(%rip),%rdi
+7:  cmpq $0,ssh_transport_expected(%rip)
+    je 72f
+    sh_word .Lsh_expected_opt
+    mov ssh_transport_expected(%rip),%rdi
+    call .Lsh_word
+72: mov ssh_session(%rip),%rdi
     call .Lsh_word
     mov .Lsh_command(%rip),%rbx
     test %rbx,%rbx
@@ -600,12 +643,25 @@ session_ssh_cli:
     movb $0,(%rdx,%rax)
     movl $0,.Lsh_argc(%rip)
     sh_arg .Lsh_ssh
+    cmpl $4,.Lsh_action(%rip)
+    je 91f
     cmpl $0,.Lsh_action(%rip)
     jne 9f
-    sh_arg .Lsh_tty_arg
+91: sh_arg .Lsh_tty_arg
     jmp 10f
 9:  sh_arg .Lsh_notty_arg
-10: sh_arg .Lsh_o
+10: cmpl $3,.Lsh_action(%rip)
+    jne 101f
+    sh_arg .Lsh_stdin_null
+101: cmpl $0,ssh_transport_retry(%rip)
+    je 102f
+    sh_arg .Lsh_o
+    sh_arg .Lsh_batch_mode
+    sh_arg .Lsh_o
+    sh_arg .Lsh_connect_timeout
+    sh_arg .Lsh_o
+    sh_arg .Lsh_connection_attempts
+102: sh_arg .Lsh_o
     sh_arg .Lsh_alive_interval
     sh_arg .Lsh_o
     sh_arg .Lsh_alive_count
@@ -739,6 +795,78 @@ session_ssh_cli:
     pop %rbx
     ret
 
+
+# Build a native PTY child without a shell wrapper. GUI-only layout options stay
+# with the launching frontend; SSH options and literal command words are retained.
+ssh_build_native_argv:
+    push %rbx
+    push %r12
+    sub $8,%rsp
+    lea ssh_native_argv(%rip),%rbx
+.macro sn_arg label
+    lea \label(%rip),%rax
+    mov %rax,(%rbx)
+    add $8,%rbx
+.endm
+    sn_arg .Lsh_self
+    sn_arg .Lsh_ssh
+    sn_arg .Lsh_terminal_opt
+    cmpl $0,ssh_no_reconnect(%rip)
+    je 1f
+    sn_arg .Lsh_no_reconnect_opt
+1:  cmpl $0,.Lsh_observe(%rip)
+    je 2f
+    sn_arg .Lsh_observe_opt
+2:  cmpl $0,.Lsh_takeover(%rip)
+    je 3f
+    sn_arg .Lsh_takeover_opt
+3:  cmpl $0,.Lsh_port(%rip)
+    je 4f
+    sn_arg .Lsh_port_opt
+    mov .Lsh_port(%rip),%edi
+    lea .Lsh_port_text(%rip),%rsi
+    call session_decimal
+    sn_arg .Lsh_port_text
+4:  mov .Lsh_identity(%rip),%rax
+    test %rax,%rax
+    je 5f
+    mov %rax,%r12
+    sn_arg .Lsh_identity_opt
+    mov %r12,(%rbx)
+    add $8,%rbx
+5:  mov .Lsh_config(%rip),%rax
+    test %rax,%rax
+    je 6f
+    mov %rax,%r12
+    sn_arg .Lsh_config_opt
+    mov %r12,(%rbx)
+    add $8,%rbx
+6:  sn_arg .Lsh_bin_opt
+    mov .Lsh_remote_bin(%rip),%rax
+    mov %rax,(%rbx)
+    add $8,%rbx
+    sn_arg ssh_destination
+    mov ssh_session(%rip),%rax
+    mov %rax,(%rbx)
+    add $8,%rbx
+    mov .Lsh_command(%rip),%r12
+    test %r12,%r12
+    je 8f
+    sn_arg .Lsh_separator
+7:  mov (%r12),%rax
+    test %rax,%rax
+    je 8f
+    mov %rax,(%rbx)
+    add $8,%rbx
+    add $8,%r12
+    jmp 7b
+8:  movq $0,(%rbx)
+    lea ssh_native_argv(%rip),%rax
+    add $8,%rsp
+    pop %r12
+    pop %rbx
+    ret
+
 # Metadata is appended by session_launch only for a native SSH view.
 # Restore a validated packed profile into the process-local SSH argv builder.
 ssh_profile_prepare:
@@ -749,6 +877,11 @@ ssh_profile_prepare:
     movl $0,.Lsh_takeover(%rip)
     movl $0,.Lsh_terminal(%rip)
     movq $0,.Lsh_command(%rip)
+    movq $0,ssh_transport_expected(%rip)
+    movl $0,ssh_transport_retry(%rip)
+    mov SSH_FLAGS(%rbx),%eax
+    and $SSH_NO_RECONNECT,%eax
+    mov %eax,ssh_no_reconnect(%rip)
     mov SSH_PORT(%rbx),%eax
     mov %eax,.Lsh_port(%rip)
     lea SSH_DESTINATION(%rbx),%rax
@@ -781,9 +914,15 @@ ssh_profile_prepare:
 
 .pushsection .text.hot.ssh_json,"ax",@progbits
 session_ssh_json:
-    push %rbx
     cmpl $0,ssh_profile_active(%rip)
-    je 1f
+    jne .Lsh_json_active
+    ret
+.popsection
+
+# Local launches only use the hot gate above. The full serializer belongs to
+# the optional SSH code, beside its argv builder and connection profile.
+.Lsh_json_active:
+    push %rbx
     lea .Lsh_profile_prefix(%rip),%rdi
     call json_z
     lea ssh_destination(%rip),%rdi
@@ -812,6 +951,11 @@ session_ssh_json:
     call json_z
     mov .Lsh_config(%rip),%rdi
     call .Lsh_nullable
+    lea .Lsh_profile_reconnect(%rip),%rdi
+    call json_z
+    mov ssh_no_reconnect(%rip),%edi
+    xor $1,%edi
+    call json_true
     mov $125,%edi
     call json_byte
 1:  pop %rbx
@@ -821,8 +965,7 @@ session_ssh_json:
     jne json_quote_z
     lea .Lsh_null(%rip),%rdi
     jmp json_z
-.popsection
-.section .rodata
+.section .rodata.cold.ssh_cli,"a",@progbits
 .Lsh_help: .asciz "--help"
 .Lsh_help_short: .asciz "-h"
 .Lsh_separator: .asciz "--"
@@ -838,6 +981,16 @@ session_ssh_json:
 .Lsh_observe_opt: .asciz "--observe"
 .Lsh_takeover_opt: .asciz "--takeover"
 .Lsh_terminal_opt: .asciz "--terminal"
+.Lsh_no_reconnect_opt: .asciz "--no-reconnect"
+.Lsh_reconnect_opt: .asciz "--reconnect"
+.Lsh_expected_opt: .asciz "--expected"
+.Lsh_resolve_name: .asciz "resolve"
+.Lsh_geometry_opt: .asciz "--geometry"
+.Lsh_self: .asciz "/proc/self/exe"
+.Lsh_stdin_null: .asciz "-n"
+.Lsh_batch_mode: .asciz "BatchMode=yes"
+.Lsh_connect_timeout: .asciz "ConnectTimeout=10"
+.Lsh_connection_attempts: .asciz "ConnectionAttempts=1"
 .Lsh_tab_opt: .asciz "--tab"
 .Lsh_right_opt: .asciz "--split-right"
 .Lsh_down_opt: .asciz "--split-down"
@@ -871,8 +1024,9 @@ session_ssh_json:
 .Lsh_profile_port: .asciz ",\"port\":"
 .Lsh_profile_identity: .asciz ",\"identity\":"
 .Lsh_profile_config: .asciz ",\"ssh_config\":"
+.Lsh_profile_reconnect: .asciz ",\"reconnect\":"
 .Lsh_null: .asciz "null"
-.Lsh_help_text: .ascii "Usage: ztty ssh [--terminal|--observe|--takeover] [-p PORT] [-i FILE] [-F FILE]\n                 [--remote-bin PATH] [--tab|--split-right|--split-down TARGET]\n                 HOST [SESSION] [-- COMMAND ...]\n       ztty ssh --list HOST | --close HOST [SESSION]\n\nHOST accepts an SSH alias, user@host, or ssh://user@host:port.\nAuthentication and host verification use the system OpenSSH client.\nCtrl+] detaches and preserves the remote PTY.\n"
+.Lsh_help_text: .ascii "Usage: ztty ssh [--terminal|--observe|--takeover] [--reconnect|--no-reconnect] [-p PORT] [-i FILE] [-F FILE]\n                 [--remote-bin PATH] [--tab|--split-right|--split-down TARGET]\n                 HOST [SESSION] [-- COMMAND ...]\n       ztty ssh --list HOST | --close HOST [SESSION]\n\nHOST accepts an SSH alias, user@host, or ssh://user@host:port.\nAuthentication and host verification use the system OpenSSH client.\nCtrl+] detaches and preserves the remote PTY.\nAuto reconnect preserves the resolved remote identity and never reruns COMMAND.\n--no-reconnect disables recovery; --reconnect enables it (default).\nRecovery waits 1, 2, 4, 8, then 10 seconds, with at most 8 attempts per outage.\nRetry connections use BatchMode=yes and ConnectTimeout=10; initial authentication is unchanged.\n"
 .Lsh_help_end:
 .Lsh_bad_text: .ascii "ztty: invalid SSH arguments; use ztty ssh --help\n"
 .Lsh_bad_end:
@@ -886,6 +1040,11 @@ ssh_destination: .skip 1025
 .balign 8
 ssh_session: .skip 8
 ssh_profile_active: .skip 4
+ssh_no_reconnect: .skip 4
+ssh_transport_retry: .skip 4
+.balign 8
+ssh_transport_expected: .skip 8
+ssh_native_argv: .skip 300*8
 .Lsh_explicit_session: .skip 4
 .Lsh_explicit_bin: .skip 4
 .Lsh_port: .skip 4

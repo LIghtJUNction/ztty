@@ -72,17 +72,17 @@ cfg_defaults:
     lea cfg_stage+CFG_FONT(%rip),%rdi
     mov $18,%ecx
     rep movsb
-    movl $0xe1e7f0,cfg_stage+CFG_FG(%rip)
-    movl $0x161a23,cfg_stage+CFG_BG(%rip)
+    movl $ZTTY_THEME_FG,cfg_stage+CFG_FG(%rip)
+    movl $ZTTY_THEME_BG,cfg_stage+CFG_BG(%rip)
     movl $16,cfg_stage+CFG_PADDING(%rip)
-    movl $92,cfg_stage+CFG_OPACITY(%rip)
-    movl $1,cfg_stage+CFG_BLUR(%rip)
-    movl $0xb1ccff,cfg_stage+CFG_CURSOR_COLOR(%rip)
-    movl $2,cfg_stage+CFG_CURSOR_SHAPE(%rip)
-    movl $1,cfg_stage+CFG_CURSOR_BLINK(%rip)
+    movl $100,cfg_stage+CFG_OPACITY(%rip)
+    movl $0,cfg_stage+CFG_BLUR(%rip)
+    movl $ZTTY_THEME_ACCENT,cfg_stage+CFG_CURSOR_COLOR(%rip)
+    movl $3,cfg_stage+CFG_CURSOR_SHAPE(%rip)
+    movl $0,cfg_stage+CFG_CURSOR_BLINK(%rip)
     movl $500,cfg_stage+CFG_CURSOR_MS(%rip)
-    movl $0xf0f4fa,cfg_stage+CFG_SELECTION_FG(%rip)
-    movl $0x394969,cfg_stage+CFG_SELECTION_BG(%rip)
+    movl $ZTTY_THEME_SELECTION_FG,cfg_stage+CFG_SELECTION_FG(%rip)
+    movl $ZTTY_THEME_SELECTION_BG,cfg_stage+CFG_SELECTION_BG(%rip)
     lea cfg_default_palette(%rip),%rsi
     lea cfg_stage+CFG_PALETTE(%rip),%rdi
     mov $16,%ecx
@@ -479,8 +479,7 @@ cfg_underline: .asciz "underline"
 cfg_bar: .asciz "bar"
 cfg_default_font: .asciz "monospace:size=11"
 cfg_default_palette:
-    .long 0x3a4355,0xe88e98,0xa3c998,0xe2c685,0x91b5f1,0xc4a7e7,0x83c8cf,0xcdd6e4
-    .long 0x768399,0xffa8b0,0xbce2ac,0xf4dca3,0xb1ccff,0xdec4fa,0xa6e1e7,0xf0f4fa
+    ZTTY_DEFAULT_PALETTE
 .section .data
 config_watch_fd: .long -1
 .section .bss

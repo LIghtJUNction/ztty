@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 import unittest
 import zlib
+from test_asm_image_filter import oracle_pixel, unpack
 
 ROOT = Path(__file__).resolve().parents[1]
 DEPS = ROOT / Path(os.environ.get("ZTTY_DEPS_DIR", ".asmr"))
@@ -183,7 +184,10 @@ class Graphics(unittest.TestCase):
         self.assertFalse(any(i.used and i.id==7 for i in self.images))
     def test_geometry_layers_alpha_and_viewport_clipping(self):
         self.apc('a=T,i=1,C=1,s=2,v=1,c=2,r=1',b'\xff\0\0\xff\0\xff\0\x80')
-        w,h,p=self.canvas();self.assertEqual(p[4*w],0xffff0000);self.assertEqual(p[4*w+8],0xff00807f)
+        w,h,p=self.canvas()
+        for x in range(16):
+            expected=oracle_pixel([(255,0,0,255),(0,255,0,128)],2,(0,0,2,1),(16,8),(x,0),0xff0000ff)
+            self.assertLessEqual(max(abs(a-b) for a,b in zip(unpack(p[4*w+x]),unpack(expected))),2)
         self.assertEqual(p[3*w],0xff0000ff)
         self.apc('a=T,i=2,C=1,s=1,v=1,z=-1',b'\0\0\xff\xff')
         self.apc('a=T,i=3,C=1,s=1,v=1,z=-1073741825',b'\xff\xff\0\xff')
