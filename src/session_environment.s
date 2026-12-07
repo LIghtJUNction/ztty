@@ -4,6 +4,7 @@
 .include "session.inc"
 .section .text
 .globl session_environment_store,session_environment_get,session_environment_json
+.globl session_environment_bind
 
 # slot, envp -> 0/-E2BIG. Called before publishing the allocated worker slot.
 session_environment_store:
@@ -48,6 +49,53 @@ session_environment_store:
     pop %r13
     pop %r12
     pop %rbx
+    ret
+
+# slot, envp[1021] -> 0/-EINVAL. Bind pointers to the immutable registry copy.
+# Validate the entire record before writing the vector; preserve order and empty
+# entries. The caller retains the slot identity for the vector's lifetime.
+session_environment_bind:
+    cmpl $1,S_ENV_VALID(%rdi)
+    jne .Lenv_bind_bad
+    mov S_ENV_COUNT(%rdi),%r8d
+    cmp $1020,%r8d
+    ja .Lenv_bind_bad
+    mov S_ENV_LEN(%rdi),%r9d
+    cmp $SESSION_ENV_CAPACITY,%r9d
+    ja .Lenv_bind_bad
+    lea S_ENV(%rdi),%r10
+    lea (%r10,%r9),%r11
+    mov %rsi,%rdx
+    mov %r10,%rdi
+    mov %r8d,%r9d
+1:  test %r9d,%r9d
+    jz 2f
+    mov %r11,%rcx
+    sub %rdi,%rcx
+    je .Lenv_bind_bad
+    xor %eax,%eax
+    repne scasb
+    jne .Lenv_bind_bad
+    dec %r9d
+    jmp 1b
+2:  cmp %r11,%rdi
+    jne .Lenv_bind_bad
+    mov %r10,%rdi
+3:  test %r8d,%r8d
+    jz 4f
+    mov %rdi,(%rdx)
+    add $8,%rdx
+    mov %r11,%rcx
+    sub %rdi,%rcx
+    xor %eax,%eax
+    repne scasb
+    dec %r8d
+    jmp 3b
+4:  movq $0,(%rdx)
+    xor %eax,%eax
+    ret
+.Lenv_bind_bad:
+    mov $-22,%eax
     ret
 
 # slot,key -> borrowed value pointer/NULL. Caller holds the identity's lock.

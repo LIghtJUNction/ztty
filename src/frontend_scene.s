@@ -957,9 +957,15 @@ frontend_scene_key:
 .Lz_hit_count: .skip 4
 .Lz_hit_generation: .skip 4
 .Lz_hit_i: .skip 4
+.pushsection .bss.hot,"aw",@nobits
+.balign 4
+.Lhot_scene_flags_begin:
 .Lz_valid: .skip 4
 .Lz_focus: .skip 4
 .Lz_pressed: .skip 4
 .Lz_swallowed: .skip 4
 .Lz_swallow_key: .skip 4
+.Lhot_scene_flags_end:
+.popsection
+.skip .Lhot_scene_flags_end-.Lhot_scene_flags_begin
 .section .note.GNU-stack,"",@progbits

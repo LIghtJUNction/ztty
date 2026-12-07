@@ -120,6 +120,9 @@ pty_run:
     cmpq $0,session_worker_slot(%rip)
     je 9f
     call session_worker_ready
+    # The child already owns its argv copy; the worker's environment is S_ENV.
+    # Reload resumes this PTY and does not reuse the create request's JSON.
+    call json_discard_scratch
     jmp .Lloop_setup
 9:
     # Save and restore termios only when stdin is a terminal.
@@ -526,6 +529,7 @@ term_reply:
 # requestedstatus@44, pendinglength@48, runmode@52(2), geometry@56(1),
 # reserved@60(0), previoussigmasku64@64, reservedu64@72(0).
 # Both APIs advance the supplied FD to the byte after their own record.
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 pty_state_write:
     push %rbx
     push %r12
@@ -756,6 +760,7 @@ pty_resume:
     call session_worker_queue
     jmp .Lmain_loop
 
+.popsection # optional function placement
 queue_input:
     push %rbx
     push %r12
@@ -1488,6 +1493,21 @@ child_error_text: .ascii "ztty: could not execute the requested program\n"
 child_error_end:
 .section .bss
 .align 16
+    .skip 400 # Complete state span lives in .bss.hot_extra.
+saved_termios: .skip 64
+raw_termios: .skip 64
+eof_termios: .skip 64
+eof_bytes: .skip 2
+input_scratch: .skip 4096
+executable_path: .skip 4096
+child_env: .skip 65536
+input_buffer: .skip INPUT_CAPACITY
+output_buffer: .skip OUTPUT_CAPACITY
+.section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_extra_pty_begin:
 master_fd: .skip 4
 master_eof: .skip 4
 slave_fd: .skip 4
@@ -1523,13 +1543,7 @@ pty_graphics_revision: .skip 8
 pty_state_header: .skip 80
 poll_fds: .skip 40
 signal_event: .skip 128
-saved_termios: .skip 64
-raw_termios: .skip 64
-eof_termios: .skip 64
-eof_bytes: .skip 2
-input_scratch: .skip 4096
-executable_path: .skip 4096
-child_env: .skip 65536
-input_buffer: .skip INPUT_CAPACITY
-output_buffer: .skip OUTPUT_CAPACITY
-.section .note.GNU-stack,"",@progbits
+.Lhot_extra_pty_end:
+.if .Lhot_extra_pty_end-.Lhot_extra_pty_begin != 400
+.error "hot pty span changed"
+.endif

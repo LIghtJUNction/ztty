@@ -238,9 +238,33 @@ cfi_read:
 # on failure before publishing any color, binding or registration change.
 config_commit:
     push %rbx
+    # Include the old live extent so removing plugins clears every old slot.
+    mov cfg_stage+CFG_PLUGIN_COUNT(%rip),%ebx
+    mov config_state+CFG_PLUGIN_COUNT(%rip),%eax
+    cmp %eax,%ebx
+    cmovb %eax,%ebx
+    mov cfg_stage_full(%rip),%eax
+    or cfg_state_full(%rip),%eax
+    jnz .Lcfi_commit_full
+    cmp $8,%ebx
+    jbe .Lcfi_commit_extent
+.Lcfi_commit_full:
+    mov $8,%ebx
+.Lcfi_commit_extent:
+    imul $CFG_PLUGIN_SIZE,%ebx,%ebx
+    add $CFG_PLUGINS,%ebx
+    # Keep the whole prefix when either side owns bindings. With both arrays
+    # empty, the untouched tails are canonical zero on both sides.
+    cmp $CFG_PLUGINS,%ebx
+    jne 1f
+    mov cfg_stage+CFG_BINDING_COUNT(%rip),%eax
+    or config_state+CFG_BINDING_COUNT(%rip),%eax
+    jnz 1f
+    mov $CFG_BINDINGS,%ebx
+1:
     lea cfg_stage(%rip),%rsi
     lea config_state(%rip),%rdi
-    mov $CFG_SIZE,%ecx
+    mov %ebx,%ecx
     repe cmpsb
     je .Lcfi_commit_ok
     mov frontend_font_config@GOTPCREL(%rip),%rax
@@ -267,8 +291,10 @@ config_commit:
 .Lcfi_commit_values:
     lea cfg_stage(%rip),%rsi
     lea config_state(%rip),%rdi
-    mov $CFG_SIZE,%ecx
+    mov %ebx,%ecx
     rep movsb
+    mov cfg_stage_full(%rip),%eax
+    mov %eax,cfg_state_full(%rip)
     incq config_generation(%rip)
 .macro cfi_store symbol,offset
     mov \symbol@GOTPCREL(%rip),%rdx
@@ -450,10 +476,22 @@ cfi_error: .asciz "ztty: could not apply configuration "
 cfi_errno: .asciz "; error "
 .section .bss
 .balign 16
-cfi_explicit: .skip 4
-cfi_suffix: .skip 8
-cfi_retry: .skip 8
-cfi_directory: .skip 4096
+    .skip 20 # Complete state span lives in .bss.hot_extra.
+# Watch setup runs after parse/commit; inline settings own their data.
+# inotify_add_watch consumes the directory synchronously.
+.set cfi_directory,cfg_file
+    .skip 4096 # Preserve later plugin/event buffer offsets.
 cfi_plugin_buffer: .skip 4144
 cfi_events: .skip 16384
 .section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_extra_config_watch_begin:
+cfi_explicit: .skip 4
+cfi_suffix: .skip 8
+cfi_retry: .skip 8
+.Lhot_extra_config_watch_end:
+.if .Lhot_extra_config_watch_end-.Lhot_extra_config_watch_begin != 20
+.error "hot config_watch span changed"
+.endif

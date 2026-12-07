@@ -4,6 +4,7 @@
 .section .text
 .global rl_snapshot_header,rl_decode,session_reload_internal
 
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 rl_snapshot_header: # kind1broker/2worker/3native view ->sealed FD/-errno
     push %rbx
     push %r12
@@ -401,6 +402,7 @@ rl_decode: # checkpointfd,restore0/1 ->kind1/2 ornegative
     ret
 
 # Intercept internal entry points before normal command or display setup.
+.popsection # optional function placement
 session_reload_internal:
     push %rbx
     push %r12
@@ -568,6 +570,7 @@ session_reload_internal:
     pop %r12
     pop %rbx
     ret
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 rx_fd:
     sub $8,%rsp
     call parse_uint
@@ -582,6 +585,7 @@ rx_fd:
 1:  mov $-22,%eax
     add $8,%rsp
     ret
+.popsection # optional function placement
 .section .rodata
 rl_snapshot_name: .asciz "ztty-reload-state"
 rx_probe: .asciz "__reload-probe"

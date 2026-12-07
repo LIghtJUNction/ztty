@@ -158,5 +158,14 @@ session_ui_request:
 .Lsui_keys: .quad .Lsui_node,.Lsui_surface,.Lsui_revision,.Lsui_epoch,.Lsui_attachment
 .Lsui_ok: .asciz "{\"ok\":true,\"result\":{\"queued\":true}}"
 .section .bss
-.Lsui_left: .skip 4
+    .skip 4 # Complete state span lives in .bss.hot_extra.
 .section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 4
+.Lhot_extra_session_ui_begin:
+.Lsui_left: .skip 4
+.Lhot_extra_session_ui_end:
+.if .Lhot_extra_session_ui_end-.Lhot_extra_session_ui_begin != 4
+.error "hot session_ui span changed"
+.endif

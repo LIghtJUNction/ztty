@@ -8,6 +8,7 @@
 .global rl_views_prepare,rl_views_commit,rl_views_abort,rl_views_finish
 .global session_reload_view_tick,session_reload_view_restored,session_reload_view_ready
 
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 rv_maps_close:
     push %rbx
     xor %ebx,%ebx
@@ -321,6 +322,7 @@ rv_target_open: # mailbox in rbx
 2:  pop %r12
     ret
 
+.popsection # optional function placement
 session_reload_view_tick:
     push %rbx
     mov session_workspace_mailbox(%rip),%rbx
@@ -362,6 +364,7 @@ session_reload_view_tick:
     pop %rbx
     ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 rv_gate:
     push %rbx
     push %r12
@@ -458,6 +461,7 @@ session_reload_view_restored: # inherited sealed checkpoint FD
     pop %rbx
     jmp session_view_resume
 
+.popsection # optional function placement
 session_reload_view_ready:
     push %rbx
     mov session_workspace_mailbox(%rip),%rbx

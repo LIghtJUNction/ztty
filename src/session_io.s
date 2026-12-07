@@ -461,6 +461,13 @@ session_registry_fd: .long -1
 session_listener: .long -1
 .section .bss
 .balign 16
+    .skip 152 # Complete state span lives in .bss.hot_extra.
+session_reply_buffer: .skip JSON_LIMIT
+.section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_extra_session_io_begin:
 session_registry: .skip 8
 session_token: .skip 8
 session_address_family: .skip 2
@@ -469,5 +476,4 @@ session_address_length: .skip 4
 session_address: .skip 112
 .Lsa_cred: .skip 12
 .Lsa_credlen: .skip 4
-session_reply_buffer: .skip JSON_LIMIT
-.section .note.GNU-stack,"",@progbits
+.Lhot_extra_session_io_end:

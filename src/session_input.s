@@ -277,6 +277,15 @@ session_process_start:
 .balign 8
 session_detach_pending: .skip 4
 .Ldi_escape: .skip 128
+    .skip 1072 # Complete state span lives in .bss.hot_extra.
+.section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 8
+.Lhot_extra_session_process_begin:
 .Lps_path: .skip 48
 .Lps_buffer: .skip 1024
-.section .note.GNU-stack,"",@progbits
+.Lhot_extra_session_process_end:
+.if .Lhot_extra_session_process_end-.Lhot_extra_session_process_begin != 1072
+.error "hot session_process span changed"
+.endif

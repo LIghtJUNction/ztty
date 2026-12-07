@@ -2,7 +2,7 @@
 # Unicode data license: include/UNICODE-LICENSE.txt.
 # UnicodeData.txt SHA-256 2e1efc1dcb59c575eedf5ccae60f95229f706ee6d031835247d843c11d96470c
 # SpecialCasing.txt SHA-256 efc25faf19de21b92c1194c111c932e03d2a5eaf18194e33f1156e96de4c9588
-.section .rodata
+.section .rodata.cold.search, "a", @progbits
 .balign 16
 .Lus_lower:
     .long 0x41,0x61,0x0,0x0
@@ -1494,3 +1494,4 @@
     .long 0x1e920,0x1e942,0x0,0x0
     .long 0x1e921,0x1e943,0x0,0x0
 .equ US_LOWER_COUNT,1488
+.section .rodata

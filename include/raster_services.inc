@@ -242,7 +242,7 @@ frontend_emoji_resolve:
     test %rdi,%rdi
     jz 8f
     xor %esi,%esi
-    call font_open
+    call font_open_mapped
     test %rax,%rax
     jns 11f
     add $8,%r12

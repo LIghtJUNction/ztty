@@ -1,7 +1,6 @@
 .section .bss
 .balign 16
 sh_pens: .skip SHAPE_MAX_GLYPHS*16
-sh_bidi_base: .skip 4
 .section .text
 
 # Typography-specific ordering of fixed-position marks. Hebrew follows the
@@ -435,6 +434,40 @@ sh_apply_bidi:
     pushq %r13
     pushq %r14
     leaq sh_records(%rip),%r12
+    movl $0,sh_bidi_printable(%rip)
+    movq %r12,%r14
+    movl sh_count(%rip),%ecx
+.Lsh_bidi_printable_scan:
+    testl %ecx,%ecx
+    jz .Lsh_bidi_printable_start
+    movl 24(%r14),%eax
+    subl $32,%eax
+    cmpl $94,%eax
+    ja .Lsh_bidi_general
+    addq $SH_RECORD,%r14
+    decl %ecx
+    jmp .Lsh_bidi_printable_scan
+.Lsh_bidi_printable_start:
+    movl $1,sh_bidi_printable(%rip)
+    movl $0,sh_bidi_base(%rip)
+    xorl %ebx,%ebx
+.Lsh_bidi_printable_glyphs:
+    cmpl sh_count(%rip),%ebx
+    jae .Lsh_bidi_return
+    movl %ebx,%eax
+    shlq $6,%rax
+    leaq (%r12,%rax),%r14
+    movl $0,36(%r14)
+    testl $SH_VARIANT,60(%r14)
+    jnz .Lsh_bidi_printable_next
+    movl 24(%r14),%esi
+    movq sh_face(%rip),%rdi
+    call font_glyph
+    movl %eax,(%r14)
+.Lsh_bidi_printable_next:
+    incl %ebx
+    jmp .Lsh_bidi_printable_glyphs
+.Lsh_bidi_general:
     leaq sh_cps(%rip),%r13
     xorl %ebx,%ebx
 .Lsh_bidi_cps:
@@ -508,6 +541,7 @@ sh_apply_bidi:
     jmp .Lsh_bidi_map
 .Lsh_bidi_done:
     movl %ebp,sh_count(%rip)
+.Lsh_bidi_return:
     popq %r14
     popq %r13
     popq %r12
@@ -643,6 +677,8 @@ sh_visual_order:
     leaq sh_records(%rip),%r12
     leaq sh_order(%rip),%r13
     leaq sh_mapping(%rip),%r14
+    cmpl $0,sh_bidi_printable(%rip)
+    jne .Lsh_visual_identity
     xorl %ebx,%ebx
     xorl %r8d,%r8d
     movl $255,%r9d
@@ -720,6 +756,22 @@ sh_visual_order:
     movl sh_count(%rip),%ecx
     shll $3,%ecx
     rep movsq
+    xorl %ebp,%ebp
+    jmp .Lsh_visual_pens_start
+.Lsh_visual_identity:
+    movq %r12,%rax
+    movl sh_count(%rip),%ecx
+.Lsh_visual_identity_scan:
+    testl %ecx,%ecx
+    jz .Lsh_visual_done
+    cmpl $-1,44(%rax)
+    jne .Lsh_visual_identity_attach
+    addq $SH_RECORD,%rax
+    decl %ecx
+    jmp .Lsh_visual_identity_scan
+.Lsh_visual_identity_attach:
+    movl $1,%ebp
+.Lsh_visual_pens_start:
     leaq sh_pens(%rip),%r13
     xorl %ebx,%ebx
     xorl %r8d,%r8d
@@ -742,6 +794,8 @@ sh_visual_order:
     je .Lsh_visual_pens_next
     cmpl sh_count(%rip),%eax
     jae .Lsh_attach_invalid
+    testl %ebp,%ebp
+    jnz .Lsh_visual_pens_next
     movl (%r14,%rax,4),%eax
     movl %eax,44(%rdx)
 .Lsh_visual_pens_next:

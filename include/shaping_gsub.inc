@@ -1,11 +1,5 @@
 .section .bss
 .balign 8
-sh_match_base: .skip 8
-sh_match_store: .skip 8
-sh_match_flags: .skip 4
-sh_match_set: .skip 4
-sh_context_active: .skip 4
-.balign 8
 # Active contextual match maps are remapped by every actual insert/delete.
 sh_context_maps: .skip 16*16
 # Context sequence indices address the results of preceding actions. Each

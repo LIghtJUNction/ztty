@@ -517,6 +517,10 @@ session_client_origin: .quad .Lc_local
 .Lc_created_id: .skip 8
 .balign 16
 .Lc_rpc_input: .skip JSON_LIMIT
-.Lc_cwd_buffer: .skip 4096
-.Lc_created_uri: .skip 256
+# The RPC command and native create path are separate dispatch modes.
+# Native cwd is copied into JSON before exchange returns the URI.
+.set .Lc_cwd_buffer,.Lc_rpc_input
+    .skip 4096 # Preserve following input-section offsets.
+.set .Lc_created_uri,.Lc_rpc_input
+    .skip 256
 .section .note.GNU-stack,"",@progbits

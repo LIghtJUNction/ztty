@@ -130,6 +130,7 @@ gfx_paint:
     ret
 
 # Draw one resolved placement. A virtual tile may set gp_extra_clip first.
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 gfx_draw:
     push %rbx
     push %r12
@@ -392,6 +393,7 @@ gfx_draw_rectangle:
     ret
 
 .weak frontend_device_rect,frontend_device_surface
+.popsection # optional function placement
 .section .data
 gp_sorted_revision: .quad -1
 gp_sorted_scene: .long -1

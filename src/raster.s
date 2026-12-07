@@ -4,7 +4,7 @@
 .section .text
 .globl frontend_font_config,frontend_init,frontend_paint,frontend_paint_model,frontend_resolve
 .globl frontend_resolve_text
-.extern font_open,font_close,font_glyph,font_metrics,font_raster
+.extern font_open,font_open_mapped,font_close,font_glyph,font_metrics,font_raster
 .extern term_cols,term_rows,term_view_row,term_cell_utf8,term_dirty
 .extern term_cursor_visible,term_cursor_x,term_cursor_y,term_view_offset
 .extern term_cursor_shape,term_set_cell_metrics,gfx_paint
@@ -354,7 +354,7 @@ frontend_init:
     jne 1f
     lea .Lr_family(%rip),%rdi
     xor %esi,%esi
-    call font_open
+    call font_open_mapped
     test %rax,%rax
     js 9f
     jmp 5f
@@ -393,7 +393,7 @@ frontend_init:
     test %rdi,%rdi
     jz 8f
     xor %esi,%esi
-    call font_open
+    call font_open_mapped
     test %rax,%rax
     jns 5f
     add $8,%r12
@@ -518,7 +518,7 @@ frontend_resolve_text:
     movl $1,.Lr_cjk_tried(%rip)
     lea .Lr_cjk_path(%rip),%rdi
     xor %esi,%esi
-    call font_open
+    call font_open_mapped
     test %rax,%rax
     js 4f
     mov %rax,%r14
@@ -732,6 +732,13 @@ frontend_resolve_text:
     mov 4(%rsp),%esi
     mov 8(%rsp),%edx
 .Lrd_blit_pixels:
+    # Caller-saved lanes are initialized after the device-scale helpers.
+    pxor %xmm4,%xmm4
+    pcmpeqw %xmm5,%xmm5
+    psrlw $15,%xmm5
+    psllw $7,%xmm5 # 128 for exact divide-by-255 rounding.
+    pcmpeqw %xmm6,%xmm6
+    psrlw $8,%xmm6 # 255 in each unsigned word.
     add 20(%rbx),%esi
     sub 24(%rbx),%edx
     mov %esi,4(%rsp)
@@ -771,6 +778,60 @@ frontend_resolve_text:
     cmp $255,%r8d
     je 5f
     mov (%rdi),%r11d
+    jmp .Lr_blend
+5:
+.Lr_blit_store:
+    mov %r9d,(%rdi)
+6:  inc %r10d
+    jmp 2b
+7:  mov 16(%rbx),%eax
+    add %rax,%r13
+    incl 12(%rsp)
+    mov 12(%rsp),%r14d
+    jmp 1b
+9:  add $32,%rsp
+    pop %r15
+    pop %r14
+    pop %r13
+    pop %r12
+    pop %rbx
+    ret
+
+# Keep transparent/opaque scanlines in a compact pixel loop.
+.Lr_blend:
+    # Blend all four channels in parallel; keep malformed premultiplied
+    # inputs on the scalar path, preserving its wider intermediate/OR behavior.
+    movd %r9d,%xmm0
+    movd %r11d,%xmm1
+    punpcklbw %xmm4,%xmm0
+    punpcklbw %xmm4,%xmm1
+    movd %r8d,%xmm2
+    pshuflw $0,%xmm2,%xmm2
+    cmpl $1,32(%rbx)
+    jne .Lr_blend_gray
+    movdqa %xmm0,%xmm3
+    psubusw %xmm2,%xmm3
+    movq %xmm3,%rax
+    test %rax,%rax
+    jnz .Lr_blend_scalar
+    pmullw %xmm6,%xmm0
+    jmp .Lr_blend_channels
+.Lr_blend_gray:
+    pmullw %xmm2,%xmm0
+.Lr_blend_channels:
+    movdqa %xmm6,%xmm3
+    psubw %xmm2,%xmm3
+    pmullw %xmm3,%xmm1
+    paddw %xmm1,%xmm0
+    paddw %xmm5,%xmm0
+    movdqa %xmm0,%xmm1
+    psrlw $8,%xmm1
+    paddw %xmm1,%xmm0
+    psrlw $8,%xmm0
+    packuswb %xmm4,%xmm0
+    movd %xmm0,%r9d
+    jmp .Lr_blit_store
+.Lr_blend_scalar:
     xor %esi,%esi
     xor %ecx,%ecx
 3:  mov %r9d,%eax
@@ -799,22 +860,7 @@ frontend_resolve_text:
     cmp $32,%ecx
     jb 3b
     mov %esi,%r9d
-5:
-    mov %r9d,(%rdi)
-6:  inc %r10d
-    jmp 2b
-7:  mov 16(%rbx),%eax
-    add %rax,%r13
-    incl 12(%rsp)
-    mov 12(%rsp),%r14d
-    jmp 1b
-9:  add $32,%rsp
-    pop %r15
-    pop %r14
-    pop %r13
-    pop %r12
-    pop %rbx
-    ret
+    jmp .Lr_blit_store
 
 # Decode a validated terminal cluster to scalars, drawing each base/mark. GSUB/
 # GPOS shaping supplies positioned runs through this same bitmap path.
@@ -1248,7 +1294,10 @@ frontend_surface_height: .long 0
 frontend_paint_active: .long 1
 .section .bss
 .balign 16
-.Lr_config_copy: .skip 4112
+# Configuration parsing retains only family/pixel values before returning.
+# It cannot overlap shaping; keep the old reservation to preserve other offsets.
+.set .Lr_config_copy,.Lrs_uncached
+.skip 4112
 .Lr_family: .skip 256
 .Lr_points: .skip 4
 .Lr_catalog_ready: .skip 4
@@ -1281,6 +1330,7 @@ frontend_preedit: .skip 4096
 .Lr_cluster_bytes: .skip 256
 .section .note.GNU-stack,"",@progbits
 
+.include "frontend_damage.inc"
 .include "raster_services.inc"
 
 .section .text
@@ -1314,3 +1364,33 @@ frontend_draw_text:
 frontend_wake_hook: .quad 0
 
 .include "raster_scale.inc"
+
+.section .text
+.globl frontend_trim_scratch
+.hidden frontend_trim_scratch
+# Between complete paints only. These row maps and aliased work buffers never
+# own a cached glyph or shape result; all returned shape records are in arena.
+frontend_trim_scratch:
+    sub $8,%rsp
+    lea .Lrs_run_text(%rip),%rdi
+    lea .Lrs_next+16384*2(%rip),%rsi
+    call .Lr_trim_pages
+    lea .Lrs_uncached(%rip),%rdi
+    lea .Lrs_uncached+16384*24(%rip),%rsi
+    call .Lr_trim_pages
+    call font_shape_trim_scratch
+    call font_trim_scratch
+    add $8,%rsp
+    xor %eax,%eax
+    ret
+.Lr_trim_pages: # rdi inclusive start, rsi exclusive end; only owned full pages
+    add $4095,%rdi
+    and $-4096,%rdi
+    and $-4096,%rsi
+    sub %rdi,%rsi
+    jbe 1f
+    mov $4,%edx # MADV_DONTNEED; a failure only misses a memory saving.
+    mov $28,%eax
+    syscall
+1:  xor %eax,%eax
+    ret

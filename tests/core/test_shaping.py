@@ -97,6 +97,29 @@ class Oracle:
 
 
 class Shaping(unittest.TestCase):
+    def test_indic_queries_ignore_unused_upper_argument_bits(self):
+        script = r"""
+import ctypes as C, resource, sys
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+query = getattr(C.CDLL(sys.argv[1]), sys.argv[2])
+# The assembly contract consumes EDI. Supply all 64 bits to expose callers
+# whose unused high argument bits are not zero.
+query.argtypes, query.restype = [C.c_uint64], C.c_uint32
+scalars = [*range(256), 0x100, 0x300, 0x915, 0x6f22,
+           0x1f600, 0x10ffff, 0x110000, 0xffffffff]
+for cp in scalars:
+    expected = query(cp)
+    for high in (0x100000000, 0x8000000000000000, 0xffffffff00000000):
+        actual = query(high | cp)
+        assert actual == expected, (hex(cp), hex(high), actual, expected)
+print(len(scalars) * 3)
+"""
+        child = subprocess.run([sys.executable, "-c", script,
+                                str(self.directory / "layout.so"), "test_indic_properties"],
+                               capture_output=True, text=True, timeout=10)
+        self.assertEqual(child.returncode, 0, child.stderr)
+        self.assertEqual(child.stdout.strip(), "792")
+
     @classmethod
     def setUpClass(cls):
         cls.temporary = tempfile.TemporaryDirectory(prefix="ztty-layout-")
@@ -108,9 +131,31 @@ class Shaping(unittest.TestCase):
         shaper = ROOT / "src/shaping.s"
         if not shaper.exists():
             shaper = ROOT / "src/shaping.s.wip"
+        bridge = cls.directory / "shaping-bridge.s"
+        bridge.write_text('.include "' + str(shaper) + '"\n' + r"""
+.globl test_shape_lookup_masks,test_shape_error,test_shape_build_masks
+.globl test_indic_properties
+.set test_indic_properties,sh_indic_properties
+.set test_shape_lookup_masks,sh_lookup_masks
+.set test_shape_error,sh_error
+.text
+test_shape_build_masks:
+    mov %edi,sh_lookup_count(%rip)
+    mov %esi,sh_stage(%rip)
+    lea .Ltest_shape_language(%rip),%rax
+    mov %rax,sh_language(%rip)
+    mov %rax,sh_file_start(%rip)
+    add $6,%rax
+    mov %rax,sh_file_end(%rip)
+    movl $100,sh_budget(%rip)
+    movl $0,sh_error(%rip)
+    jmp sh_build_lookups
+.section .rodata
+.Ltest_shape_language: .short 0,65535,0
+""")
         output = cls.directory / "layout.so"
         subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic",
-                        "-Wa,-I" + str(ROOT / "include"), "-Wa,-I" + str(ROOT / ".asmr/include"), "-x", "assembler", str(shaper),
+                        "-Wa,-I" + str(ROOT / "include"), "-Wa,-I" + str(ROOT / ".asmr/include"), "-x", "assembler", str(bridge),
                         *(str(ROOT/"src" / (name + ".s")) for name in names),
                         "-x", "none", str(ROOT / ".asmr/lib/libsfnt.a"), str(ROOT / ".asmr/lib/libunicode.a"), str(ROOT / ".asmr/lib/libimagecodecs.a"), "-x", "c", str(cls.directory / "adapter.c"), "-o", str(output)],
                        cwd=ROOT, check=True)
@@ -121,12 +166,34 @@ class Shaping(unittest.TestCase):
         cls.lib.font_shape.argtypes = [C.c_void_p, C.c_char_p, C.c_size_t,
                                       C.c_uint, C.c_void_p, C.c_size_t]
         cls.lib.font_shape.restype = C.c_long
+        cls.lib.test_shape_build_masks.argtypes = [C.c_uint, C.c_uint]
+        cls.lib.test_shape_build_masks.restype = None
         cls.oracle = Oracle()
         cls.fixture_number = 0
 
     @classmethod
     def tearDownClass(cls):
         cls.temporary.cleanup()
+
+    def test_lookup_mask_clear_uses_the_current_table_count(self):
+        masks = (C.c_uint32 * 4096).in_dll(self.lib, "test_shape_lookup_masks")
+        address = C.addressof(masks)
+        before = C.c_uint32.from_address(address - 4)
+        after = C.c_uint32.from_address(address + C.sizeof(masks))
+        saved = before.value, after.value
+        try:
+            before.value, after.value = 0x11223344, 0x55667788
+            for count in (0, 1, 3, 4096, 2, 17):
+                for stage in (0, 1):
+                    with self.subTest(count=count, stage=stage):
+                        C.memset(address, 0xa5, C.sizeof(masks))
+                        self.lib.test_shape_build_masks(count, stage)
+                        self.assertEqual(C.c_int.in_dll(self.lib, "test_shape_error").value, 0)
+                        self.assertEqual(list(masks[:count]), [0] * count)
+                        self.assertEqual(list(masks[count:]), [0xa5a5a5a5] * (4096-count))
+                        self.assertEqual((before.value, after.value), (0x11223344, 0x55667788))
+        finally:
+            before.value, after.value = saved
 
     def fixture(self, features="", *, modify=None, cmap=None):
         from fontTools.fontBuilder import FontBuilder
@@ -544,6 +611,43 @@ class Shaping(unittest.TestCase):
                 expected = self.oracle.shape(path, text, size)
                 self.assertEqual(expected[-1][2], 0)
                 self.assertEqual(self.shape(path, text, size), expected)
+
+
+    def test_printable_ascii_direction_and_layout(self):
+        path = self.fixture(cmap={value: chr(65 + value % 26)
+                                  for value in range(33, 127)
+                                  if not chr(value).isalpha()})
+        printable = "".join(chr(value) for value in range(32, 127))
+        self.compare(path, [printable, printable[::-1], "0123456789",
+                            "[]{}()<> +-=_,.:;!?/\\", "    ", "", "a" * 513])
+        features = ("feature liga { sub a b by ab; sub f i by fi; } liga; "
+                    "feature kern { pos a V -90; pos T o -70; } kern;")
+        self.compare(self.fixture(features), ["ab ab fi ffi", "aVaV ToTo", "office affine"])
+
+    def test_printable_ascii_keeps_mark_and_cursive_attachments(self):
+        features = ("markClass acute <anchor 100 0> @TOP; "
+                    "markClass grave <anchor 120 0> @TOP; "
+                    "feature mark { pos base a <anchor 300 700> mark @TOP; } mark; "
+                    "feature mkmk { pos mark acute <anchor 100 300> mark @TOP; } mkmk;")
+        path = self.fixture(features, cmap={ord("!"): "acute", ord("?"): "grave"})
+        self.compare(path, ["a!", "a!?", "a! a!? a?", "a!?"])
+        features = ("feature curs { pos cursive a <anchor 100 100> <anchor 500 200>; "
+                    "pos cursive b <anchor 80 150> <anchor 480 250>; } curs;")
+        self.compare(self.fixture(features), ["ab", "abab", "baa", "ab ab"])
+
+    def test_printable_ascii_state_across_directional_controls(self):
+        path = self.fixture(cmap={0x5D0: "a", 0x5D1: "b", 0x5D2: "c"})
+        plain = self.shape(path, "abc")
+        for opener, reverse in [("\u202a", False), ("\u202b", False),
+                                ("\u202d", False), ("\u202e", True)]:
+            with self.subTest(opener=ord(opener)):
+                rows = [(row[0], row[1] + 3, *row[2:]) for row in plain]
+                if reverse:
+                    rows.reverse()
+                self.assertEqual(self.shape(path, opener + "abc\u202c"), rows)
+                self.assertEqual(self.shape(path, "abc"), plain)
+        self.compare(path, ["אבג", "abc", "אבג", "abc"])
+
 
 
 if __name__ == "__main__":

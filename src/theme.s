@@ -7,10 +7,18 @@ term_apply_theme: # edi=foreground,esi=background,rdx=16 RGB palette values
     push %rbx
     push %r12
     push %r13
+    incq term_model_generation(%rip)
     and $0xffffff,%edi
     and $0xffffff,%esi
     mov %edi,term_default_fg(%rip)
     mov %esi,term_default_bg(%rip)
+    # An omitted screen is an exact default/provenance blank. Recolor its
+    # value without faulting its backing pages; physical rows follow below.
+    cmpl $0,term_lazy_screen(%rip)
+    je .Ltheme_lazy_ready
+    movq term_default_fg(%rip),%rax
+    movq %rax,term_lazy_colors(%rip)
+.Ltheme_lazy_ready:
     test %rdx,%rdx
     jz 1f
     lea term_palette(%rip),%rdi
@@ -32,14 +40,34 @@ term_apply_theme: # edi=foreground,esi=background,rdx=16 RGB palette values
     mov term_alt_saved_state+60(%rip),%edi
     lea term_alt_saved_state+8(%rip),%rsi
     call theme_pair
+    call term_primary_blank_refresh
     mov term_storage(%rip),%rdi
     test %rdi,%rdi
     jz 4f
+    xor %ebx,%ebx
+.Ltheme_primary_rows:
+    cmp term_rows(%rip),%ebx
+    jae .Ltheme_alternate
+    lea term_primary_rows(%rip),%rax
+    cmpb $0,(%rax,%rbx)
+    je .Ltheme_primary_next
+    mov %ebx,%edi
+    call term_primary_row_read
+    mov %rax,%rdi
     mov term_cols(%rip),%esi
-    mov term_rows(%rip),%eax
-    imul %rax,%rsi
-    add %rsi,%rsi
     call theme_cells
+.Ltheme_primary_next:
+    inc %ebx
+    jmp .Ltheme_primary_rows
+.Ltheme_alternate:
+    cmpl $2,term_lazy_screen(%rip)
+    je .Ltheme_history
+    mov term_storage(%rip),%rdi
+    add term_screen_bytes(%rip),%rdi
+    mov term_cols(%rip),%esi
+    imul term_rows(%rip),%esi
+    call theme_cells
+.Ltheme_history:
     mov term_hist_count(%rip),%r12d
     mov term_primary_line(%rip),%r13
     sub %r12,%r13

@@ -8,6 +8,7 @@
 
 # Find an image in the active scene: id takes precedence, otherwise number.
 # Returns global slot index, or -1. Number lookup uses latest generation.
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 gfx_find:
     mov term_alt_active(%rip),%r8d
     and $1,%r8d
@@ -40,6 +41,7 @@ gfx_find:
     jb 1b
     ret
 
+.popsection # optional function placement
 gfx_dirty:
     incq gfx_revision(%rip)
     jmp term_mark_all
@@ -95,6 +97,7 @@ gfx_clear_image:
 # Install decoded {pointer,bytes,width,height}. Ownership moves only on
 # success. Existing pixels and placements survive every validation failure.
 # rdi=decoded, esi=id (zero allocates), edx=number; returns image slot/-errno.
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 gfx_install:
     push %rbx
     push %r12
@@ -660,8 +663,19 @@ gfx_rect:
     pop %rbx
     ret
 
+.popsection # optional function placement
 .section .bss
 .balign 16
 gfx_new_placement: .skip GP_SIZE
+# Keep the original graphics object size and subsequent object addresses.
+.skip 1024
+.pushsection .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_graphics_identity_begin:
 gfx_identity_generation: .skip 1024
+.Lhot_graphics_identity_end:
+.if (.Lhot_graphics_identity_end-.Lhot_graphics_identity_begin) != 1024
+.error "hot graphics_identity span changed"
+.endif
+.popsection
 .section .note.GNU-stack,"",@progbits

@@ -223,7 +223,13 @@ def main():
             physical=PhysicalKeys(d,w);before=read()
             code=d.x.XKeysymToKeycode(d.d,ord('b'))
             physical.xt.XTestFakeKeyEvent(d.d,code,1,0);d.flush()
-            d.wait(lambda:read()==before+b'\x1b[98;1u')
+            try:
+                d.wait(lambda:read()==before+b'\x1b[98;1u')
+            except AssertionError as error:
+                raise AssertionError(('returned XIM first press',
+                                      'expected', (before+b'\x1b[98;1u').hex(),
+                                      'actual', read().hex(),
+                                      'opcodes', im.received[-30:])) from error
             physical.xt.XTestFakeKeyEvent(d.d,code,0,0);d.flush()
             d.wait(lambda:read()==before+b'\x1b[98;1u\x1b[98;1:3u')
             (root/'command-2').write_bytes(b'\x1b[<u')

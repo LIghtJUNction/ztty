@@ -370,9 +370,11 @@ sh_build_lookups:
     pushq %r13
     subq $8,%rsp
     leaq sh_lookup_masks(%rip),%rdi
-    movl $(SH_MAX_LOOKUPS/2),%ecx
+    # Both feature writes and lookup iteration are bounded by this table's
+    # validated count; a later larger table clears its own complete prefix.
+    movl sh_lookup_count(%rip),%ecx
     xorl %eax,%eax
-    rep stosq
+    rep stosl
     movq sh_language(%rip),%r12
     cmpl $0,sh_stage(%rip)
     jne .Lsh_build_optional

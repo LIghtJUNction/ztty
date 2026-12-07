@@ -69,14 +69,16 @@ def generate(directory, width_file, output, tests):
         lines += [f".equ TERM_UNICODE_{name}_FIRST, 0x{low:x}",
                   f".equ TERM_UNICODE_{name}_LAST, 0x{high:x}",
                   f".equ TERM_UNICODE_{name}_VALUE, 0x{value:x}"]
-    lines += [f".equ TERM_UNICODE_RANGE_COUNT, {len(ranges)}", ".section .rodata", ".balign 8",
+    lines += [f".equ TERM_UNICODE_RANGE_COUNT, {len(ranges)}",
+              '.pushsection .rodata.cold.unicode_ranges,"a",@progbits', ".balign 8",
               "term_unicode_ranges:"]
     lines += [f"    .long 0x{low:x}, 0x{high:x}; .short 0x{value:x}"
               for low, high, value in ranges]
     # Latin-1 is frequent in both scalar output and cluster-boundary checks.
     # This 512-byte direct table avoids a binary range search while retaining
     # all emoji-variation and grapheme flags, including ASCII #, * and digits.
-    lines += [".balign 16", "term_unicode_latin1:"]
+    lines += [".balign 16", ".popsection", ".section .rodata", ".balign 16",
+              "term_unicode_latin1:"]
     lines += ["    .short " + ",".join(f"0x{x:x}" for x in flags[i:i + 16])
               for i in range(0, 256, 16)]
     output.write_text("\n".join(lines) + "\n")

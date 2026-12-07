@@ -4,6 +4,10 @@
 .extern frontend_init,frontend_font_config,frontend_paint,frontend_cell_width
 .extern frontend_cell_height,frontend_ascent,frontend_padding
 .extern frontend_selection_valid,frontend_selection_lo,frontend_selection_hi
+.extern frontend_damage_begin,frontend_damage_end,frontend_damage_count
+.extern frontend_damage_rects,frontend_damage_error
+.extern frontend_damage_prepare_hook,frontend_paint_hook
+.extern monotonic_ms
 
 .Lnative_init:
     movl $0,.Lnative_raster(%rip)
@@ -50,6 +54,9 @@
 .hidden x11_fork_discard
 .set x11_fork_discard,.Limage_release
 .Limage_release:
+    movq $0,frontend_damage_prepare_hook(%rip)
+    movl $0,.Limage_discarded(%rip)
+    movq $0,.Limage_reclaim_deadline(%rip)
     mov .Limage_pixels(%rip),%rdi
     test %rdi,%rdi
     jz 1f
@@ -70,7 +77,9 @@
     movl $1,.Limage_again(%rip)
     xor %eax,%eax
     jmp 9f
-1:  mov .Lwidth(%rip),%eax
+1:  movq $0,frontend_damage_prepare_hook(%rip)
+    movq $0,.Limage_reclaim_deadline(%rip)
+    mov .Lwidth(%rip),%eax
     test %eax,%eax
     jz 8f
     cmp $8192,%eax
@@ -124,6 +133,9 @@
     mov .Lselection_hi(%rip),%eax
     mov %eax,frontend_selection_hi(%rip)
     lea .Limage_surface(%rip),%rdi
+    call frontend_damage_begin
+    call .Limage_prepare_begin
+    lea .Limage_surface(%rip),%rdi
     mov frontend_opacity(%rip),%eax
     push %rax
     cmpl $32,.Ldepth(%rip)
@@ -132,8 +144,15 @@
 301: call frontend_paint
     pop %rdx
     mov %edx,frontend_opacity(%rip)
+    mov %rax,%rbx
+    call frontend_damage_end
+    movslq %ebx,%rax
+    test %eax,%eax
+    js 9f
+    movslq frontend_damage_error(%rip),%rax
     test %rax,%rax
     js 9f
+    movl $0,.Limage_rect(%rip)
     movl $0,.Limage_x(%rip)
     movl $0,.Limage_y(%rip)
     movl $1,.Limage_state(%rip)
@@ -142,7 +161,8 @@
     call .Limage_progress
     jmp 9f
 8:  mov $-7,%rax
-9:  pop %r12
+9:  movq $0,frontend_damage_prepare_hook(%rip)
+    pop %r12
     pop %rbx
     ret
 
@@ -164,20 +184,24 @@
     je 6f
     xor %ebx,%ebx
     xor %r15d,%r15d
-1:  mov .Limage_y(%rip),%eax
-    cmp .Limage_height(%rip),%eax
+    movl $0,.Limage_iov_count(%rip)
+1:  mov .Limage_rect(%rip),%eax
+    cmp frontend_damage_count(%rip),%eax
     jae .Limage_batch_send
+    shl $4,%eax
+    lea frontend_damage_rects(%rip),%r9
+    add %rax,%r9
     mov .Limage_limit(%rip),%r12d
     sub $24,%r12d
     shr $2,%r12d
-    mov .Limage_width(%rip),%eax
+    mov 8(%r9),%eax
     sub .Limage_x(%rip),%eax
     cmp %eax,%r12d
     cmova %eax,%r12d
     mov $1,%r13d
     cmpl $0,.Limage_x(%rip)
     jne 2f
-    cmp .Limage_width(%rip),%r12d
+    cmp 8(%r9),%r12d
     jne 2f
     mov .Limage_limit(%rip),%eax
     sub $24,%eax
@@ -185,7 +209,14 @@
     lea (,%r12,4),%ecx
     div %ecx
     mov %eax,%r13d
-    mov .Limage_height(%rip),%eax
+    # A cropped multirow rectangle needs one iovec per source row. Bound the
+    # vectors independently of width; full-width spans remain one contiguous iov.
+    cmp .Limage_width(%rip),%r12d
+    je 11f
+    mov $31,%eax
+    cmp %eax,%r13d
+    cmova %eax,%r13d
+11: mov 12(%r9),%eax
     sub .Limage_y(%rip),%eax
     cmp %eax,%r13d
     cmova %eax,%r13d
@@ -200,8 +231,10 @@
     mov %r12w,12(%rdi)
     mov %r13w,14(%rdi)
     mov .Limage_x(%rip),%eax
+    add 0(%r9),%eax
     mov %ax,16(%rdi)
     mov .Limage_y(%rip),%eax
+    add 4(%r9),%eax
     mov %ax,18(%rdi)
     movl $0,20(%rdi)
     mov .Ldepth(%rip),%eax
@@ -212,28 +245,52 @@
     mov %r14d,%eax
     shr $2,%eax
     mov %ax,2(%rdi)
-    # Multirow stripes span the full width; every pixel span is contiguous.
-    mov %ebx,%ecx
-    shl $5,%ecx
+    mov .Limage_iov_count(%rip),%ecx
+    shl $4,%ecx
     lea .Limage_iov(%rip),%rdx
     add %rcx,%rdx
     mov %rdi,(%rdx)
     movq $24,8(%rdx)
+    add $16,%rdx
+    incl .Limage_iov_count(%rip)
     mov .Limage_y(%rip),%eax
+    add 4(%r9),%eax
     imul .Limage_width(%rip),%eax
     add .Limage_x(%rip),%eax
+    add 0(%r9),%eax
     shl $2,%rax
     add .Limage_pixels(%rip),%rax
-    mov %rax,16(%rdx)
+    cmp .Limage_width(%rip),%r12d
+    jne .Limage_row_vectors
+    mov %rax,(%rdx)
     lea -24(%r14),%eax
-    mov %rax,24(%rdx)
+    mov %rax,8(%rdx)
+    incl .Limage_iov_count(%rip)
+    jmp .Limage_vectors_ready
+.Limage_row_vectors:
+    mov %r13d,%r8d
+    lea (,%r12,4),%ecx
+    mov .Limage_surface+16(%rip),%r10d
+12: mov %rax,(%rdx)
+    mov %rcx,8(%rdx)
+    add %r10,%rax
+    add $16,%rdx
+    incl .Limage_iov_count(%rip)
+    dec %r8d
+    jnz 12b
+.Limage_vectors_ready:
     add %r14d,%r15d
     add %r12d,.Limage_x(%rip)
     mov .Limage_x(%rip),%eax
-    cmp .Limage_width(%rip),%eax
+    cmp 8(%r9),%eax
     jb 4f
     movl $0,.Limage_x(%rip)
     add %r13d,.Limage_y(%rip)
+    mov .Limage_y(%rip),%eax
+    cmp 12(%r9),%eax
+    jb 4f
+    movl $0,.Limage_y(%rip)
+    incl .Limage_rect(%rip)
 4:  inc %ebx
     cmp $4,%ebx # Keep the existing four-request / 256KiB progress budget.
     jb 1b
@@ -241,7 +298,7 @@
     test %ebx,%ebx
     jz 5f
     lea .Limage_iov(%rip),%rdi
-    lea (%rbx,%rbx),%esi
+    mov .Limage_iov_count(%rip),%esi
     mov %r15d,%edx
     call .Limage_send
     test %rax,%rax
@@ -249,8 +306,8 @@
     add %bx,.Lsequence(%rip)
     cmpl $0,.Lout_used(%rip)
     jne 71f
-    mov .Limage_y(%rip),%eax
-    cmp .Limage_height(%rip),%eax
+    mov .Limage_rect(%rip),%eax
+    cmp frontend_damage_count(%rip),%eax
     jb 71f
 5:  movl $0x0007003e,.Lrequest(%rip)
     mov .Lpixmap(%rip),%eax
@@ -275,7 +332,10 @@
     js 9f
 6:  cmpl $0,.Lout_used(%rip)
     jne 71f
+    # Keep recently drawn pages hot. Reclaim once, after 100ms without a new
+    # paint, through the existing backend timer rather than on every frame.
     movl $0,.Limage_state(%rip)
+    call .Limage_reclaim_arm
     cmpl $0,.Limage_again(%rip)
     je 7f
     orl $X11_REDRAW,.Levent_flags(%rip)
@@ -291,7 +351,133 @@
     pop %rbx
     ret
 
-# Send up to four header/pixel pairs from the immutable CPU frame. The caller
+# Idle image cache. An active frame or queued request always owns its bytes.
+# A failed clock/advice is best effort and cannot invalidate a delivered frame.
+.Limage_reclaim_arm:
+    cmpq $0,.Limage_bytes(%rip)
+    je .Limage_reclaim_done
+    push %rbx
+    call monotonic_ms
+    test %rax,%rax
+    jz .Limage_reclaim_clock_failed
+    add $100,%rax
+    mov %rax,.Limage_reclaim_deadline(%rip)
+    mov $100,%eax
+    call .Limage_reclaim_delay
+    pop %rbx
+    ret
+.Limage_reclaim_clock_failed:
+    movq $0,.Limage_reclaim_deadline(%rip)
+    pop %rbx
+.Limage_reclaim_done:
+    xor %eax,%eax
+    ret
+
+.Limage_reclaim_tick:
+    cmpq $0,.Limage_reclaim_deadline(%rip)
+    je .Limage_reclaim_done
+    cmpl $0,.Limage_state(%rip)
+    jne .Limage_reclaim_done
+    cmpl $0,.Lout_used(%rip)
+    jne .Limage_reclaim_done
+    push %rbx
+    mov .Limage_reclaim_deadline(%rip),%rbx
+    call monotonic_ms
+    test %rax,%rax
+    jz .Limage_reclaim_clock_failed
+    sub %rax,%rbx
+    jle .Limage_reclaim_due
+    mov %ebx,%eax
+    call .Limage_reclaim_delay
+    pop %rbx
+    ret
+.Limage_reclaim_due:
+    # Clear before the syscall: failures are not retried in a timer busy loop.
+    movq $0,.Limage_reclaim_deadline(%rip)
+    call .Lidle_trim_scratch
+    mov .Limage_bytes(%rip),%rsi
+    test %rsi,%rsi
+    jz 1f
+    mov .Limage_pixels(%rip),%rdi
+    mov $4,%edx # MADV_DONTNEED
+    mov $28,%eax
+    syscall
+    test %rax,%rax
+    js 1f
+    movl $1,.Limage_discarded(%rip)
+1:  pop %rbx
+    xor %eax,%eax
+    ret
+
+# Install a hint only for the first paint after successful idle reclamation.
+# A workspace reports actual dirty surfaces before drawing. Other renderers
+# paint the default root, so their full rectangle can be prepared immediately.
+.Limage_prepare_begin:
+    cmpl $0,.Limage_discarded(%rip)
+    je .Limage_prepare_done
+    movl $0,.Limage_discarded(%rip)
+    cmpq $0,.Limage_bytes(%rip)
+    je .Limage_prepare_done
+    cmpl $0,frontend_damage_error(%rip)
+    jne .Limage_prepare_done
+    lea .Limage_populate(%rip),%rax
+    mov %rax,frontend_damage_prepare_hook(%rip)
+    cmpq $0,frontend_paint_hook(%rip)
+    jne .Limage_prepare_done
+    lea frontend_damage_rects(%rip),%rdi
+    jmp .Limage_populate
+
+# rdi=validated {x,y,width,height}. Only full-width rectangles are contiguous;
+# narrow panes retain normal demand faults rather than populating their gaps.
+# The kernel rounds the last page; the first page is aligned explicitly.
+.Limage_populate:
+    cmpl $0,(%rdi)
+    jne .Limage_prepare_done
+    mov 8(%rdi),%eax
+    cmp .Limage_width(%rip),%eax
+    jne .Limage_prepare_done
+    mov 4(%rdi),%eax
+    mov .Limage_height(%rip),%edx
+    cmp %edx,%eax
+    jae .Limage_prepare_done
+    sub %eax,%edx
+    mov 12(%rdi),%esi
+    cmp %edx,%esi
+    cmova %edx,%esi
+    test %esi,%esi
+    jz .Limage_prepare_done
+    mov .Limage_surface+16(%rip),%edx
+    imul %rdx,%rax
+    imul %rdx,%rsi
+    add .Limage_pixels(%rip),%rax
+    mov %rax,%rdi
+    and $-4096,%rdi
+    sub %rdi,%rax
+    add %rax,%rsi
+    mov $23,%edx # MADV_POPULATE_WRITE: optional on Linux 5.14 and newer.
+    mov $28,%eax
+    syscall
+    test %rax,%rax
+    jns .Limage_prepare_done
+    # Unsupported advice and partial population are harmless. Stop hinting
+    # this frame; normal drawing supplies every required page without retry.
+    movq $0,frontend_damage_prepare_hook(%rip)
+.Limage_prepare_done:
+    xor %eax,%eax
+    ret
+
+# eax=positive milliseconds; merge without postponing cursor/UI/XIM deadlines.
+.Limage_reclaim_delay:
+    mov x11_tick_ms(%rip),%edx
+    test %edx,%edx
+    jz 1f
+    cmp %edx,%eax
+    jae .Limage_reclaim_done
+1:  mov %eax,x11_tick_ms(%rip)
+    xor %eax,%eax
+    ret
+
+# Send up to four requests from the immutable CPU frame. The caller
 # drained older output first. Only an unsent suffix enters the ordinary queue,
 # so later control requests retain exactly the same stream ordering.
 # rdi=iov, esi=count, edx=bytes (at most 256KiB).
@@ -361,6 +547,9 @@
 
 .section .bss
 .balign 8
+.pushsection .bss.hot,"aw",@nobits
+.balign 8
+.Lhot_x11_image_begin:
 .Lnative_raster: .skip 4
 .Limage_format_ok: .skip 4
 .Limage_limit: .skip 4
@@ -372,10 +561,18 @@
 .Limage_y: .skip 4
 .balign 8
 .Limage_pixels: .skip 8
+.Lhot_x11_image_end:
+.popsection
+.skip .Lhot_x11_image_end-.Lhot_x11_image_begin
 .Limage_bytes: .skip 8
+.Limage_reclaim_deadline: .skip 8
+.Limage_discarded: .skip 4
+.balign 8
 .Limage_surface: .skip 40
 .Limage_request: .skip 4*24
-.Limage_iov: .skip 8*16
+.Limage_iov: .skip 128*16
+.Limage_iov_count: .skip 4
+.Limage_rect: .skip 4
 .Limage_msg: .skip 56
 
 .section .text
@@ -405,6 +602,7 @@
     orl $X11_REDRAW,.Levent_flags(%rip)
 2:  mov frontend_tick_ms(%rip),%eax
     mov %eax,x11_tick_ms(%rip)
+    jmp .Limage_reclaim_tick
 9:  ret
 .section .rodata
 .Lfixed_font_name: .asciz "fixed"

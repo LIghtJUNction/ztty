@@ -836,6 +836,9 @@ frontend_ui_tick:
 .Luc_last_x: .skip 4
 .Luc_wrap: .skip 4
 .Luc_cell: .skip 256
+.pushsection .bss.hot,"aw",@nobits
+.balign 8
+.Lhot_ui_plugin_begin:
 .Lu_plugin_active: .skip 4
 .Lu_swallow_mouse: .skip 4
 .balign 8
@@ -843,6 +846,9 @@ frontend_ui_tick:
 .Lu_plugin_epoch: .skip 8
 .Lu_plugin_generation: .skip 8
 .Lu_command_id: .skip 8
+.Lhot_ui_plugin_end:
+.popsection
+.skip .Lhot_ui_plugin_end-.Lhot_ui_plugin_begin
 .Lu_plugin_input: .skip 1048576
 .Lu_link: .skip 8193
 .balign 8

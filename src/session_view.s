@@ -108,6 +108,8 @@ session_view_run:
 1:  call session_view_connect
     test %eax,%eax
     js .Lv_setup_error
+    # Connect has copied the response's identity, URI and actor into owned state.
+    call json_discard_scratch
     call session_theme_update
     call session_view_signals_open
     test %eax,%eax
@@ -1181,6 +1183,17 @@ session_view_resize:
 .Lv_clipboard_error_end:
 .Lv_close_timeout: .quad 0,100000000
 .section .bss
+.balign 16
+    .skip 336 # Complete state span lives in .bss.hot_extra.
+.Lv_read_buffer: .skip 65536
+.balign 8
+.Lv_close_deadline: .skip 8
+.Lv_wait_close: .skip 4
+.section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_extra_view_begin:
 .Lv_resuming: .skip 4
 .Lv_resume_width: .skip 4
 .Lv_resume_height: .skip 4
@@ -1192,8 +1205,4 @@ session_view_initial_history: .skip 4
 .balign 8
 session_view_initial_anchor: .skip 8
 .Lv_pollfds: .skip 48
-.Lv_read_buffer: .skip 65536
-.balign 8
-.Lv_close_deadline: .skip 8
-.Lv_wait_close: .skip 4
-.section .note.GNU-stack,"",@progbits
+.Lhot_extra_view_end:

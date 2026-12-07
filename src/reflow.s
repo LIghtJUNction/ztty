@@ -210,7 +210,28 @@ term_wrap_scroll:
     call term_row_wrap_pointer
     movq %rax, %rdi
     leaq 2(%rax), %rsi
-    rep movsw
+    # This forward move overlaps by one word. Copy complete bounded vectors;
+    # a short scalar tail avoids REP setup for the remaining zero to seven rows.
+    cmp $8,%ecx
+    jb .Lwrap_scroll_up_word_tail
+.Lwrap_scroll_up_word_vector:
+    movdqu (%rsi),%xmm0
+    movdqu %xmm0,(%rdi)
+    add $16,%rsi
+    add $16,%rdi
+    sub $8,%ecx
+    cmp $8,%ecx
+    jae .Lwrap_scroll_up_word_vector
+.Lwrap_scroll_up_word_tail:
+    test %ecx,%ecx
+    jz .Lwrap_scroll_up_clear
+.Lwrap_scroll_up_word_scalar:
+    movzwl (%rsi),%eax
+    movw %ax,(%rdi)
+    add $2,%rsi
+    add $2,%rdi
+    dec %ecx
+    jnz .Lwrap_scroll_up_word_scalar
     jmp .Lwrap_scroll_up_clear
 .Lwrap_scroll_up_loop:
     cmpl term_bottom(%rip), %ebx
@@ -499,6 +520,7 @@ term_history_rows:
     jbe .Lhistory_limit_dirty
     movl %r14d, term_view_offset(%rip)
 .Lhistory_limit_dirty:
+    incq term_model_generation(%rip)
     call term_mark_all
     xorl %eax, %eax
 .Lhistory_limit_return:
@@ -1452,6 +1474,8 @@ term_reflow_resize:
     subq $40, %rsp
     movl %edi, rf_width(%rip)
     movl %esi, rf_height(%rip)
+    call term_materialize_screen
+    call term_primary_materialize
     movl %edi, %eax
     imulq $24, %rax, %rax
     movq %rax, rf_stride(%rip)
@@ -1645,6 +1669,7 @@ term_reflow_resize:
 .Lrf_install_arrays:
     movq rf_screen(%rip), %rax
     movq %rax, term_storage(%rip)
+    movl $0, term_lazy_screen(%rip)
     movq rf_screen_bytes(%rip), %rdx
     movq %rdx, term_screen_bytes(%rip)
     cmpl $0, term_alt_active(%rip)
@@ -1672,6 +1697,8 @@ term_reflow_resize:
     movl %eax, term_cols(%rip)
     movl rf_height(%rip), %eax
     movl %eax, term_rows(%rip)
+    call term_primary_mark_all
+    call term_primary_blank_refresh
     movl $0, term_origin(%rip)
     movl $0, term_main_origin(%rip)
     movl $0, term_alt_origin(%rip)
@@ -1785,6 +1812,7 @@ term_reflow_resize:
     leaq term_saved_x(%rip), %rsi
     movl $8, %ecx
     rep movsq
+    incq term_model_generation(%rip)
     call term_mark_all
     movq term_graphics_event@GOTPCREL(%rip), %rax
     testq %rax, %rax
@@ -1845,6 +1873,13 @@ term_retained_row:
     movl term_rows(%rip), %eax
     cmpq %rax, %rdi
     jae .Lretained_none
+    cmpl $1, term_lazy_screen(%rip)
+    jne .Lretained_primary_ready
+    subq $8, %rsp
+    call term_materialize_screen
+    call term_primary_materialize
+    addq $8, %rsp
+.Lretained_primary_ready:
     movl term_origin(%rip), %eax
     cmpl $0, term_alt_active(%rip)
     je .Lretained_live_origin
@@ -1857,10 +1892,8 @@ term_retained_row:
 .Lretained_live_address:
     leaq term_screen_wraps(%rip), %rdx
     movzwl (%rdx,%rax,2), %edx
-    imull term_cols(%rip), %eax
-    imulq $24, %rax, %rax
-    addq term_storage(%rip), %rax
-    ret
+    movl %eax, %edi
+    jmp term_primary_row_read
 .Lretained_none:
     xorl %eax, %eax
     xorl %edx, %edx

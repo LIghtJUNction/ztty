@@ -42,6 +42,24 @@ sh_gdef_class: .skip 8
 sh_gdef_attach: .skip 8
 sh_gdef_sets: .skip 8
 sh_gdef_end: .skip 8
+sh_bidi_printable: .skip 4 # Fill the existing pad before the aligned state.
+# Small per-call state shares the already active header page. The large
+# shaping, contextual, and Indic scratch arrays remain demand allocated.
+.balign 8
+sh_match_base: .skip 8
+sh_match_store: .skip 8
+sh_match_flags: .skip 4
+sh_match_set: .skip 4
+sh_context_active: .skip 4
+sh_bidi_base: .skip 4
+sh_indic_active: .skip 4
+sh_indic_modern: .skip 4
+sh_indic_virama: .skip 4
+sh_indic_ra: .skip 4
+sh_indic_reph_mode: .skip 4
+sh_indic_base: .skip 4
+sh_indic_reph: .skip 4
+sh_indic_halant_gid: .skip 4
 sh_records: .skip SHAPE_MAX_GLYPHS*SH_RECORD
 sh_temporary: .skip SHAPE_MAX_GLYPHS*SH_RECORD
 sh_cps: .skip SHAPE_MAX_GLYPHS*4
@@ -511,3 +529,22 @@ sh_class:
 .include "shaping_seasia.inc"
 .include "shaping_hangul.inc"
 .section .note.GNU-stack,"",@progbits
+
+.section .text
+.globl font_shape_trim_scratch
+.hidden font_shape_trim_scratch
+# font_shape copies its result to the caller before returning. No public
+# result or persistent cache refers to these per-call shaping work arrays.
+font_shape_trim_scratch:
+    lea sh_records(%rip),%rdi
+    add $4095,%rdi
+    and $-4096,%rdi
+    lea sh_probe_backup+256*SH_RECORD(%rip),%rsi
+    and $-4096,%rsi
+    sub %rdi,%rsi
+    jbe 1f
+    mov $4,%edx
+    mov $28,%eax
+    syscall
+1:  xor %eax,%eax
+    ret

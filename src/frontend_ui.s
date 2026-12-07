@@ -780,9 +780,15 @@ frontend_search_count: .quad 0
 frontend_search_ordinal: .quad 0
 .section .bss
 .balign 16
+.pushsection .bss.hot,"aw",@nobits
+.balign 16
+.Lhot_ui_context_begin:
 .Lu_context: .skip 8
 .Lu_dirty_flag: .skip 4
 .Lu_query_len: .skip 4
+.Lhot_ui_context_end:
+.popsection
+.skip .Lhot_ui_context_end-.Lhot_ui_context_begin
 .Lu_query: .skip U_QUERY+1
 .balign 8
 .Lu_key_bypass: .skip 1

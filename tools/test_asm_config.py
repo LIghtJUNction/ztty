@@ -168,4 +168,94 @@ keybind=super+kp-add=font-increase
             p=pathlib.Path(d)/'large';p.write_bytes(b' '*1048577)
             self.assertLess(self.l.config_load(str(p).encode()),0)
 
+
+    def test_sparse_default_leaves_unused_plugin_pages_unresident(self):
+        # A fresh process avoids pages faulted by other tests inspecting the
+        # complete fixed-size ABI object. mincore itself does not touch them.
+        import sys
+        probe=r'''
+import ctypes as C
+import os
+import sys
+lib=C.CDLL(sys.argv[1])
+lib.setup()
+lib.config_parse.argtypes=[C.c_void_p,C.c_size_t]
+assert lib.config_parse(b"",0)==0
+assert lib.config_commit()==0
+page=os.sysconf("SC_PAGE_SIZE")
+libc=C.CDLL(None,use_errno=True)
+libc.mincore.argtypes=[C.c_void_p,C.c_size_t,C.c_void_p]
+for name in ("config_state","cfg_stage"):
+    base=C.addressof((C.c_ubyte*1).in_dll(lib,name))
+    start=(base+3216+page-1)&-page
+    end=(base+36368)&-page
+    assert end>start
+    resident=(C.c_ubyte*((end-start)//page))()
+    assert libc.mincore(start,end-start,resident)==0
+    assert not any(v&1 for v in resident),(name,list(resident))
+'''
+        result=subprocess.run([sys.executable,"-c",probe,
+                               str(pathlib.Path(self.temp.name)/"config.so")],
+                              capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_removing_plugins_clears_all_previous_slot_bytes(self):
+        empty=bytes(self.state)
+        long_path="/"+("a"*4095)
+        registrations="\n".join(f"text-plugin=p{i}={long_path}"for i in range(8))
+        self.assertEqual(self.parse(registrations),0)
+        self.assertEqual(self.l.config_plugin_count(),8)
+        self.assertEqual(self.parse("text-plugin=only=/tmp/new.so"),0)
+        self.assertEqual(self.l.config_plugin_count(),1)
+        self.assertEqual(bytes(self.state)[3216+4144:],bytes(36368-3216-4144))
+        self.assertEqual(self.parse(b""),0)
+        self.assertEqual(bytes(self.state),empty)
+
+    def test_empty_tables_after_binding_removal_and_failed_staging(self):
+        empty=bytes(self.state)
+        keys=[f'keybind={mod}f{n}=copy'for mod in ('ctrl+','shift+','alt+','super+')for n in range(1,36)]
+        self.assertEqual(self.parse('\n'.join(keys[:128])),0)
+        self.assertEqual(struct.unpack_from('<I',bytes(self.state),1140)[0],128)
+        self.assertEqual(self.parse('keybind=ctrl+x=paste'),0)
+        self.assertEqual(bytes(self.state)[1152+16:3200],bytes(3200-1152-16))
+        self.assertEqual(self.parse('text-plugin=only=/tmp/only.so'),0)
+        self.assertEqual(bytes(self.state)[1152:3200],bytes(3200-1152))
+        self.assertEqual(self.parse(b''),0)
+        self.assertEqual(bytes(self.state),empty)
+        for bad in ('keybind=ctrl+x=copy\nunknown=bad',
+                    'keybind=ctrl+x+y=copy','text-plugin=bad=relative.so'):
+            self.assertLess(self.parse(bad),0)
+            self.assertEqual(bytes(self.state),empty)
+            self.assertEqual(self.parse(b''),0)
+            self.assertEqual(bytes(self.state),empty)
+
+    def test_binding_commit_failure_preserves_previous_live_extent(self):
+        empty=bytes(self.state)
+        self.assertEqual(self.parse('keybind=ctrl+x=copy\ntext-plugin=p=/tmp/p.so'),0)
+        before=bytes(self.state);generation=self.u64('config_generation').value
+        self.assertEqual(self.parse(b'',commit=False),0)
+        self.u32('font_fail').value=1
+        self.assertLess(self.l.config_commit(),0)
+        self.assertEqual(bytes(self.state),before)
+        self.assertEqual(self.u64('config_generation').value,generation)
+        self.u32('font_fail').value=0
+        self.assertEqual(self.l.config_commit(),0)
+        self.assertEqual(bytes(self.state),empty)
+
+    def test_failed_plugin_staging_and_font_commit_preserve_live_extent(self):
+        registrations="\n".join(f"text-plugin=p{i}=/tmp/{i}.so"for i in range(8))
+        self.assertEqual(self.parse(registrations),0)
+        before=bytes(self.state)
+        generation=self.u64("config_generation").value
+        self.assertLess(self.parse("text-plugin=temp=/tmp/new.so\nunknown=invalid"),0)
+        self.assertEqual(bytes(self.state),before)
+        self.u32("font_fail").value=1
+        self.assertLess(self.parse("font=Missing:size=12"),0)
+        self.assertEqual(bytes(self.state),before)
+        self.assertEqual(self.u64("config_generation").value,generation)
+        self.u32("font_fail").value=0
+        self.assertEqual(self.parse("text-plugin=final=/tmp/final.so"),0)
+        self.assertEqual(self.l.config_plugin_count(),1)
+        self.assertEqual(bytes(self.state)[3216+4144:],bytes(36368-3216-4144))
+
 if __name__=='__main__':unittest.main()

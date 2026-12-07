@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+DEPS = ROOT / Path(os.environ.get("ZTTY_DEPS_DIR", ".asmr"))
 CORE = "terminal text_protocol grapheme reflow".split()
 GRAPHICS = "graphics graphics_scene graphics_sixel graphics_event graphics_paint graphics_io graphics_inspect graphics_animation graphics_query graphics_placeholder graphics_checkpoint".split()
 TEMP = []
@@ -47,10 +48,10 @@ test_xkb_key:
         if overrides and name in overrides:
             source = Path(overrides[name])
         obj=work/(source.stem+".o")
-        subprocess.run(["as", "--fatal-warnings", "-I.", "-Iinclude", "-I.asmr/include", str(source), "-o", str(obj)], cwd=ROOT, check=True, capture_output=True)
+        subprocess.run(["as", "--fatal-warnings", "-I.", "-Iinclude", "-I" + str(DEPS / "include"), str(source), "-o", str(obj)], cwd=ROOT, check=True, capture_output=True)
         objects.append(str(obj))
     output = work / "frontend.so"
-    subprocess.run([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-Wl,-Bsymbolic", *objects, str(adapter), str(bridge), "-Wl,--whole-archive", *[str(ROOT / ".asmr/lib" / ("lib"+n+".a")) for n in ("imagecodecs","compound-text","xkb-lite","sfnt","unicode")], "-Wl,--no-whole-archive", "-o", str(output)], cwd=ROOT, check=True, capture_output=True)
+    subprocess.run([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-Wl,-Bsymbolic", *objects, str(adapter), str(bridge), "-Wl,--whole-archive", *[str(DEPS / "lib" / ("lib"+n+".a")) for n in ("imagecodecs","compound-text","xkb-lite","sfnt","unicode")], "-Wl,--no-whole-archive", "-o", str(output)], cwd=ROOT, check=True, capture_output=True)
     lib=C.CDLL(str(output))
     lib.test_xkb_key.argtypes=[C.c_uint,C.c_void_p]
     lib.xkb_load.argtypes=[C.c_void_p,C.c_size_t]

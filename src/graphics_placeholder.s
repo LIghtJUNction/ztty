@@ -10,6 +10,7 @@
 gfx_placeholder_invalidate:
     incq gfx_text_revision(%rip)
     ret
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 gfx_placeholder_refresh:
     cmpl $0,gfx_virtual_seen(%rip)
     je .Lgph_fast
@@ -434,6 +435,7 @@ gfx_draw_virtual:
     pop %rbx
     ret
 
+.popsection # optional function placement
 .section .data
 gph_text_key: .quad -1
 gph_graphics_key: .quad -1
@@ -443,9 +445,15 @@ gph_cols_key: .long -1
 gph_rows_key: .long -1
 .section .bss
 .balign 16
+.pushsection .bss.hot,"aw",@nobits
+.balign 16
+.Lhot_placeholder_begin:
 gfx_text_revision: .skip 8
 gfx_virtual_seen: .skip 4
 gfx_placeholder_count: .skip 4
+.Lhot_placeholder_end:
+.popsection
+.skip .Lhot_placeholder_end-.Lhot_placeholder_begin
 gfx_placeholder_runs: .skip 262144
 gph_previous_valid: .skip 4
 gph_previous_color: .skip 4

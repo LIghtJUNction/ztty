@@ -11,16 +11,16 @@ dl = "https://github.com/asmrsh/compound-text/releases/download/v0.1.0/compound-
 cksum = "4ec35f752c6ac2b08e4ba176ac824c93aebbfd4c6e0d498b83ed5f11517ea90c"
 
 [pkg.xkb-lite]
-version = "0.1.1"
-dl = "https://github.com/asmrsh/xkb-lite/releases/download/v0.1.1/xkb-lite-0.1.1.tar.gz"
-cksum = "9c9e505a6dec1191928b38e3960d588a4241e953ab9d3d6ac324149d0b5926b1"
+version = "0.1.3"
+dl = "https://github.com/asmrsh/xkb-lite/releases/download/v0.1.3/xkb-lite-0.1.3.tar.gz"
+cksum = "f37cb7e5bf132473e5be427311dd368e0b7908d4c22dda31f08be14e9213bd58"
 
 [pkg.sfnt]
-version = "0.1.1"
-dl = "https://github.com/asmrsh/sfnt/releases/download/v0.1.1/sfnt-0.1.1.tar.gz"
-cksum = "de6a7f4fc91f51b9b781bbddf66b5786af39b63729572c8ccc2dead8f9280237"
+version = "0.1.3"
+dl = "https://github.com/asmrsh/sfnt/releases/download/v0.1.3/sfnt-0.1.3.tar.gz"
+cksum = "04829294d69aa33b9ed191b60cadbd4f6b6c29e879879e0dcfd131809ab0e51e"
 
 [pkg.unicode]
-version = "0.1.0"
-dl = "https://github.com/asmrsh/unicode/releases/download/v0.1.0/unicode-0.1.0.tar.gz"
-cksum = "e8df6ceea78a2b2e1bad35653371784efb8c39b167082ac1a018e87bd81636ea"
+version = "0.1.1"
+dl = "https://github.com/asmrsh/unicode/releases/download/v0.1.1/unicode-0.1.1.tar.gz"
+cksum = "6d52cf2c7d728f720b27279ad3f08202115c0c55f4e1c12410c07668644b7263"

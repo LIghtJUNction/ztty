@@ -120,7 +120,7 @@ session_terminal_frame_worker:
     mov $',',%edi
     call json_byte
 1:  mov %r14d,%edi
-    call term_row
+    call term_row_read
     mov %rax,%rdi
     mov term_cols(%rip),%esi
     mov %r12d,%edx

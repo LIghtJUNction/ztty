@@ -6,6 +6,7 @@
 .global session_reload_worker_command,session_reload_worker_gate,session_reload_broker_restored
 .global rl_proc_path,rl_open_pinned,rl_close_word
 
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 session_reload_cli:
     push %rbx
     push %r12
@@ -708,6 +709,7 @@ rl_worker_cleanup:
     pop %rbx
     ret
 
+.popsection # optional function placement
 session_reload_worker_gate:
     push %rbx
     push %r12

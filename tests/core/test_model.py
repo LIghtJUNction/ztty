@@ -81,7 +81,7 @@ class Model(unittest.TestCase):
         path = pathlib.Path(cls.temp.name)
         (path / "adapter.c").write_text(ADAPTER)
         sources = [ROOT/"src" / (name + ".s") for name in
-                   ("terminal", "text_protocol", "grapheme", "reflow", "checkpoint")]
+                   ("terminal", "text_protocol", "grapheme", "reflow", "checkpoint", "theme")]
         sources = [str(source) for source in sources if source.exists()]
         subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic", "-Wa,-I" + str(ROOT / "include"),
                         *sources, str(path / "adapter.c"), "-o", str(path / "model.so")], check=True)
@@ -90,6 +90,9 @@ class Model(unittest.TestCase):
         cls.lib.term_row.restype = C.c_void_p
         cls.lib.term_view_row.argtypes = [C.c_int]
         cls.lib.term_view_row.restype = C.c_void_p
+        cls.lib.term_retained_row.argtypes = [C.c_ulonglong]
+        cls.lib.term_retained_row.restype = C.c_void_p
+        cls.lib.term_apply_theme.argtypes = [C.c_uint, C.c_uint, C.c_void_p]
         cls.lib.term_link_uri.argtypes = [C.c_int]
         cls.lib.term_link_uri.restype = C.c_char_p
         cls.lib.term_cell_utf8.argtypes = [C.c_void_p, C.c_void_p, C.c_size_t]
@@ -578,6 +581,194 @@ class Model(unittest.TestCase):
                       "term_modes", "term_wrap", "term_alt_active", "term_keyboard_flags", "term_active_link")),
                 C.string_at(C.addressof((C.c_char * 256).in_dll(self.lib, "term_title"))))
 
+
+    def lazy_frame(self, alternate, columns=80, rows=24):
+        self.assertEqual(self.lib.term_init(columns, rows), 0)
+        if alternate:
+            self.feed("\33[?47h")
+        self.feed("A👩🏽‍💻Z")
+        return self.export_snapshot(True)
+
+    def screen_residency(self):
+        size = self.val("term_screen_bytes", C.c_size_t)
+        base = self.val("term_storage", C.c_void_p)
+        page = os.sysconf("SC_PAGESIZE")
+        count = (2 * size + page - 1) // page
+        vector = (C.c_ubyte * count)()
+        libc = C.CDLL(None, use_errno=True)
+        libc.mincore.argtypes = [C.c_void_p, C.c_size_t, C.c_void_p]
+        libc.mincore.restype = C.c_int
+        self.assertEqual(libc.mincore(base, 2 * size, vector), 0, C.get_errno())
+        return tuple(bool(value & 1) for value in vector)
+
+    def test_frame_inactive_screen_stays_unfaulted(self):
+        page = os.sysconf("SC_PAGESIZE")
+        for columns, rows in ((7, 3), (80, 24), (512, 256)):
+            for alternate in (0, 1):
+                with self.subTest(columns=columns, rows=rows, alternate=alternate):
+                    frame = self.lazy_frame(alternate, columns, rows)
+                    self.assertEqual(self.import_snapshot(frame, True), 0)
+                    self.assertEqual(self.val("term_lazy_screen"), 2 - alternate)
+                    size = columns * rows * 24
+                    first = alternate * size // page
+                    # Only row zero has content. Primary imports keep the
+                    # other rows implicit; alternate storage keeps its ABI.
+                    active_bytes = size if alternate else columns * 24
+                    end = (alternate * size + active_bytes + page - 1) // page
+                    expected = tuple(first <= index < end for index in
+                                     range((2 * size + page - 1) // page))
+                    self.assertEqual(self.screen_residency(), expected)
+                    self.lib.term_cluster_collect()
+                    self.assertEqual(self.screen_residency(), expected)
+                    self.assertEqual(self.export_snapshot(True), frame)
+                    self.assertEqual(self.screen_residency(), expected)
+                    self.assertEqual(self.val("term_lazy_screen"), 2 - alternate)
+
+    def test_frame_full_export_materializes_exact_canonical_blank(self):
+        old_colors = self.val("term_default_fg"), self.val("term_default_bg")
+        try:
+            self.lib.term_apply_theme(0x123456, 0x789ABC, None)
+            blank = struct.pack("<5IHBB", 32, 0, 0, 0x123456, 0x789ABC, 0, 1, 19)
+            for alternate in (0, 1):
+                with self.subTest(alternate=alternate):
+                    frame = self.lazy_frame(alternate)
+                    self.assertEqual(self.import_snapshot(frame, True), 0)
+                    # Current erase colors must not replace the import's blank.
+                    self.feed("\33[38;2;9;8;7;48;2;6;5;4m")
+                    full = self.export_snapshot()
+                    self.assertEqual(self.val("term_lazy_screen"), 0)
+                    # The old omitted half is materialized, but the
+                    # primary's implicit active rows are serialized by value.
+                    residency = self.screen_residency()
+                    page = os.sysconf("SC_PAGESIZE")
+                    size = 80 * 24 * 24
+                    first = (1 - alternate) * size // page
+                    end = ((2 - alternate) * size + page - 1) // page
+                    self.assertTrue(all(residency[first:end]))
+                    if not alternate:
+                        self.assertFalse(any(residency[(80 * 24 + page - 1) // page:first]))
+                    fixed = struct.unpack_from("<I", full, 20)[0]
+                    start = 128 + fixed + (1 - alternate) * size
+                    self.assertEqual(full[start:start + size], blank * (80 * 24))
+                    active = 128 + fixed + alternate * size
+                    frame_fixed = struct.unpack_from("<I", frame, 20)[0]
+                    self.assertEqual(full[active:active + size],
+                                     frame[128 + frame_fixed:128 + frame_fixed + size])
+                    self.assertEqual(self.import_snapshot(full), 0)
+                    self.assertEqual(self.val("term_lazy_screen"), 0)
+        finally:
+            self.lib.term_apply_theme(*old_colors, None)
+
+    def test_frame_lazy_alternate_modes_match_materialized_model(self):
+        for alternate in (0, 1):
+            frame = self.lazy_frame(alternate)
+            self.assertEqual(self.import_snapshot(frame, True), 0)
+            canonical = self.export_snapshot()
+            for mode in (47, 1047, 1049):
+                with self.subTest(alternate=alternate, mode=mode):
+                    edit = ("\33[31;44m\33[?" + str(mode) + "hALT\33[?" +
+                            str(mode) + "lMAIN\33[?" + str(mode) + "h")
+                    self.assertEqual(self.import_snapshot(canonical), 0)
+                    self.feed(edit)
+                    expected = self.export_snapshot()
+                    self.assertEqual(self.import_snapshot(frame, True), 0)
+                    self.feed(edit)
+                    self.assertEqual(self.val("term_lazy_screen"), 0)
+                    self.assertEqual(self.export_snapshot(), expected)
+
+    def test_frame_lazy_retained_primary_and_resize(self):
+        for alternate in (0, 1):
+            frame = self.lazy_frame(alternate)
+            self.assertEqual(self.import_snapshot(frame, True), 0)
+            primary = self.val("term_primary_line", C.c_ulonglong)
+            self.assertFalse(self.lib.term_retained_row(primary + 24))
+            self.assertEqual(self.val("term_lazy_screen"), 2 - alternate)
+            before = self.screen_residency()
+            address = self.lib.term_retained_row(primary)
+            self.assertTrue(address)
+            if alternate:
+                self.assertEqual(self.val("term_lazy_screen"), 0)
+                colors = self.val("term_default_fg"), self.val("term_default_bg")
+                blank = struct.pack("<5IHBB", 32, 0, 0, *colors, 0, 1, 19)
+                self.assertEqual(C.string_at(address, 80 * 24), blank * 80)
+            else:
+                self.assertEqual(self.val("term_lazy_screen"), 2)
+                self.assertEqual(self.screen_residency(), before)
+            canonical = self.export_snapshot()
+            for geometry in ((79, 23), (81, 25), (1, 1)):
+                with self.subTest(alternate=alternate, geometry=geometry):
+                    self.assertEqual(self.import_snapshot(canonical), 0)
+                    self.assertEqual(self.lib.term_resize(*geometry), 0)
+                    expected = self.export_snapshot()
+                    self.assertEqual(self.import_snapshot(frame, True), 0)
+                    self.assertEqual(self.lib.term_resize(*geometry), 0)
+                    self.assertEqual(self.val("term_lazy_screen"), 0)
+                    self.assertEqual(self.export_snapshot(), expected)
+
+    def test_frame_lazy_theme_and_reset_match_materialized_model(self):
+        old_colors = self.val("term_default_fg"), self.val("term_default_bg")
+        old_palette = tuple((C.c_uint * 16).in_dll(self.lib, "term_palette"))
+        palette = (C.c_uint * 16)(*(0x10203 * index for index in range(16)))
+        try:
+            for alternate in (0, 1):
+                frame = self.lazy_frame(alternate)
+                self.assertEqual(self.import_snapshot(frame, True), 0)
+                canonical = self.export_snapshot()
+                for operation in ("theme", "reset"):
+                    with self.subTest(alternate=alternate, operation=operation):
+                        results = []
+                        for data, is_frame in ((canonical, False), (frame, True)):
+                            self.assertEqual(self.import_snapshot(data, is_frame), 0)
+                            if operation == "theme":
+                                self.lib.term_apply_theme(0x102030, 0x405060, palette)
+                                self.assertEqual(tuple((C.c_uint * 16).in_dll(
+                                    self.lib, "term_palette")), tuple(palette))
+                            else:
+                                self.lib.term_reset()
+                            expected_lazy = 2 - alternate if is_frame and operation == "theme" else 0
+                            self.assertEqual(self.val("term_lazy_screen"), expected_lazy)
+                            results.append(self.export_snapshot())
+                        self.assertEqual(*results)
+        finally:
+            saved = (C.c_uint * 16)(*old_palette)
+            self.lib.term_apply_theme(*old_colors, saved)
+
+    def test_frame_lazy_model_owner_and_failed_import(self):
+        old_colors = self.val("term_default_fg"), self.val("term_default_bg")
+        try:
+            self.lib.term_apply_theme(0x112233, 0x445566, None)
+            first = self.lazy_frame(0)
+            self.lib.term_apply_theme(0x778899, 0xAABBCC, None)
+            second = self.lazy_frame(1)
+            self.assertEqual(self.import_snapshot(first, True), 0)
+            full = self.export_snapshot()
+            for frame, side, colors in (
+                    (first, 2, 0x44556600112233),
+                    (second, 1, 0xAABBCC00778899),
+                    (first, 2, 0x44556600112233),
+                    (second, 1, 0xAABBCC00778899)):
+                self.assertEqual(self.import_snapshot(frame, True), 0)
+                self.assertEqual(self.val("term_lazy_screen"), side)
+                self.assertEqual(self.val("term_lazy_colors", C.c_ulonglong), colors)
+                state = (self.visible_state(), self.val("term_storage", C.c_void_p),
+                         self.screen_residency())
+                self.setval("checkpoint_import_fail", 1)
+                self.assertLess(self.import_snapshot(full), 0)
+                self.setval("checkpoint_import_fail", 0)
+                corrupt = bytearray(first)
+                corrupt[88] ^= 1
+                self.assertLess(self.import_snapshot(corrupt, True), 0)
+                self.assertEqual(self.val("term_lazy_screen"), side)
+                self.assertEqual(self.val("term_lazy_colors", C.c_ulonglong), colors)
+                self.assertEqual((self.visible_state(), self.val("term_storage", C.c_void_p),
+                                  self.screen_residency()), state)
+            self.assertEqual(self.import_snapshot(full), 0)
+            self.assertEqual(self.val("term_lazy_screen"), 0)
+        finally:
+            self.setval("checkpoint_import_fail", 0)
+            self.lib.term_apply_theme(*old_colors, None)
+
+
     def test_frame_empty_pools_and_unused_link_after_complex_frame(self):
         for source, links in (("ASCII", 0), ("\33[4mASCII", 0),
                               ("ASCII\33[58:2::9:8:7m", 0),
@@ -865,6 +1056,594 @@ class Model(unittest.TestCase):
             palette[:] = original[2]
             self.lib.term_reset()
 
+    def test_model_generation_tracks_mutations_at_cold_entries(self):
+        epoch = lambda: self.val("term_model_generation", C.c_ulonglong)
+        palette = (C.c_uint * 16).in_dll(self.lib, "term_palette")
+        operations = (
+            ("feed", lambda: self.feed("A")),
+            ("reset", self.lib.term_reset),
+            ("init", lambda: self.lib.term_init(20, 4)),
+            ("resize", lambda: self.lib.term_resize(21, 4)),
+            ("alternate", lambda: self.lib.term_set_alt(1)),
+            ("primary", lambda: self.lib.term_set_alt(0)),
+            ("history limit", lambda: self.lib.term_history_rows(50)),
+            ("history clear", self.lib.term_clear_history),
+            ("viewport", lambda: self.lib.term_scroll_view(1)),
+            ("cell metrics", lambda: self.lib.term_set_cell_metrics(8, 16)),
+            ("theme", lambda: self.lib.term_apply_theme(0x123456, 0x654321, palette)),
+        )
+        for name, operation in operations:
+            with self.subTest(operation=name):
+                before = epoch()
+                operation()
+                self.assertGreater(epoch(), before)
+        self.feed(b"\xf0")
+        before = epoch()
+        self.lib.term_finish()
+        self.assertGreater(epoch(), before)
+        for frame in (False, True):
+            payload = self.export_snapshot(frame)
+            before = epoch()
+            self.assertEqual(self.import_snapshot(payload, frame), 0)
+            self.assertGreater(epoch(), before)
+
+    def test_model_generation_survives_failed_import_and_noop_operations(self):
+        epoch = lambda: self.val("term_model_generation", C.c_ulonglong)
+        payload = self.export_snapshot()
+        before = epoch()
+        self.setval("checkpoint_import_fail", 1)
+        try:
+            self.assertLess(self.import_snapshot(payload), 0)
+            self.assertEqual(epoch(), before)
+        finally:
+            self.setval("checkpoint_import_fail", 0)
+        self.assertLess(self.import_snapshot(b"invalid checkpoint"), 0)
+        self.assertEqual(epoch(), before)
+        self.assertEqual(self.lib.term_resize(20, 4), 0)
+        self.assertLess(self.lib.term_resize(0, 4), 0)
+        self.assertLess(self.lib.term_history_rows(100001), 0)
+        self.lib.term_set_cell_metrics(0, 16)
+        self.lib.term_set_alt(0)
+        self.lib.term_feed(b"", 0)
+        self.lib.term_finish()
+        self.lib.term_mark_all()
+        self.assertEqual(epoch(), before)
+
+    def test_materializing_lazy_blank_and_exports_preserve_generation(self):
+        frame = self.lazy_frame(False)
+        self.assertEqual(self.import_snapshot(frame, True), 0)
+        self.assertEqual(self.val("term_lazy_screen"), 2)
+        before = self.val("term_model_generation", C.c_ulonglong)
+        self.export_snapshot(True)
+        self.assertEqual(self.val("term_lazy_screen"), 2)
+        self.export_snapshot()
+        self.assertEqual(self.val("term_lazy_screen"), 0)
+        self.lib.term_cluster_collect()
+        self.assertEqual(self.val("term_model_generation", C.c_ulonglong), before)
+
+
+    @staticmethod
+    def protocol_bytes(lib):
+        start = C.addressof(C.c_ubyte.in_dll(lib, "term_protocol_bss_start"))
+        end = C.addressof(C.c_ubyte.in_dll(lib, "term_protocol_bss_end"))
+        return start, C.string_at(start, end - start)
+
+    def assert_protocol_reset_bytes(self, lib):
+        start, actual = self.protocol_bytes(lib)
+        expected = bytearray(len(actual))
+        tabs = C.addressof(C.c_ubyte.in_dll(lib, "term_tabs")) - start
+        for column in range(8, 512, 8):
+            expected[tabs + column] = 1
+        self.assertEqual(actual, expected)
+
+    def test_fresh_protocol_reset_and_empty_frames_keep_shell_pages_shared(self):
+        # A separate inode gives this dlopen its own fresh zero BSS. Bsymbolic
+        # binds its model globals locally, just like the production executable.
+        with tempfile.NamedTemporaryFile(dir=self.temp.name, suffix=".so") as copy:
+            copy.write((pathlib.Path(self.temp.name) / "model.so").read_bytes())
+            copy.flush()
+            fresh = C.CDLL(copy.name)
+        for name in ("term_frame_import", "term_checkpoint_export"):
+            getattr(fresh, name).argtypes = [C.c_int]
+            getattr(fresh, name).restype = C.c_long
+        self.assertEqual(fresh.term_init(80, 24), 0)
+        self.assert_protocol_reset_bytes(fresh)
+        records = C.addressof(C.c_ubyte.in_dll(fresh, "term_shell_records"))
+        page = os.sysconf("SC_PAGE_SIZE")
+        start = (records + page - 1) // page * page
+        end = (records + 12288) // page * page
+        pages = range(start, end, page)
+        self.assertGreaterEqual(len(pages), 2)
+        # The canonical frame also zeros the bounded protocol tail. Its final
+        # partial page is shared only with unused parser scratch in this DSO.
+        tail = records + 12288
+        protocol_end = C.addressof(C.c_ubyte.in_dll(fresh, "term_protocol_bss_end"))
+        tail_pages = range(tail // page * page,
+                           (protocol_end + page - 1) // page * page, page)
+        self.assertGreaterEqual(len(tail_pages), 2)
+        pages = tuple(dict.fromkeys((*pages, *tail_pages)))
+        try:
+            pagemap = open("/proc/self/pagemap", "rb", buffering=0)
+        except (FileNotFoundError, PermissionError) as error:
+            self.skipTest(f"page ownership counters unavailable: {error}")
+        with pagemap:
+            def assert_unwritten():
+                # Present alone also counts the shared kernel zero page. The
+                # exclusive bit distinguishes privately written anonymous pages.
+                for address in pages:
+                    entry, = struct.unpack("<Q", os.pread(pagemap.fileno(), 8,
+                                                         address // page * 8))
+                    self.assertFalse(entry & (1 << 56), hex(address))
+            assert_unwritten()
+            self.feed("ASCII 中👩🏽‍💻")
+            frame = self.export_snapshot(True)
+            for _ in range(3):
+                with tempfile.TemporaryFile() as file:
+                    file.write(frame)
+                    file.flush()
+                    file.seek(0)
+                    self.assertEqual(fresh.term_frame_import(file.fileno()), 0)
+                self.assertEqual(C.c_uint.in_dll(fresh, "term_shell_records_dirty").value, 0)
+                self.assertEqual(C.string_at(records, 12288), b"\0" * 12288)
+                assert_unwritten()
+        # Every reset still produces the exact full canonical BSS byte pattern.
+        fresh.term_reset()
+        self.assert_protocol_reset_bytes(fresh)
+
+    def test_protocol_tail_full_and_noncanonical_frames_preserve_all_bytes(self):
+        self.feed("protocol tail")
+        canonical = self.export_snapshot(True)
+        start = C.addressof(C.c_ubyte.in_dll(self.lib, "term_shell_records")) + 12288
+        end = C.addressof(C.c_ubyte.in_dll(self.lib, "term_protocol_bss_end"))
+        size = end - start
+        self.assertEqual(size % 16, 8)  # The final qword cannot use a 16-byte store.
+        outside = C.string_at(end, 16)
+        canary = bytes(range(201, 217))
+        try:
+            C.memmove(end, canary, len(canary))
+            for seed in (71, 2903):
+                expected = random.Random(seed).randbytes(size)
+                C.memmove(start, expected, size)
+                snapshot = self.export_snapshot()
+                self.assertEqual(snapshot.count(expected), 1)
+                offset = snapshot.index(expected)
+                self.assertLessEqual(offset + size,
+                                     128 + struct.unpack_from("<I", snapshot, 20)[0])
+                C.memset(start, 0, size)
+                self.assertEqual(self.import_snapshot(snapshot), 0)
+                self.assertEqual(C.string_at(start, size), expected)
+                self.assertEqual(self.export_snapshot(), snapshot)
+                self.assertEqual(C.string_at(end, len(canary)), canary)
+
+                # Old accepted frames can carry noncanonical opaque bytes.
+                # Import retains them; a subsequent full checkpoint does too.
+                frame = bytearray(canonical)
+                frame[offset:offset + size] = expected
+                self.assertEqual(self.import_snapshot(self.snapshot_rehash(frame), True), 0)
+                self.assertEqual(C.string_at(start, size), expected)
+                self.assertEqual(self.export_snapshot()[offset:offset + size], expected)
+                self.assertEqual(C.string_at(end, len(canary)), canary)
+                self.assertEqual(self.import_snapshot(canonical, True), 0)
+                self.assertEqual(C.string_at(start, size), bytes(size))
+                self.assertEqual(C.string_at(end, len(canary)), canary)
+        finally:
+            C.memmove(end, outside, len(outside))
+
+    def test_protocol_tail_failed_import_leaves_full_model_unchanged(self):
+        self.feed("retained model")
+        frame, snapshot = self.export_snapshot(True), self.export_snapshot()
+        start = C.addressof(C.c_ubyte.in_dll(self.lib, "term_shell_records")) + 12288
+        end = C.addressof(C.c_ubyte.in_dll(self.lib, "term_protocol_bss_end"))
+        expected = random.Random(119).randbytes(end - start)
+        C.memmove(start, expected, len(expected))
+        unchanged = self.export_snapshot()
+        identity = (self.val("term_storage", C.c_void_p),
+                    self.val("term_model_generation", C.c_ulonglong))
+        bad = bytearray(frame)
+        bad[88] ^= 1
+        for data in (bad, frame[:-23]):
+            self.assertLess(self.import_snapshot(data, True), 0)
+            self.assertEqual(self.export_snapshot(), unchanged)
+            self.assertEqual((self.val("term_storage", C.c_void_p),
+                              self.val("term_model_generation", C.c_ulonglong)), identity)
+        self.setval("checkpoint_import_fail", 1)
+        try:
+            self.assertEqual(self.import_snapshot(snapshot), -5)
+            self.assertEqual(C.string_at(start, len(expected)), expected)
+            self.assertEqual(self.export_snapshot(), unchanged)
+            self.assertEqual((self.val("term_storage", C.c_void_p),
+                              self.val("term_model_generation", C.c_ulonglong)), identity)
+        finally:
+            self.setval("checkpoint_import_fail", 0)
+
+    def test_full_checkpoint_retains_unused_shell_opaque_tail_then_reset_clears(self):
+        records = (C.c_ubyte * 12288).in_dll(self.lib, "term_shell_records")
+        marker = b"opaque-tail!"
+        records[-12:] = marker
+        snapshot = self.export_snapshot()
+        self.lib.term_reset()
+        self.assertEqual(bytes(records), b"\0" * 12288)
+        self.assertEqual(self.import_snapshot(snapshot), 0)
+        self.assertEqual(self.val("term_shell_count"), 0)
+        self.assertEqual(self.val("term_shell_records_dirty"), 1)
+        self.assertEqual(bytes(records[-12:]), marker)
+        self.assertEqual(self.export_snapshot(), snapshot)
+        self.lib.term_reset()
+        self.assertEqual(self.val("term_shell_records_dirty"), 0)
+        self.assert_protocol_reset_bytes(self.lib)
+
+    def test_noncanonical_frame_shell_bytes_and_existing_record_events(self):
+        frame = self.export_snapshot(True)
+        records = (C.c_ubyte * 12288).in_dll(self.lib, "term_shell_records")
+        marker = b"opaque-tail!"
+        records[-12:] = marker
+        full = self.export_snapshot()
+        self.assertEqual(full.count(marker), 1)
+        offset = full.index(marker)
+        self.assertLess(offset, 128 + struct.unpack_from("<I", full, 20)[0])
+        self.lib.term_reset()
+        noncanonical = bytearray(frame)
+        noncanonical[offset:offset + len(marker)] = marker
+        self.assertEqual(self.import_snapshot(self.snapshot_rehash(noncanonical), True), 0)
+        self.assertEqual(bytes(records[-12:]), marker)
+        self.assertEqual(self.val("term_shell_records_dirty"), 1)
+        self.assertEqual(self.import_snapshot(frame, True), 0)
+        self.assertEqual(bytes(records), b"\0" * 12288)
+        self.assertEqual(self.val("term_shell_records_dirty"), 0)
+
+        # Older accepted frames may have a nonzero shell_count with zero record
+        # bytes. OSC133 B/C/D can then update an existing record without creating
+        # a slot, so those event paths must also mark the table as written.
+        before = self.export_snapshot()
+        self.setval("term_shell_count", 1)
+        self.setval("term_shell_phase", 1)
+        after = self.export_snapshot()
+        self.setval("term_shell_count", 0)
+        self.setval("term_shell_phase", 0)
+        fixed_end = 128 + struct.unpack_from("<I", before, 20)[0]
+        changed = [i for i in range(128, fixed_end) if before[i] != after[i]]
+        self.assertEqual(len(changed), 2)
+        legacy = bytearray(frame)
+        for offset in changed:
+            legacy[offset] = 1
+        self.assertEqual(self.import_snapshot(self.snapshot_rehash(legacy), True), 0)
+        self.assertEqual(self.val("term_shell_records_dirty"), 0)
+        self.feed("\33]133;B\7")
+        self.assertEqual(self.val("term_shell_records_dirty"), 1)
+        self.assertTrue(any(records))
+        self.assertEqual(self.import_snapshot(frame, True), 0)
+        self.assertEqual(self.val("term_shell_records_dirty"), 0)
+        self.assertEqual(bytes(records), b"\0" * 12288)
+
+    def test_failed_import_preserves_shell_bytes_and_clean_ownership(self):
+        frame = self.export_snapshot(True)
+        snapshot = self.export_snapshot()
+        bad = bytearray(frame)
+        bad[88] ^= 1
+        records = (C.c_ubyte * 12288).in_dll(self.lib, "term_shell_records")
+        for dirty in (False, True):
+            with self.subTest(dirty=dirty):
+                self.assertEqual(self.import_snapshot(frame, True), 0)
+                if dirty:
+                    self.feed("\33]133;A\7$ \33]133;B\7")
+                expected = bytes(records), self.val("term_shell_records_dirty")
+                self.assertLess(self.import_snapshot(bad, True), 0)
+                self.assertEqual((bytes(records), self.val("term_shell_records_dirty")), expected)
+                self.setval("checkpoint_import_fail", 1)
+                try:
+                    self.assertLess(self.import_snapshot(snapshot), 0)
+                    self.assertEqual((bytes(records), self.val("term_shell_records_dirty")), expected)
+                finally:
+                    self.setval("checkpoint_import_fail", 0)
+
+
+
+
+    def test_primary_dense_region_after_reset_and_import(self):
+        self.lib.term_init(80, 24)
+        self.feed("\33[12;1Hsentinel")
+        frame, full = self.export_snapshot(True), self.export_snapshot()
+        for replace in ("reset", "frame", "full"):
+            with self.subTest(replace=replace):
+                self.lib.term_init(80, 24)
+                self.feed("old storage")
+                self.lib.term_primary_materialize()
+                self.assertEqual(self.val("term_primary_dense"), 1)
+                if replace == "reset":
+                    self.lib.term_reset()
+                    self.feed("\33[12;1Hsentinel")
+                else:
+                    self.assertEqual(self.import_snapshot(frame if replace == "frame" else full,
+                                                          replace == "frame"), 0)
+                self.assertEqual(self.val("term_primary_dense"), 0)
+                self.assertEqual(self.primary_mask(), 1 << 11)
+                # The first region move must copy implicit blanks before its
+                # raw memmove, or a row moved into an unowned slot disappears.
+                self.feed("\33[3;20r\33[20;1H\n")
+                self.assertTrue(self.text(10).startswith("sentinel"))
+                self.assertEqual(self.val("term_primary_dense"), 1)
+                self.feed("\33[4;1H\33[M")
+                self.assertTrue(self.text(9).startswith("sentinel"))
+                epoch = self.val("term_model_generation", C.c_ulonglong)
+                before = self.export_snapshot()
+                for _ in range(5):
+                    self.lib.term_primary_materialize()
+                self.assertEqual(self.val("term_model_generation", C.c_ulonglong), epoch)
+                self.assertEqual(self.export_snapshot(), before)
+
+    def test_primary_dense_geometry_theme_alt_and_failed_import(self):
+        self.lib.term_init(17, 9)
+        self.feed("incoming👩🏽‍💻")
+        incoming = self.export_snapshot()
+        self.lib.term_init(80, 24)
+        self.feed("keep")
+        self.lib.term_primary_materialize()
+        before = self.primary_storage_state()
+        self.setval("checkpoint_import_fail", 1)
+        try:
+            self.assertLess(self.import_snapshot(incoming), 0)
+        finally:
+            self.setval("checkpoint_import_fail", 0)
+        self.assertEqual(self.val("term_primary_dense"), 1)
+        self.assertEqual(self.primary_storage_state(), before)
+        self.assertEqual(self.import_snapshot(incoming), 0)
+        self.assertEqual(self.val("term_primary_dense"), 0)
+        self.assertEqual(self.lib.term_resize(18, 10), 0)
+        self.assertEqual(self.val("term_primary_dense"), 1)
+        self.lib.term_apply_theme(0x123456, 0x789ABC, None)
+        self.feed("\33[?47hALT\33[?47l")
+        self.assertEqual(self.val("term_primary_dense"), 1)
+        self.assertTrue(self.text(0).startswith("incoming"))
+        self.lib.term_reset()
+        self.assertEqual(self.val("term_primary_dense"), 0)
+        self.assertEqual(self.primary_mask(), 0)
+
+    def primary_mask(self):
+        flags = bytes((C.c_ubyte * 256).in_dll(self.lib, "term_primary_rows"))
+        self.assertTrue(all(value in (0, 1) for value in flags))
+        return sum(1 << row for row, value in enumerate(flags) if value)
+
+    def primary_read(self, y):
+        self.lib.term_row_read.argtypes = [C.c_uint]
+        self.lib.term_row_read.restype = C.c_void_p
+        return C.string_at(self.lib.term_row_read(y), self.val("term_cols") * 24)
+
+    def primary_storage_state(self):
+        cols, rows = self.val("term_cols"), self.val("term_rows")
+        return (self.primary_mask(),
+                bytes((C.c_ubyte * (cols * 24)).in_dll(self.lib, "term_primary_blank")),
+                self.val("term_storage", C.c_void_p),
+                self.val("term_model_generation", C.c_ulonglong),
+                cols, rows, self.val("term_default_fg"), self.val("term_default_bg"),
+                tuple(self.primary_read(y) for y in range(rows)))
+
+    def test_primary_sparse_initial_rows_readers_and_frame_import(self):
+        # A fresh image avoids an earlier test's resident allocation/reflow.
+        original = self.lib
+        with tempfile.NamedTemporaryFile(dir=self.temp.name, suffix=".so") as copy:
+            copy.write((pathlib.Path(self.temp.name) / "model.so").read_bytes())
+            copy.flush()
+            fresh = C.CDLL(copy.name)
+        for name in ("term_frame_export", "term_frame_import", "term_checkpoint_export"):
+            getattr(fresh, name).argtypes = [C.c_int]
+            getattr(fresh, name).restype = C.c_long
+        fresh.term_apply_theme.argtypes = [C.c_uint, C.c_uint, C.c_void_p]
+        self.lib = fresh
+        try:
+            self.assertEqual(fresh.term_init(80, 24), 0)
+            self.assertEqual(self.primary_mask(), 0)
+            self.feed("one\r\ntwo\r\nthree")
+            self.assertEqual(self.primary_mask(), 7)
+            before = self.screen_residency()
+            page = os.sysconf("SC_PAGESIZE")
+            # Exclude the page shared with the unchanged alternate allocation.
+            self.assertFalse(any(before[(3 * 80 * 24 + page - 1) // page:(80 * 24 * 24) // page]))
+            epoch = self.val("term_model_generation", C.c_ulonglong)
+            for y in range(24):
+                self.primary_read(y)
+            self.lib.term_cluster_collect()
+            frame = self.export_snapshot(True)
+            self.export_snapshot()
+            self.assertEqual(self.primary_mask(), 7)
+            self.assertEqual(self.screen_residency(), before)
+            self.assertEqual(self.val("term_model_generation", C.c_ulonglong), epoch)
+            fresh.term_apply_theme(0x123456, 0x654321, None)
+            blank = struct.pack("<5IHBB", 32, 0, 0, 0x123456, 0x654321, 0, 1, 19)
+            self.assertEqual(self.primary_read(20), blank * 80)
+            self.assertEqual(self.primary_mask(), 7)
+            self.assertEqual(self.screen_residency(), before)
+            self.assertEqual(self.import_snapshot(frame, True), 0)
+            self.assertEqual(self.primary_mask(), 7)
+            imported = self.screen_residency()
+            self.assertEqual(sum(imported), (3 * 80 * 24 + page - 1) // page)
+            self.assertEqual(self.export_snapshot(True), frame)
+            self.assertEqual(self.screen_residency(), imported)
+            # Default erases must retain sparse backing and normal metadata.
+            self.feed("\33[20;1H\33[2K")
+            self.assertEqual(self.primary_mask(), 7)
+        finally:
+            self.lib = original
+
+    def test_primary_sparse_first_write_and_exact_blank_provenance(self):
+        self.lib.term_init(80, 24)
+        default = self.val("term_default_fg"), self.val("term_default_bg")
+        blank = struct.pack("<5IHBB", 32, 0, 0, *default, 0, 1, 19)
+        self.feed("\33[18;9H\33[38;2;1;2;3;48;2;4;5;6mX")
+        row = self.primary_read(17)
+        self.assertEqual(row[:8 * 24], blank * 8)
+        self.assertEqual(row[9 * 24:], blank * 71)
+        self.assertEqual(struct.unpack("<5IHBB", row[8 * 24:9 * 24])[3:5], (0x010203, 0x040506))
+        self.assertEqual(self.primary_mask(), 1 << 17)
+        # A legal all-zero wide tail remains a tail, never an implicit blank.
+        self.feed("\33[21;1H\33[38;2;0;0;0;48;2;0;0;0m界")
+        self.assertEqual(self.primary_read(20)[24:48], bytes(24))
+        # Literal RGB equal to the theme must retain source=literal on import.
+        fg, bg = default
+        self.feed(f"\33[23;1H\33[38;2;{fg >> 16};{fg >> 8 & 255};{fg & 255};"
+                  f"48;2;{bg >> 16};{bg >> 8 & 255};{bg & 255}m\33[2K")
+        expected = tuple(self.primary_read(y) for y in range(24))
+        frame = self.export_snapshot(True)
+        self.assertEqual(self.import_snapshot(frame, True), 0)
+        self.assertEqual(self.primary_mask(), (1 << 17) | (1 << 20) | (1 << 22))
+        self.assertEqual(tuple(self.primary_read(y) for y in range(24)), expected)
+        self.assertEqual(self.export_snapshot(True), frame)
+
+    def test_primary_sparse_import_failure_keeps_owner_and_template(self):
+        old_colors = self.val("term_default_fg"), self.val("term_default_bg")
+        try:
+            self.lib.term_init(80, 24)
+            self.lib.term_apply_theme(0x112233, 0x445566, None)
+            self.feed("first\r\nsecond\r\nthird")
+            first = self.export_snapshot(True)
+            self.lib.term_init(17, 9)
+            self.lib.term_apply_theme(0x778899, 0xAABBCC, None)
+            self.feed("next")
+            second = self.export_snapshot()
+            self.assertEqual(self.import_snapshot(first, True), 0)
+            self.assertEqual(self.primary_mask(), 7)
+            expected = self.primary_storage_state()
+            self.setval("checkpoint_import_fail", 1)
+            self.assertLess(self.import_snapshot(second), 0)
+            self.setval("checkpoint_import_fail", 0)
+            self.assertEqual(self.primary_storage_state(), expected)
+            corrupt = bytearray(first)
+            corrupt[88] ^= 1
+            for data, frame in ((corrupt, True), (second[:-13], False)):
+                self.assertLess(self.import_snapshot(data, frame), 0)
+                self.assertEqual(self.primary_storage_state(), expected)
+            self.assertEqual(self.import_snapshot(second), 0)
+            self.assertEqual(self.primary_mask(), 1)
+            blank = struct.pack("<5IHBB", 32, 0, 0, 0x778899, 0xAABBCC, 0, 1, 19)
+            self.assertEqual(self.primary_read(8), blank * 17)
+            expected = self.primary_storage_state()
+            self.assertLess(self.import_snapshot(corrupt, True), 0)
+            self.assertEqual(self.primary_storage_state(), expected)
+            self.assertEqual(self.export_snapshot(), second)
+        finally:
+            self.setval("checkpoint_import_fail", 0)
+            self.lib.term_apply_theme(*old_colors, None)
+
+
+
+    def test_worker_initial_blank_advice_keeps_both_screen_capacity(self):
+        page = os.sysconf("SC_PAGESIZE")
+        for columns, rows in ((1, 1), (7, 3), (80, 24), (512, 256)):
+            with self.subTest(geometry=(columns, rows)):
+                self.assertEqual(self.lib.term_init(columns, rows), 0)
+                self.assertEqual(self.primary_mask(), 0)
+                # The actual worker calls this after its first theme, before
+                # any PTY input. Its second attach theme must stay sparse too.
+                self.lib.term_apply_theme(0x123456, 0x789ABC, None)
+                full = self.export_snapshot()
+                frame = self.export_snapshot(True)
+                base = self.val("term_storage", C.c_void_p)
+                size = self.val("term_screen_bytes", C.c_size_t)
+                epoch = self.val("term_model_generation", C.c_ulonglong)
+                self.assertEqual(self.lib.term_defer_initial_alternate(), 0)
+                self.assertEqual(self.val("term_storage", C.c_void_p), base)
+                self.assertEqual(size, columns * rows * 24)
+                self.assertEqual(len(self.screen_residency()), (2 * size + page - 1) // page)
+                self.assertFalse(any(self.screen_residency()))
+                self.assertEqual(self.val("term_lazy_screen"), 2)
+                self.assertEqual(self.val("term_lazy_colors", C.c_ulonglong), 0x789ABC00123456)
+                self.assertEqual(self.val("term_model_generation", C.c_ulonglong), epoch)
+                self.assertEqual(self.export_snapshot(True), frame)
+                self.lib.term_cluster_collect()
+                self.assertEqual(self.lib.term_resize(columns, rows), 0)
+                self.assertFalse(any(self.screen_residency()))
+                self.lib.term_apply_theme(0x123456, 0x789ABC, None)
+                self.assertEqual(self.val("term_lazy_screen"), 2)
+                self.assertFalse(any(self.screen_residency()))
+                self.assertEqual(self.export_snapshot(), full)
+
+    def test_worker_initial_advice_guards_and_real_failure(self):
+        self.lib.term_init(80, 24)
+        self.feed("primary")
+        before = self.primary_storage_state(), self.screen_residency(), self.export_snapshot(True)
+        self.lib.term_defer_initial_alternate()
+        self.assertEqual(self.val("term_lazy_screen"), 0)
+        self.assertEqual((self.primary_storage_state(), self.screen_residency(),
+                          self.export_snapshot(True)), before)
+        self.lib.term_init(80, 24)
+        self.feed("\33[?47hALT")
+        before = self.export_snapshot(True), self.screen_residency()
+        self.lib.term_defer_initial_alternate()
+        self.assertEqual((self.export_snapshot(True), self.screen_residency()), before)
+        self.assertEqual(self.val("term_lazy_screen"), 0)
+        self.lib.term_init(80, 24)
+        expected = self.export_snapshot()
+        base = self.val("term_storage", C.c_void_p)
+        length = self.val("term_screen_bytes", C.c_size_t) * 2
+        libc = C.CDLL(None, use_errno=True)
+        for name in ("mlock", "munlock"):
+            getattr(libc, name).argtypes = [C.c_void_p, C.c_size_t]
+            getattr(libc, name).restype = C.c_int
+        # Linux rejects MADV_DONTNEED on VM_LOCKED ranges. Exercise the real
+        # production syscall's failure without rewriting any assembly.
+        if libc.mlock(base, length):
+            self.skipTest(f"mlock unavailable for advice failure injection: errno {C.get_errno()}")
+        try:
+            before = self.screen_residency()
+            self.assertEqual(self.lib.term_defer_initial_alternate(), 0)
+            self.assertEqual(self.screen_residency(), before)
+            self.assertEqual(self.val("term_lazy_screen"), 2)
+        finally:
+            self.assertEqual(libc.munlock(base, length), 0)
+        self.assertEqual(self.export_snapshot(), expected)
+
+    def test_worker_deferred_theme_alt_resize_and_reset_match_eager(self):
+        self.lib.term_init(80, 24)
+        self.lib.term_apply_theme(0x102030, 0x405060, None)
+        canonical = self.export_snapshot()
+        palette = (C.c_uint * 16)(*(0x10203 * index for index in range(16)))
+        scenarios = (
+            ("write",), ("write", "theme"), ("theme", "write", "theme"),
+            ("write", "alt47", "theme", "main47"),
+            ("theme", "alt1047", "write", "main1047"),
+            ("write", "alt1049", "theme", "write", "main1049"),
+            ("write", "resize", "theme"), ("write", "reset", "theme"),
+        )
+        for operations in scenarios:
+            with self.subTest(operations=operations):
+                results = []
+                for defer in (False, True):
+                    self.assertEqual(self.import_snapshot(canonical), 0)
+                    if defer:
+                        self.lib.term_defer_initial_alternate()
+                        self.assertFalse(any(self.screen_residency()))
+                    for operation in operations:
+                        if operation == "write":
+                            self.feed("text\r\n\33[38;2;1;2;3m👩🏽‍💻\33]8;;https://example.test\33\\L\33]8;;\33\\")
+                        elif operation == "theme":
+                            self.lib.term_apply_theme(0xA1B2C3, 0xD4E5F6, palette)
+                        elif operation == "resize":
+                            self.assertEqual(self.lib.term_resize(79, 23), 0)
+                        elif operation == "reset":
+                            self.lib.term_reset()
+                        elif operation.startswith("alt"):
+                            self.feed("\33[?" + operation[3:] + "h")
+                        elif operation.startswith("main"):
+                            self.feed("\33[?" + operation[4:] + "l")
+                    self.lib.term_cluster_collect()
+                    results.append((self.export_snapshot(True), self.export_snapshot()))
+                self.assertEqual(*results)
+
+    def test_worker_deferred_failed_import_keeps_primary_and_lazy_state(self):
+        self.lib.term_init(17, 9)
+        self.feed("incoming👩🏽‍💻")
+        incoming = self.export_snapshot()
+        self.lib.term_init(80, 24)
+        self.lib.term_apply_theme(0x778899, 0xAABBCC, None)
+        self.lib.term_defer_initial_alternate()
+        before = (self.primary_storage_state(), self.screen_residency(),
+                  self.val("term_lazy_screen"), self.val("term_lazy_colors", C.c_ulonglong))
+        self.setval("checkpoint_import_fail", 1)
+        try:
+            self.assertLess(self.import_snapshot(incoming), 0)
+        finally:
+            self.setval("checkpoint_import_fail", 0)
+        self.assertEqual((self.primary_storage_state(), self.screen_residency(),
+                          self.val("term_lazy_screen"), self.val("term_lazy_colors", C.c_ulonglong)), before)
 
 if __name__ == "__main__":
     unittest.main()

@@ -48,6 +48,10 @@ term_shell_next_id: .quad 0
 term_primary_line: .quad 0
 term_protocol_data_end:
 .set term_protocol_data_size, .-term_protocol_data_start
+# Physical byte ownership, outside the versioned protocol record. Zero means
+# every shell-record byte is zero, including unused records and reserved tails.
+.global term_shell_records_dirty
+term_shell_records_dirty: .long 0
 
 .section .bss
 .balign 16
@@ -89,6 +93,7 @@ term_set_cell_metrics:
     ja .Lmetrics_done
     cmpl $65535, %esi
     ja .Lmetrics_done
+    incq term_model_generation(%rip)
     movl %edi, term_cell_width(%rip)
     movl %esi, term_cell_height(%rip)
 .Lmetrics_done:
@@ -122,10 +127,24 @@ term_protocol_reset:
     movl $0, term_shell_count(%rip)
     movl $0, term_shell_first(%rip)
     movq $0, term_primary_line(%rip)
+    # Fresh BSS is already canonical zero. Read it without allocating private
+    # pages; after initialization the default tabs stop this scan immediately.
+    xorl %eax, %eax
+    cmpq $0, term_tabs+8(%rip)
+    jne .Lprotocol_reset_clear
+    leaq term_protocol_bss_start(%rip), %rdi
+    movl $((term_protocol_bss_end-term_protocol_bss_start)/8), %ecx
+    repe scasq
+    jne .Lprotocol_reset_clear
+    movl $((term_protocol_bss_end-term_protocol_bss_start) & 7), %ecx
+    repe scasb
+    je .Lprotocol_reset_tabs
+.Lprotocol_reset_clear:
     leaq term_protocol_bss_start(%rip), %rdi
     movl $(term_protocol_bss_end-term_protocol_bss_start), %ecx
-    xorl %eax, %eax
     rep stosb
+.Lprotocol_reset_tabs:
+    movl $0, term_shell_records_dirty(%rip)
     leaq term_tabs(%rip), %rdx
     movl $8, %eax
 .Lreset_tab_loop:
@@ -1686,6 +1705,9 @@ term_shell_mark:
     cmpb $';', 1(%rdi)
     jne .Lshell_mark_return
 .Lshell_mark_valid:
+    # A valid OSC133 event may update an existing imported record as well as
+    # create one. No per-cell bookkeeping is needed for this whole-table flag.
+    movl $1, term_shell_records_dirty(%rip)
     pushq %rbx
     pushq %r12
     pushq %r13

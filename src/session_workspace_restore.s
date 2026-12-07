@@ -18,6 +18,7 @@ session_workspace_restore:
     push %r13
     push %r14
     push %r15
+    call session_workspace_model_forget
     xor %esi,%esi
     call workspace_snapshot_validate
     test %eax,%eax

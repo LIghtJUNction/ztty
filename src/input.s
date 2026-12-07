@@ -650,17 +650,7 @@ frontend_action: .long 0
 frontend_action_arg: .long 0
 .section .bss
 .balign 16
-.Li_output: .skip 8
-.Li_capacity: .skip 8
-.Li_position: .skip 8
-.Li_length: .skip 4
-.Li_code: .skip 4
-.Li_final: .skip 4
-.Li_function: .skip 4
-.Li_dead: .skip 4
-.Li_dead_space: .skip 4
-.Li_buffer: .skip 128
-.Li_digits: .skip 16
+    .skip 192 # Complete state span lives in .bss.hot_extra.
 .section .note.GNU-stack,"",@progbits
 
 # The native view installs this callback to route owner/epoch-checked OSC52
@@ -733,3 +723,22 @@ frontend_pointer:
 frontend_pointer_hook: .quad 0
 frontend_pointer_x: .long 0
 frontend_pointer_y: .long 0
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_extra_input_begin:
+.Li_output: .skip 8
+.Li_capacity: .skip 8
+.Li_position: .skip 8
+.Li_length: .skip 4
+.Li_code: .skip 4
+.Li_final: .skip 4
+.Li_function: .skip 4
+.Li_dead: .skip 4
+.Li_dead_space: .skip 4
+.Li_buffer: .skip 128
+.Li_digits: .skip 16
+.Lhot_extra_input_end:
+.if .Lhot_extra_input_end-.Lhot_extra_input_begin != 192
+.error "hot input span changed"
+.endif

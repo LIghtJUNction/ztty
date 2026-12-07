@@ -366,6 +366,8 @@ session_view_release:
 session_view_frame:
     push %rbx
     push %r12
+    push %r13
+    call session_workspace_model_forget
     call session_view_lock
     test %eax,%eax
     js .Lvf_return
@@ -404,6 +406,17 @@ session_view_frame:
     call term_frame_import
     test %eax,%eax
     js .Lvf_close_error
+    cmpl $0,session_workspace_model+W_ENABLED(%rip)
+    je 12f
+    mov %r12d,%edi
+    xor %esi,%esi
+    mov $1,%edx
+    mov $8,%eax
+    syscall
+    test %rax,%rax
+    js .Lvf_close_error
+    mov %rax,%r13
+12:
     testl $VF_TERMINAL,session_view_state+V_FLAGS(%rip)
     jne 3f
     lea graphics_frame_read(%rip),%rax
@@ -428,6 +441,8 @@ session_view_frame:
     call session_workspace_store_frame
     test %eax,%eax
     js .Lvf_close_error
+    mov %r13,%rdi
+    call session_workspace_model_bind
 31:
     mov %r12d,%edi
     mov $3,%eax
@@ -440,11 +455,13 @@ session_view_frame:
     mov $3,%eax
     syscall
 .Lvf_unlock_error:
+    call session_workspace_model_forget
     movl $0,session_view_state+V_VALID(%rip)
     movq $0,session_view_state+V_LASTGFX(%rip)
     call session_view_unlock
     mov $-5,%eax
 .Lvf_return:
+    pop %r13
     pop %r12
     pop %rbx
     ret
@@ -500,10 +517,19 @@ session_open_proc_fd:
 .section .bss
 .balign 8
 session_view_selector: .skip 4096
-session_view_actor: .skip 129
-.Lvc_created: .skip 4
-.Lvc_old_owner_pid: .skip 4
+    .skip 137 # Complete state span lives in .bss.hot_extra.
 .Lvc_cwd_buffer: .skip 4096
 .Lvf_proc_path: .skip 64
 .Lvf_revision: .skip 8
 .section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 8
+.Lhot_extra_view_actor_begin:
+session_view_actor: .skip 129
+.Lvc_created: .skip 4
+.Lvc_old_owner_pid: .skip 4
+.Lhot_extra_view_actor_end:
+.if .Lhot_extra_view_actor_end-.Lhot_extra_view_actor_begin != 137
+.error "hot view_actor span changed"
+.endif

@@ -1382,6 +1382,7 @@ wayland_render:
 # owned by the parent; wl_buffer.destroy and service callbacks are forbidden.
 .globl wayland_fork_discard
 .hidden wayland_fork_discard
+.pushsection .text.hot.wayland_fork,"ax",@progbits # optional function placement
 wayland_fork_discard:
     push %rbx
     push %r12
@@ -1417,6 +1418,7 @@ wayland_fork_discard:
     pop %rbx
     ret
 
+.popsection # optional function placement
 wayland_close:
     push %rbx
     push %r12

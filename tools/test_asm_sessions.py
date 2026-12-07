@@ -128,6 +128,31 @@ class BrokerTests(unittest.TestCase):
                                capture_output=True, timeout=3, check=True)
         self.assertEqual(json.loads(again.stdout)["exit_code"], 7)
 
+    def test_startup_release_preserves_child_args_environment_and_cwd(self):
+        name = "startup-copy-" + secrets.token_hex(4)
+        directory = self.root / name
+        directory.mkdir()
+        argument = "0123456789abcdef" * 1024 + "中文🙂"
+        sentinel = "environment-" * 1024
+        child = r'''import hashlib,json,os,sys
+print(json.dumps(dict(arg=hashlib.sha256(os.fsencode(sys.argv[1])).hexdigest(),
+                     env=hashlib.sha256(os.fsencode(os.environ["ZTTY_STARTUP_SENTINEL"])).hexdigest(),
+                     cwd=os.getcwd())))
+'''
+        command = [sys.executable, "-c", child, argument]
+        environment = ["PATH=/usr/bin:/bin", "LC_ALL=C.UTF-8",
+                       "ZTTY_STARTUP_SENTINEL=" + sentinel]
+        self.rpc(dict(op="create", name=name, command=command, _env=environment,
+                      cwd=str(directory / "missing")), error=True)
+        created = self.create(command, name=name, _env=environment, cwd=str(directory))
+        value = self.read_until(created, lambda result: result["output_eof"])
+        self.assertEqual(value["exit_code"], 0)
+        self.assertEqual(json.loads(value["output"]), dict(
+            arg=hashlib.sha256(argument.encode()).hexdigest(),
+            env=hashlib.sha256(sentinel.encode()).hexdigest(), cwd=str(directory)))
+        self.assertEqual(value["name"], name)
+        self.assertEqual(value["pid"], created["pid"])
+
     def test_control_requires_explicit_takeover_and_preserves_child(self):
         created = self.create(["/bin/cat"], _actor="operator:a")
         uri = created["uri"]

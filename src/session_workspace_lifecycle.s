@@ -386,6 +386,7 @@ session_workspace_drop:
 .Lwl_drop_unlock:
     call session_view_unlock
 .Lwl_drop_local:
+    call session_workspace_model_forget
     call session_clipboard_view_close
     mov %r12d,%edi
     call workspace_tree_remove
@@ -859,7 +860,17 @@ session_workspace_popout:
 .Lwl_window_argv: .quad .Lwl_exe,.Lwl_window_command,.Lwl_window_uri,.Lwl_window_flags,.Lwl_window_backend,.Lwl_empty,.Lwl_empty,.Lwl_empty,.Lwl_window_history,.Lwl_window_anchor,0
 .section .bss
 .balign 8
+# Keep all remaining cold storage at its existing offset.
+.skip 8
+.pushsection .bss.hot_extra,"aw",@nobits
+.balign 8
+.Lhot_workspace_display_begin:
 session_workspace_display: .skip 8
+.Lhot_workspace_display_end:
+.if (.Lhot_workspace_display_end-.Lhot_workspace_display_begin) != 8
+.error "hot workspace_display span changed"
+.endif
+.popsection
 .Lwl_command: .skip 8
 .Lwl_cwd_buffer: .skip 4096
 .Lwl_new_name: .skip 96

@@ -6,6 +6,7 @@
 .global gfx_animation_delete,gfx_animation_release,graphics_tick
 .global gfx_frames,gfx_frame_find,gfx_animation_ensure,gfx_frame_slot
 
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 gfx_frame_find:
     lea gfx_frames(%rip),%rax
     mov $1024,%ecx
@@ -796,6 +797,7 @@ ga_visible:
     pop %rbx
     ret
 
+.popsection # optional function placement
 graphics_tick:
     push %rbx
     push %r12

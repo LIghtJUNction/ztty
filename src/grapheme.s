@@ -729,9 +729,9 @@ term_cluster_intern:
     popq %rbx
     ret
 
-# Mark both physical screens and all allocated history slots. Unused mmap rows
-# are zero, and every overwritten slot is a complete row, so this is safe and
-# includes cached alternate cells without materializing a second text snapshot.
+# Mark stored screens and all allocated history slots. Unused mmap rows are
+# zero, and every overwritten slot is a complete row. An omitted frame-import
+# blank has no cluster references and must not be faulted in by collection.
 term_cluster_collect:
     cmpl $0, term_cluster_count(%rip)
     je .Lcollect_empty
@@ -742,11 +742,32 @@ term_cluster_collect:
     movl $2048, %ecx
     xorl %eax, %eax
     rep stosq
+    # Omitted primary rows may still contain stale backing bytes after a
+    # reset. Only rows owned by the physical-row sidecar can hold references.
+    xorl %ebx, %ebx
+.Lcollect_primary_rows:
+    cmpl term_rows(%rip), %ebx
+    jae .Lcollect_alternate
+    leaq term_primary_rows(%rip), %rax
+    cmpb $0, (%rax,%rbx)
+    je .Lcollect_primary_next
+    movl %ebx, %edi
+    call term_primary_row_read
+    movq %rax, %rdi
+    movl term_cols(%rip), %esi
+    call term_cluster_mark_cells
+.Lcollect_primary_next:
+    incl %ebx
+    jmp .Lcollect_primary_rows
+.Lcollect_alternate:
+    cmpl $2, term_lazy_screen(%rip)
+    je .Lcollect_history
     movq term_storage(%rip), %rdi
+    addq term_screen_bytes(%rip), %rdi
     movl term_cols(%rip), %esi
     imull term_rows(%rip), %esi
-    addq %rsi, %rsi
     call term_cluster_mark_cells
+.Lcollect_history:
     movq term_hist(%rip), %rdi
     movl term_hist_capacity(%rip), %esi
     imull term_cols(%rip), %esi

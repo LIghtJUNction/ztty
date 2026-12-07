@@ -779,6 +779,7 @@ ssh_profile_prepare:
 2:  pop %rbx
     ret
 
+.pushsection .text.hot.ssh_json,"ax",@progbits
 session_ssh_json:
     push %rbx
     cmpl $0,ssh_profile_active(%rip)
@@ -820,6 +821,7 @@ session_ssh_json:
     jne json_quote_z
     lea .Lsh_null(%rip),%rdi
     jmp json_z
+.popsection
 .section .rodata
 .Lsh_help: .asciz "--help"
 .Lsh_help_short: .asciz "-h"

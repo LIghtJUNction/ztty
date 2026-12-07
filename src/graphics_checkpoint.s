@@ -1101,6 +1101,11 @@ gck_discard:
 
 .section .bss
 .balign 16
+# Keep all remaining cold storage at its existing offset.
+.skip 2300
+.pushsection .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_graphics_checkpoint_begin:
 gfx_content_revision: .skip 2048
 gck_header: .skip 64
 gck_record: .skip 112
@@ -1113,4 +1118,9 @@ gck_import_mode: .skip 4
 gck_status: .skip 4
 gck_frame_next: .skip 8
 gck_frames_read: .skip 4
+.Lhot_graphics_checkpoint_end:
+.if (.Lhot_graphics_checkpoint_end-.Lhot_graphics_checkpoint_begin) != 2300
+.error "hot graphics_checkpoint span changed"
+.endif
+.popsection
 .section .note.GNU-stack,"",@progbits

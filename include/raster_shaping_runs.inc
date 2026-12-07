@@ -493,7 +493,10 @@
 .Lrs_run_text: .skip 16384
 .Lrs_cells: .skip 512*16
 .Lrs_byte_cells: .skip 16384*2
-.Lrs_boundaries: .skip 16385
+# The shape result has already been copied to the cache arena before this map
+# is built. Only .Lrs_next remains live while glyph scaling uses the same scratch.
+.set .Lrs_boundaries,.Lrs_uncached
+.skip 16385
 .balign 2
 .Lrs_next: .skip 16384*2
 

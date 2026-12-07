@@ -935,6 +935,64 @@
     pop %rbx
     ret
 
+# Release only whole private pages owned by the expired setup reply buffer.
+# The leading page may contain live .Lin bytes; the trailing page contains
+# other state. Neither boundary is advised. Failure is only a missed saving.
+.Lsetup_discard_reply:
+    lea .Lreplybuf+4095(%rip),%rdi
+    and $-4096,%rdi
+    lea .Lreplybuf+262144(%rip),%rsi
+    and $-4096,%rsi
+    sub %rdi,%rsi
+    jbe 1f
+    mov $4,%edx # MADV_DONTNEED
+    mov $28,%eax
+    syscall
+1:  xor %eax,%eax
+    ret
+
+
+# The idle timer is the only caller. A wire transaction, a partially consumed
+# input, or already requested repaint keeps all working pages until later.
+.Lidle_trim_scratch:
+    cmpl $0,.Llive(%rip)
+    je .Lidle_trim_done
+    cmpl $0,.Limage_state(%rip)
+    jne .Lidle_trim_done
+    cmpl $0,.Limage_again(%rip)
+    jne .Lidle_trim_done
+    cmpl $0,.Lout_used(%rip)
+    jne .Lidle_trim_done
+    cmpl $0,.Lin_used(%rip)
+    jne .Lidle_trim_done
+    cmpl $0,.Lforce_redraw(%rip)
+    jne .Lidle_trim_done
+    testl $X11_REDRAW,.Levent_flags(%rip)
+    jnz .Lidle_trim_done
+    # Private event chains enter with either stack alignment. Normalize only
+    # this new public-call boundary and restore the caller's exact stack.
+    push %rbp
+    mov %rsp,%rbp
+    and $-16,%rsp
+    call frontend_trim_scratch
+    mov %rbp,%rsp
+    pop %rbp
+    # Authentication/setup bytes have expired. Empty input/output queues own
+    # no bytes; include their shared internal edge pages in the same interval.
+    # Request headers/iovecs and all control/clipboard/XIM state stay outside.
+    lea .Lauthbuf+4095(%rip),%rdi
+    and $-4096,%rdi
+    lea .Lreplybuf+262144(%rip),%rsi
+    and $-4096,%rsi
+    sub %rdi,%rsi
+    jbe .Lidle_trim_done
+    mov $4,%edx
+    mov $28,%eax
+    syscall
+.Lidle_trim_done:
+    xor %eax,%eax
+    ret
+
 x11_open:
     push %rbx
     push %r12
@@ -1098,10 +1156,15 @@ x11_open:
     movl $0,x11_last_error(%rip)
 4:  call .Lfallback_font
 .Lopen_fonts_ready:
+    # The core map is only read when XKB setup is unavailable. Avoid keeping
+    # two keyboard maps and two extra query roundtrips on the XKB path.
+    call .Lxkb_setup
+    cmpl $0,.Lxkb_ready(%rip)
+    jne .Lopen_keyboard_ready
     call .Lkeyboard
     test %rax,%rax
     js .Lopen_fail
-    call .Lxkb_setup
+.Lopen_keyboard_ready:
     mov term_cols(%rip),%eax
     mov %eax,x11_cols(%rip)
     imul .Lcell_w(%rip),%eax
@@ -1273,6 +1336,9 @@ x11_open:
     call .Lflush
     test %rax,%rax
     js .Lopen_fail
+    # All synchronous setup replies, including the XIM atom queries, have
+    # been consumed. Runtime replies use .Lin and keep their own lifetime.
+    call .Lsetup_discard_reply
     movl $-1,.Lold_cursor_y(%rip)
     movl $1,.Lforce_redraw(%rip)
     movl $1,.Llive(%rip)
@@ -3821,8 +3887,14 @@ x11_input: .skip 4096
 .Lpaste_end: .ascii "\033[201~"
 .section .bss
 .balign 8
+.pushsection .bss.hot,"aw",@nobits
+.balign 4
+.Lhot_x11_selection_begin:
 .Lselection_valid: .skip 4
 .Lselection_drag: .skip 4
+.Lhot_x11_selection_end:
+.popsection
+.skip .Lhot_x11_selection_end-.Lhot_x11_selection_begin
 .Lselection_anchor: .skip 4
 .Lselection_lo: .skip 4
 .Lselection_hi: .skip 4
@@ -3848,11 +3920,23 @@ x11_input: .skip 4096
 .Lsend_target: .skip 4
 .Lsend_length: .skip 4
 .Lsend_offset: .skip 4
+.pushsection .bss.hot,"aw",@nobits
+.balign 4
+.Lhot_x11_paste_state_begin:
 .Lpaste_state: .skip 4
+.Lhot_x11_paste_state_end:
+.popsection
+.skip .Lhot_x11_paste_state_end-.Lhot_x11_paste_state_begin
 .Lpaste_selection: .skip 4
 .Lpaste_target: .skip 4
+.pushsection .bss.hot,"aw",@nobits
+.balign 4
+.Lhot_x11_paste_size_begin:
 .Lpaste_length: .skip 4
 .Lpaste_offset: .skip 4
+.Lhot_x11_paste_size_end:
+.popsection
+.skip .Lhot_x11_paste_size_end-.Lhot_x11_paste_size_begin
 .Lpaste_property_offset: .skip 4
 .Lpaste_started: .skip 4
 .Lpaste_bracket: .skip 4
@@ -3913,7 +3997,13 @@ x11_input: .skip 4096
     ret
 .section .bss
 .balign 8
+.pushsection .bss.hot,"aw",@nobits
+.balign 8
+.Lhot_x11_clock_begin:
 .Lclipboard_timespec: .skip 16
+.Lhot_x11_clock_end:
+.popsection
+.skip .Lhot_x11_clock_end-.Lhot_x11_clock_begin
 .Lpaste_deadline: .skip 8
 .Lsend_deadline: .skip 8
 

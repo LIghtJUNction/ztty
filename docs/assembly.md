@@ -560,6 +560,8 @@ linked library dependencies.
 
 ## Verification and performance
 
+The [2026-12-07 memory checkpoint](benchmarks/assembly-memory-20261207/README.zh-CN.md) records fixed ASCII/CJK/emoji process-tree targets, measured results and the remaining acceptance gaps. Its latest memory and native results refer to stage11b; the separately labeled GUI screen refers to stage9.
+
 The [2026-12-06 runtime report](benchmarks/assembly-runtime-20261206/README.zh-CN.md)
 records the final native acceptance, executable identities, measured throughput,
 build times and memory scope. It includes the raw text evidence for each result.

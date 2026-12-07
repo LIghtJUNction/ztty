@@ -556,7 +556,7 @@ session_worker_complete:
     mov %r15,%rbp
     mov %r15,.Lsw_last_nonspace(%rip)
     mov %r12d,%edi
-    call term_row
+    call term_row_read
     mov %rax,%r13
     xor %r14d,%r14d
 2:  cmp term_cols(%rip),%r14d
@@ -679,10 +679,17 @@ session_worker_complete:
 .Lsw_null: .asciz "null"
 .Lsw_memfd: .asciz "ztty-frame"
 .section .bss
+.balign 8
+    .skip 40 # Complete state span lives in .bss.hot_extra.
+.section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 8
+.Lhot_extra_worker_begin:
 .Lsw_command_flags: .skip 8
 .Lsw_frame_flags: .skip 8
 .Lsw_frame_saved_view: .skip 4
 .balign 8
 session_worker_slot: .skip 8
 .Lsw_last_nonspace: .skip 8
-.section .note.GNU-stack,"",@progbits
+.Lhot_extra_worker_end:

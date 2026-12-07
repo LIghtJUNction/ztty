@@ -167,6 +167,7 @@ session_create_request:
     mov session_registry(%rip),%r15
     lea R_LOCK(%r15),%rdi
     call session_lock
+    movslq %eax,%rax # The create API returns a pointer or a signed 64-bit error.
     test %eax,%eax
     js .Lsc_return
     lea REGISTRY_HEADER(%r15),%rbx
@@ -322,7 +323,7 @@ session_create_request:
     mov $15,%esi
     mov $62,%eax
     syscall
-2:  mov $-5,%eax
+2:  mov $-5,%rax
     jmp .Lsc_return
 .Lsc_success:
     mov %rbx,%rax
@@ -374,10 +375,20 @@ session_create_request:
     mov .Lsc_ui_host(%rip),%edi
     call term_ui_set_host
     call session_theme_initial
+    call term_defer_initial_alternate
     mov .Lsc_history(%rip),%edi
     call term_history_rows
     test %rax,%rax
     js .Lsc_worker_failed
+    # JSON parsing later reuses its string arena (including ZUI from the PTY).
+    # Reload must keep the launch environment owned by this worker identity.
+    mov %rbx,%rdi
+    lea .Lsc_env(%rip),%rsi
+    call session_environment_bind
+    test %eax,%eax
+    js .Lsc_worker_failed
+    lea .Lsc_env(%rip),%rax
+    mov %rax,process_env(%rip)
     lea .Lsc_argv(%rip),%rax
     mov %rax,child_argv(%rip)
     movl $2,run_mode(%rip)
@@ -449,5 +460,14 @@ session_worker_finish:
 .Lsc_time: .skip 16
 .Lsc_argv: .skip 257*8
 .Lsc_env: .skip 1021*8
-.Lsc_default: .skip 4
+    .skip 4 # Complete state span lives in .bss.hot_extra.
 .section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 4
+.Lhot_extra_create_default_begin:
+.Lsc_default: .skip 4
+.Lhot_extra_create_default_end:
+.if .Lhot_extra_create_default_end-.Lhot_extra_create_default_begin != 4
+.error "hot create_default span changed"
+.endif

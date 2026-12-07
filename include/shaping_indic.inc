@@ -13,14 +13,6 @@
 .equ SI_BASE,0x80000000
 .section .bss
 .balign 8
-sh_indic_active: .skip 4
-sh_indic_modern: .skip 4
-sh_indic_virama: .skip 4
-sh_indic_ra: .skip 4
-sh_indic_reph_mode: .skip 4
-sh_indic_base: .skip 4
-sh_indic_reph: .skip 4
-sh_indic_halant_gid: .skip 4
 sh_probe_backup: .skip 256*SH_RECORD
 .section .rodata
 .balign 4
@@ -60,6 +52,9 @@ sh_indic_stage_masks:
 .section .text
 
 sh_indic_properties:
+    # Latin-1 is not uniformly zero: digits and several symbols have categories.
+    cmpl $256,%edi
+    jb .Lsi_props_latin1
     xorl %r8d,%r8d
     movl $SH_INDIC_RANGES,%r9d
     leaq sh_indic_ranges(%rip),%r10
@@ -84,6 +79,12 @@ sh_indic_properties:
     jmp .Lsi_props_search
 .Lsi_props_none:
     xorl %eax,%eax
+    ret
+
+.Lsi_props_latin1:
+    movl %edi,%eax
+    leaq sh_indic_latin1(%rip),%rdx
+    movzwl (%rdx,%rax,2),%eax
     ret
 
 # Select the script and bound the run to its complete Unicode syllable.

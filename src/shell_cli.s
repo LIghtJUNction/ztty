@@ -60,6 +60,7 @@ sc_nu: .asciz "nu"
 sc_nushell: .asciz "nushell"
 sc_usage: .ascii "usage: ztty shell-integration bash|zsh|fish|nu\n"
 sc_usage_end:
+.pushsection .rodata.cold.shell_scripts,"a",@progbits
 sc_bash_data: .incbin "shell/ztty.bash"
 sc_bash_end:
 sc_zsh_data: .incbin "shell/ztty.zsh"
@@ -68,4 +69,5 @@ sc_fish_data: .incbin "shell/ztty.fish"
 sc_fish_end:
 sc_nu_data: .incbin "shell/ztty.nu"
 sc_nu_end:
+.popsection
 .section .note.GNU-stack,"",@progbits

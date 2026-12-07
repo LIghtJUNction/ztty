@@ -153,7 +153,7 @@ frontend_search_set: # ptr,len,case0fold/1exact; testable UI action API
     ret
 2:  sub term_hist_count(%rip),%edi
     mov %edi,%ebx
-    call term_row
+    call term_row_read
     push %rax
     mov %ebx,%edi
     call term_row_wrap_columns
@@ -363,7 +363,7 @@ frontend_search_set: # ptr,len,case0fold/1exact; testable UI action API
     lea .Lus_highlights(%rip),%rsi
 1:  cmp %edx,%eax
     ja 9f
-    cmp $131072,%eax
+    cmp .Lus_highlight_cells(%rip),%eax
     jae 9f
     bts %eax,(%rsi)
     inc %eax
@@ -372,16 +372,28 @@ frontend_search_set: # ptr,len,case0fold/1exact; testable UI action API
 
 frontend_search_prepare:
     push %rbx
-    lea .Lus_highlights(%rip),%rdi
-    xor %eax,%eax
-    mov $2048,%ecx
-    rep stosq
+    # Inactive search has no valid bitmap. Leave its unused capacity untouched.
+    movl $0,.Lus_highlight_cells(%rip)
     cmpl $0,frontend_paint_active(%rip)
     je 9f
     cmpl $1,frontend_ui_mode(%rip)
     jne 9f
     cmpl $0,.Lus_query_len(%rip)
     je 9f
+    # Only visible cells can be marked or queried. Clear that rounded prefix;
+    # a later larger viewport clears its newly reachable bits before scanning.
+    mov term_rows(%rip),%eax
+    mov term_cols(%rip),%ecx
+    imul %rcx,%rax
+    mov $131072,%edx
+    cmp %rdx,%rax
+    cmova %rdx,%rax
+    mov %eax,.Lus_highlight_cells(%rip)
+    lea 63(%rax),%ecx
+    shr $6,%ecx
+    lea .Lus_highlights(%rip),%rdi
+    xor %eax,%eax
+    rep stosq
     movl $1,.Lus_visible(%rip)
     mov term_primary_line(%rip),%rax
     mov term_view_offset(%rip),%edx
@@ -396,7 +408,7 @@ frontend_search_prepare:
     ret
 frontend_search_cell: # visible linear cell index -> bool
     xor %eax,%eax
-    cmp $131072,%edi
+    cmp .Lus_highlight_cells(%rip),%edi
     jae 1f
     lea .Lus_highlights(%rip),%rsi
     bt %edi,(%rsi)
@@ -418,6 +430,13 @@ frontend_search_cell: # visible linear cell index -> bool
 .Lus_lower_i: .skip 4
 .Lus_rows: .skip 4
 .Lus_visible: .skip 4
+.pushsection .bss.hot,"aw",@nobits
+.balign 4
+.Lhot_search_count_begin:
+.Lus_highlight_cells: .skip 4
+.Lhot_search_count_end:
+.popsection
+.skip .Lhot_search_count_end-.Lhot_search_count_begin
 .Lus_wrap: .skip 4
 .Lus_column: .skip 4
 .Lus_end_column: .skip 4

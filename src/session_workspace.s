@@ -15,6 +15,7 @@
 .globl session_workspace_runtime_open,session_workspace_window_publish
 .globl session_workspace_apply_size
 .globl session_workspace_sync_control
+.globl session_workspace_model_forget,session_workspace_model_bind
 .globl session_workspace_input_buffers
 .set session_workspace_input_buffers,.Lws_inputs
 .weak session_workspace_mailbox_open,session_workspace_mailbox_poll
@@ -24,6 +25,7 @@
 
 session_workspace_init:
     push %rbx
+    call session_workspace_model_forget
     call workspace_tree_reset
     movl $1,session_workspace_model+W_ENABLED(%rip)
     movl $0,session_workspace_model+W_LOADED(%rip)
@@ -234,6 +236,7 @@ session_workspace_store_frame:
     push %r13
     push %r14
     push %r15
+    call session_workspace_model_forget
     mov %edi,%r12d
     mov session_workspace_model+W_LOADED(%rip),%eax
     cmp $WORKSPACE_PANES,%eax
@@ -367,36 +370,151 @@ session_workspace_refresh:
 2:  call session_workspace_import
 3:  pop %rbx
     ret
+# Reuse only the one currently installed text model. The pane cache is immutable
+# until store/drop closes it; those paths invalidate before an FD can be reused.
+# Graphics and UI state still follow their normal import path on every request.
 session_workspace_import:
     push %rbx
+    push %r12
+    sub $8,%rsp
     mov session_workspace_model+W_LOADED(%rip),%eax
     cmp $WORKSPACE_PANES,%eax
-    jae 4f
+    jae .Lws_import_invalid
     imul $P_SIZE,%eax,%eax
     lea session_workspace_panes(%rip),%rbx
     add %rax,%rbx
+    cmpl $0,P_USED(%rbx)
+    je .Lws_import_invalid
     mov P_CACHEFD(%rbx),%edi
     test %edi,%edi
-    js 4f
+    js .Lws_import_invalid
+    cmpl $1,session_workspace_model+W_ENABLED(%rip)
+    jne .Lws_import_text
+    cmpl $0,session_view_state+V_VALID(%rip)
+    je .Lws_import_text
+    cmpl $0,.Lws_model_valid(%rip)
+    je .Lws_import_text
+    cmp .Lws_model_fd(%rip),%edi
+    jne .Lws_import_text
+    mov session_view_state+V_ID(%rip),%rax
+    cmp .Lws_model_id(%rip),%rax
+    jne .Lws_import_text
+    mov session_view_state+V_ATTACHMENT(%rip),%rax
+    cmp .Lws_model_attachment(%rip),%rax
+    jne .Lws_import_text
+    mov session_view_state+V_LASTREV(%rip),%rax
+    cmp .Lws_model_revision(%rip),%rax
+    jne .Lws_import_text
+    mov term_model_generation(%rip),%rax
+    cmp .Lws_model_generation(%rip),%rax
+    jne .Lws_import_text
+    mov term_storage(%rip),%rax
+    cmp .Lws_model_storage(%rip),%rax
+    jne .Lws_import_text
+    mov .Lws_model_text_end(%rip),%r12
+    call session_workspace_model_forget
+    mov %r12,%rsi
+    xor %edx,%edx
+    mov $8,%eax
+    syscall
+    test %rax,%rax
+    js .Lws_import_error
+    cmp %r12,%rax
+    jne .Lws_import_seek_bad
+    # ck_commit normally dirties the complete model. Keep that visible behavior
+    # even if a prior paint consumed term_dirty since the previous import.
+    call term_mark_all
+    jmp .Lws_import_graphics
+.Lws_import_text:
+    call session_workspace_model_forget
     xor %esi,%esi
     xor %edx,%edx
     mov $8,%eax
     syscall
     test %rax,%rax
-    js 5f
+    js .Lws_import_error
     mov P_CACHEFD(%rbx),%edi
     call term_frame_import
     test %eax,%eax
-    js 5f
+    js .Lws_import_error
+    mov P_CACHEFD(%rbx),%edi
+    xor %esi,%esi
+    mov $1,%edx
+    mov $8,%eax
+    syscall
+    test %rax,%rax
+    js .Lws_import_error
+    mov %rax,%r12
+.Lws_import_graphics:
     mov P_CACHEFD(%rbx),%edi
     call graphics_frame_read
     test %eax,%eax
-    js 5f
+    js .Lws_import_error
+    mov %r12,%rdi
+    call session_workspace_model_bind
     xor %eax,%eax
-    jmp 6f
-4:  mov $-22,%eax
-5:  movl $0,session_view_state+V_VALID(%rip)
-6:  pop %rbx
+    jmp .Lws_import_return
+.Lws_import_seek_bad:
+    mov $-5,%eax
+    jmp .Lws_import_error
+.Lws_import_invalid:
+    mov $-22,%eax
+.Lws_import_error:
+    call session_workspace_model_forget
+    movl $0,session_view_state+V_VALID(%rip)
+.Lws_import_return:
+    add $8,%rsp
+    pop %r12
+    pop %rbx
+    ret
+
+# This leaf intentionally preserves all registers and flags so ownership paths
+# may invalidate before saving their input arguments or examining errno.
+session_workspace_model_forget:
+    movl $0,.Lws_model_valid(%rip)
+    ret
+
+# rdi is the validated text section's absolute end offset in P_CACHEFD. Bind
+# only after both text and graphics succeeded, including a new worker frame
+# copied under its slot lock. VIEW context may not yet have been saved to P_*.
+session_workspace_model_bind:
+    movl $0,.Lws_model_valid(%rip)
+    cmpl $1,session_workspace_model+W_ENABLED(%rip)
+    jne .Lws_model_bind_return
+    cmpl $0,session_view_state+V_VALID(%rip)
+    je .Lws_model_bind_return
+    mov session_workspace_model+W_LOADED(%rip),%eax
+    cmp $WORKSPACE_PANES,%eax
+    jae .Lws_model_bind_return
+    imul $P_SIZE,%eax,%eax
+    lea session_workspace_panes(%rip),%rdx
+    add %rax,%rdx
+    cmpl $0,P_USED(%rdx)
+    je .Lws_model_bind_return
+    mov P_CACHEFD(%rdx),%ecx
+    test %ecx,%ecx
+    js .Lws_model_bind_return
+    test %rdi,%rdi
+    jle .Lws_model_bind_return
+    mov P_CACHEBYTES(%rdx),%eax
+    cmp %rax,%rdi
+    ja .Lws_model_bind_return
+    mov term_storage(%rip),%rax
+    test %rax,%rax
+    je .Lws_model_bind_return
+    mov %rax,.Lws_model_storage(%rip)
+    mov term_model_generation(%rip),%rax
+    mov %rax,.Lws_model_generation(%rip)
+    mov session_view_state+V_ID(%rip),%rax
+    mov %rax,.Lws_model_id(%rip)
+    mov session_view_state+V_ATTACHMENT(%rip),%rax
+    mov %rax,.Lws_model_attachment(%rip)
+    mov session_view_state+V_LASTREV(%rip),%rax
+    mov %rax,.Lws_model_revision(%rip)
+    mov %rdi,.Lws_model_text_end(%rip)
+    mov %ecx,.Lws_model_fd(%rip)
+    movl $1,.Lws_model_valid(%rip)
+.Lws_model_bind_return:
     ret
 
 # Paint dirty panes and restore the focused model for input/IME/hit testing.
@@ -407,6 +525,7 @@ session_workspace_paint:
     push %r14
     push %r15
     mov %rdi,%r12
+    call frontend_damage_reset
     call session_workspace_save
     lea frontend_overlay_generation(%rip),%rax
     test %rax,%rax
@@ -437,6 +556,10 @@ session_workspace_paint:
     cmp %eax,%edx
     cmova %eax,%edx
 21: call workspace_tree_place
+    mov %r12,%rdi
+    call frontend_damage_surface
+    test %eax,%eax
+    js .Lws_paint_error
     mov %r12,%rdi
     xor %esi,%esi
     xor %edx,%edx
@@ -543,7 +666,13 @@ session_workspace_paint:
     sete %al
     mov %eax,frontend_paint_active(%rip)
     lea .Lws_subsurface(%rip),%rdi
+    call frontend_damage_surface
+    test %eax,%eax
+    js .Lws_paint_error
+    lea .Lws_subsurface(%rip),%rdi
     call frontend_paint_model
+    test %eax,%eax
+    js .Lws_paint_error
     movl $0,P_DIRTY(%rbx)
     movl $0,session_view_state+V_DIRTY(%rip)
 .Lws_paint_saved:
@@ -580,13 +709,16 @@ session_workspace_paint:
     mov session_workspace_model+W_FOCUS(%rip),%edi
     call session_workspace_load
     call session_workspace_import
+    test %eax,%eax
+    js .Lws_paint_error
     movl $1,frontend_paint_active(%rip)
     jmp .Lws_paint_return
 .Lws_paint_error:
+    movl $1,session_workspace_model+W_REPAINT(%rip)
     mov %eax,%r15d
     mov session_workspace_model+W_FOCUS(%rip),%edi
     call session_workspace_load
-    mov %r15d,%eax
+    movslq %r15d,%rax
     movl $1,frontend_paint_active(%rip)
 .Lws_paint_return:
     pop %r15
@@ -996,6 +1128,7 @@ session_workspace_cleanup:
     push %rbx
     push %r12
     sub $8,%rsp
+    call session_workspace_model_forget
     cmpl $0,session_workspace_model+W_ENABLED(%rip)
     je 4f
     call session_workspace_save
@@ -1046,9 +1179,27 @@ session_workspace_action_result: .quad 0
 .balign 16
 .Lws_inputs: .skip WORKSPACE_PANES*VIEW_INPUT_CAPACITY
 .Lws_copy_buffer: .skip 65536
+# Keep all remaining cold storage at its existing offset.
+.skip 256
+.pushsection .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_workspace_runtime_begin:
 .Lws_copy_left: .skip 8
 .Lws_stat: .skip 144
 .Lws_subsurface: .skip 40
 .Lws_overlay_generation: .skip 4
 .Lws_action_arg: .skip 4
+# Process-local ownership; never serialized with a pane or workspace forest.
+.balign 8
+.Lws_model_id: .skip 8
+.Lws_model_attachment: .skip 8
+.Lws_model_revision: .skip 8
+.Lws_model_generation: .skip 8
+.Lws_model_storage: .skip 8
+.Lws_model_text_end: .skip 8
+.Lws_model_fd: .skip 4
+.Lws_model_valid: .skip 4
+.Lhot_workspace_runtime_end:
+# The preserved internal alignment is checked in the assembled layout proof.
+.popsection
 .section .note.GNU-stack,"",@progbits

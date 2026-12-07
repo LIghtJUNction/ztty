@@ -7,6 +7,8 @@
 .global config_cli_font,config_cli_plugin,config_key_action,config_action_name
 .global config_plugin_count,config_plugin_get,config_path,config_watch_fd
 .global cfg_stage,cfg_trim,cfg_canonical
+.global cfg_stage_full,cfg_state_full
+.hidden cfg_stage_full,cfg_state_full
 .global cfg_set,cfg_defaults,cfg_file,cfg_cli_plugins,cfg_cli_plugin_count
 .weak frontend_font_config,frontend_font_reload,term_apply_theme
 .weak frontend_foreground,frontend_background,frontend_padding,frontend_opacity
@@ -44,10 +46,28 @@ cfg_trim:
 8:  ret
 
 cfg_defaults:
+    # Only registered plugin slots can have been written by the parser.
+    # A full handoff may contain opaque unused bytes, so clear all of it.
+    mov cfg_stage+CFG_PLUGIN_COUNT(%rip),%ecx
+    mov $8,%eax
+    cmpl $0,cfg_stage_full(%rip)
+    cmovne %eax,%ecx
+    cmp %eax,%ecx
+    cmova %eax,%ecx
+    imul $CFG_PLUGIN_SIZE,%ecx,%ecx
+    add $CFG_PLUGINS,%ecx
+    # Empty parsed arrays are already canonical zero. Full handoff records
+    # still clear their entire opaque extent above.
+    cmp $CFG_PLUGINS,%ecx
+    jne 1f
+    cmpl $0,cfg_stage+CFG_BINDING_COUNT(%rip)
+    jne 1f
+    mov $CFG_BINDINGS,%ecx
+1:
     lea cfg_stage(%rip),%rdi
-    mov $CFG_SIZE,%ecx
     xor %eax,%eax
     rep stosb
+    movl $0,cfg_stage_full(%rip)
     lea cfg_default_font(%rip),%rsi
     lea cfg_stage+CFG_FONT(%rip),%rdi
     mov $18,%ecx
@@ -467,6 +487,8 @@ config_watch_fd: .long -1
 .balign 16
 config_state: .skip CFG_SIZE
 cfg_stage: .skip CFG_SIZE
+cfg_stage_full: .skip 4
+cfg_state_full: .skip 4
 config_generation: .skip 8
 config_error_line: .skip 8
 config_error_code: .skip 4

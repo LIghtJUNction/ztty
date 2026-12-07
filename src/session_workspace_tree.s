@@ -8,8 +8,26 @@
 .globl workspace_tree_direction
 .globl session_workspace_model,session_workspace_nodes,session_workspace_tabs
 .globl session_workspace_panes,workspace_tree_order,workspace_tree_order_count
+.globl workspace_tree_pane_mask
 
 workspace_tree_reset:
+    # Never-used records remain zero BSS. Only initialized slots can contain
+    # local state from an earlier forest; resource release belongs to callers.
+    mov workspace_tree_pane_mask(%rip),%r8
+    movq $0,workspace_tree_pane_mask(%rip)
+    lea session_workspace_panes(%rip),%r9
+.Lwt_reset_pane:
+    test %r8,%r8
+    jz .Lwt_reset_model
+    bsf %r8,%rdx
+    btr %rdx,%r8
+    imul $P_SIZE,%rdx,%rdi
+    add %r9,%rdi
+    xor %eax,%eax
+    mov $P_SIZE/8,%ecx
+    rep stosq
+    jmp .Lwt_reset_pane
+.Lwt_reset_model:
     lea session_workspace_model(%rip),%rdi
     xor %eax,%eax
     mov $W_SIZE/8,%ecx
@@ -23,16 +41,6 @@ workspace_tree_reset:
     lea session_workspace_tabs(%rip),%rdi
     mov $WORKSPACE_TABS,%ecx
     rep stosl
-    lea session_workspace_panes(%rip),%rdi
-    xor %eax,%eax
-    mov $WORKSPACE_PANES*P_SIZE/8,%ecx
-    rep stosq
-    lea session_workspace_panes(%rip),%rdi
-    mov $WORKSPACE_PANES,%ecx
-1:  movl $-1,P_CACHEFD(%rdi)
-    movl $-1,P_NODE(%rdi)
-    add $P_SIZE,%rdi
-    loop 1b
     ret
 
 # eax=node index or -1; reserves it as a leaf before returning.
@@ -70,6 +78,14 @@ workspace_tree_add:
     imul $P_SIZE,%edi,%eax
     lea session_workspace_panes(%rip),%rbx
     add %rax,%rbx
+    # Lifecycle adoption already owns any live fields in this record. Set
+    # only the two empty-slot sentinels on its first topology insertion.
+    bt %r12,workspace_tree_pane_mask(%rip)
+    jc .Lwt_add_initialized
+    bts %r12,workspace_tree_pane_mask(%rip)
+    movl $-1,P_CACHEFD(%rbx)
+    movl $-1,P_NODE(%rbx)
+.Lwt_add_initialized:
     cmpl $-1,P_NODE(%rbx)
     jne .Lwt_add_invalid
     cmpl $WORKSPACE_PANES,session_workspace_model+W_COUNT(%rip)
@@ -160,7 +176,15 @@ workspace_tree_focus:
     imul $P_SIZE,%edi,%eax
     lea session_workspace_panes(%rip),%r8
     mov P_NODE(%r8,%rax),%eax
+    cmp $WORKSPACE_NODES,%eax
+    jae .Lwt_focus_bad
     lea session_workspace_nodes(%rip),%r8
+    imul $N_SIZE,%eax,%edx
+    # A never-used record has P_NODE=0; that is not ownership of node zero.
+    cmpl $0,N_KIND(%r8,%rdx)
+    jne .Lwt_focus_bad
+    cmp %edi,N_PANE(%r8,%rdx)
+    jne .Lwt_focus_bad
     mov $WORKSPACE_NODES,%ecx
 1:  cmp $WORKSPACE_NODES,%eax
     jae .Lwt_focus_bad
@@ -450,8 +474,10 @@ workspace_tree_place:
     mov %edx,session_workspace_model+W_BAR(%rip)
     lea session_workspace_panes(%rip),%r8
     mov $WORKSPACE_PANES,%ecx
-1:  movl $0,P_VISIBLE(%r8)
-    add $P_SIZE,%r8
+1:  cmpl $0,P_VISIBLE(%r8)
+    je 2f
+    movl $0,P_VISIBLE(%r8)
+2:  add $P_SIZE,%r8
     loop 1b
     cmpl $0,session_workspace_model+W_TABCOUNT(%rip)
     je 5f
@@ -659,6 +685,9 @@ workspace_tree_direction:
     ret
 
 .section .bss
+.balign 16
+# Keep process-local bookkeeping beside the hot model, outside its wire range.
+workspace_tree_pane_mask: .skip 8
 .balign 16
 session_workspace_model: .skip W_SIZE
 session_workspace_nodes: .skip WORKSPACE_NODES*N_SIZE

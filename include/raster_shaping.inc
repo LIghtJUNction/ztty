@@ -75,6 +75,48 @@
     ret
 
 frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
+    # A non-color primary covering this byte is selected by both default and
+    # explicit-text presentation. Other faces retain whole-cluster caching:
+    # the scalar cache itself does not distinguish presentation modes.
+    cmp $1,%esi
+    jne .Lrs_resolve_general
+    movzbl (%rdi),%ecx
+    lea -32(%rcx),%edx
+    cmp $94,%edx
+    ja .Lrs_resolve_general
+    mov frontend_font_face(%rip),%rax
+    test %rax,%rax
+    jz .Lrs_resolve_general
+    cmpq $0,F_CBDT(%rax)
+    jne .Lrs_resolve_general
+    cmpq $0,F_SBIX(%rax)
+    jne .Lrs_resolve_general
+    cmpq $0,F_COLR(%rax)
+    jne .Lrs_resolve_general
+    mov %ecx,%r8d
+    shl $4,%r8d
+    lea .Lr_resolved(%rip),%r9
+    add %r8,%r9
+    cmp (%r9),%ecx
+    jne .Lrs_resolve_ascii_miss
+    cmpl $0,4(%r9)
+    je .Lrs_resolve_general
+    cmp 8(%r9),%rax
+    jne .Lrs_resolve_general
+    ret
+.Lrs_resolve_ascii_miss:
+    push %rdi
+    mov %ecx,%edi
+    call frontend_resolve
+    pop %rdi
+    test %edx,%edx
+    jz .Lrs_resolve_ascii_missing
+    cmp frontend_font_face(%rip),%rax
+    jne .Lrs_resolve_ascii_missing
+    ret
+.Lrs_resolve_ascii_missing:
+    mov $1,%esi
+.Lrs_resolve_general:
     push %rbx
     push %r12
     push %r13
@@ -88,28 +130,41 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     cmp $256,%esi
     ja 1f
     call .Lrs_hash
-    mov %rax,.Lrs_resolve_hash(%rip)
+    mov %rax,%r14
     movzbl %al,%edx
-    imul $288,%rdx,%rdx
+    # Buckets retain direct-map replacement, but acquire dense storage only
+    # when used. A u16 holds the qword offset plus one (zero means unused).
+    lea .Lrs_resolve_slots(%rip),%r15
+    movzwl (%r15,%rdx,2),%ecx
+    test %ecx,%ecx
+    jnz .Lrs_resolve_slot
+    mov .Lrs_resolve_units(%rip),%ecx
+    lea 288/8(%rcx),%r8d
+    mov %r8d,.Lrs_resolve_units(%rip)
+    inc %ecx
+    mov %cx,(%r15,%rdx,2)
+.Lrs_resolve_slot:
     lea .Lrs_resolve_cache(%rip),%r15
-    add %rdx,%r15
+    lea -8(%r15,%rcx,8),%r15
     mov %r15,.Lrs_resolve_entry(%rip)
     cmp 16(%r15),%rax
-    jne 1f
+    jne .Lrs_resolve_miss
     mov frontend_generation(%rip),%eax
     cmp (%r15),%eax
-    jne 1f
+    jne .Lrs_resolve_miss
     mov .Lrs_resolve_len(%rip),%ecx
     cmp 4(%r15),%ecx
-    jne 1f
+    jne .Lrs_resolve_miss
     cmpq $0,8(%r15)
-    je 1f
+    je .Lrs_resolve_miss
     lea 24(%r15),%rdi
     mov .Lrs_resolve_text(%rip),%rsi
     repe cmpsb
-    jne 1f
+    jne .Lrs_resolve_miss
     mov 8(%r15),%rax
     jmp .Lrs_resolve_return
+.Lrs_resolve_miss:
+    mov %r14,.Lrs_resolve_hash(%rip)
 1:  mov .Lrs_resolve_text(%rip),%rdi
     call term_utf8_decode
     mov %eax,.Lrs_base_cp(%rip)
@@ -372,6 +427,13 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     mov 36(%rsp),%esi
     mov 32(%rsp),%r8d
 .Lrd_shaped_pixels:
+    # Caller-saved lanes are initialized after the device-scale helpers.
+    pxor %xmm4,%xmm4
+    pcmpeqw %xmm5,%xmm5
+    psrlw $15,%xmm5
+    psllw $7,%xmm5 # 128 for exact divide-by-255 rounding.
+    pcmpeqw %xmm6,%xmm6
+    psrlw $8,%xmm6 # 255 in each unsigned word.
     movslq 20(%rbx),%rax
     mov %r8d,%ecx
     imul %rcx,%rax
@@ -455,6 +517,56 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     cmp $255,%r8d
     je 6f
     mov (%r15,%r10,4),%r11d
+    jmp .Lrs_blend
+6:
+.Lrs_blit_store:  mov %r9d,(%r15,%r10,4)
+7:  inc %r10d
+    jmp 3b
+8:  incl 24(%rsp)
+    jmp .Lrs_blit_row
+9:  add $48,%rsp
+    pop %r15
+    pop %r14
+    pop %r13
+    pop %r12
+    pop %rbx
+    ret
+
+# Keep transparent/opaque scanlines in a compact pixel loop.
+.Lrs_blend:
+    # Blend all four channels in parallel; keep malformed premultiplied
+    # inputs on the scalar path, preserving its wider intermediate/OR behavior.
+    movd %r9d,%xmm0
+    movd %r11d,%xmm1
+    punpcklbw %xmm4,%xmm0
+    punpcklbw %xmm4,%xmm1
+    movd %r8d,%xmm2
+    pshuflw $0,%xmm2,%xmm2
+    cmpl $1,32(%rbx)
+    jne .Lrs_blend_gray
+    movdqa %xmm0,%xmm3
+    psubusw %xmm2,%xmm3
+    movq %xmm3,%rax
+    test %rax,%rax
+    jnz .Lrs_blend_scalar
+    pmullw %xmm6,%xmm0
+    jmp .Lrs_blend_channels
+.Lrs_blend_gray:
+    pmullw %xmm2,%xmm0
+.Lrs_blend_channels:
+    movdqa %xmm6,%xmm3
+    psubw %xmm2,%xmm3
+    pmullw %xmm3,%xmm1
+    paddw %xmm1,%xmm0
+    paddw %xmm5,%xmm0
+    movdqa %xmm0,%xmm1
+    psrlw $8,%xmm1
+    paddw %xmm1,%xmm0
+    psrlw $8,%xmm0
+    packuswb %xmm4,%xmm0
+    movd %xmm0,%r9d
+    jmp .Lrs_blit_store
+.Lrs_blend_scalar:
     xor %edi,%edi
     xor %ecx,%ecx
 4:  mov %r9d,%eax
@@ -483,18 +595,7 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     cmp $32,%ecx
     jb 4b
     mov %edi,%r9d
-6:  mov %r9d,(%r15,%r10,4)
-7:  inc %r10d
-    jmp 3b
-8:  incl 24(%rsp)
-    jmp .Lrs_blit_row
-9:  add $48,%rsp
-    pop %r15
-    pop %r14
-    pop %r13
-    pop %r12
-    pop %rbx
-    ret
+    jmp .Lrs_blit_store
 
 .include "raster_shaping_runs.inc"
 .section .data
@@ -504,6 +605,9 @@ frontend_shape_cache_misses: .quad 0
 .section .bss
 .balign 16
 .Lrs_resolve_cache: .skip 288*256
+.Lrs_resolve_slots: .skip 256*2
+.Lrs_resolve_units: .skip 4
+.balign 8
 .Lrs_resolve_text: .skip 8
 .Lrs_resolve_entry: .skip 8
 .Lrs_resolve_hash: .skip 8
@@ -512,10 +616,14 @@ frontend_shape_cache_misses: .quad 0
 .Lrs_presentation: .skip 4
 .Lrs_cache: .skip 40*512
 .Lrs_arena: .skip 524288
+# These phases do not overlap: config parsing; shape output until its arena
+# copy completes; boundary construction until .Lrs_next is complete; and each
+# glyph's horizontal map. The largest phase determines the unchanged capacity.
 .Lrs_uncached: .skip 16384*24
 .Lrs_arena_used: .skip 4
 .Lrs_cache_size: .skip 4
 .Lrs_text_aligned: .skip 4
 .balign 8
 .Lrs_cache_hash: .skip 8
-.Lrs_xmap: .skip 8192*4
+.set .Lrs_xmap,.Lrs_uncached
+.skip 8192*4

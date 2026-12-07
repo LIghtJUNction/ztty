@@ -300,6 +300,8 @@ config_state_read:
     inc %r12d
     jmp 11b
 .Lcsr_install:
+    # Retain opaque bytes outside the active counts in version-1 handoffs.
+    movl $1,cfg_stage_full(%rip)
     lea cfg_stage(%rip),%rdi
     mov %r13,%rsi
     mov $CFG_SIZE,%ecx

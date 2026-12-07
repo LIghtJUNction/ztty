@@ -135,25 +135,7 @@ ck_frame_zero:
 
 .section .bss
 .balign 16
-ck_header: .skip CK_HEADER
-ck_work_start:
-ck_fd: .skip 4
-ck_kind: .skip 4
-ck_fixed: .skip 8
-ck_payload: .skip 8
-ck_payload_size: .skip 8
-ck_screen: .skip 8
-ck_history: .skip 8
-ck_pool: .skip 8
-ck_links: .skip 8
-ck_new_storage: .skip 8
-ck_new_history: .skip 8
-ck_new_pool: .skip 8
-ck_new_links: .skip 8
-ck_alloc_screen_size: .skip 8
-ck_pool_count: .skip 4
-ck_link_count: .skip 4
-ck_work_end:
+    .skip 496 # Complete state span lives in .bss.hot_extra.
 ck_cluster_map: .skip 65536
 ck_link_map: .skip 4096
 
@@ -268,6 +250,9 @@ ck_hash:
     ret
 
 term_checkpoint_export:
+    pushq %rdi
+    call term_materialize_screen
+    popq %rdi
     xorl %esi,%esi
     jmp ck_export
 term_frame_export:
@@ -355,9 +340,24 @@ ck_export:
     call ck_dynamic_addresses
     cmpl $0,ck_kind(%rip)
     jne .Lck_export_copy_frame
-    movq ck_screen(%rip),%rdi
+    # A full checkpoint stores physical ring rows, not the visible order.
+    movq ck_screen(%rip),%r12
+    xorl %ebx,%ebx
+.Lck_export_primary_rows:
+    movl %ebx,%edi
+    call term_primary_row_read
+    movq %rax,%rsi
+    movq %r12,%rdi
+    movl term_cols(%rip),%ecx
+    leaq (%rcx,%rcx,2),%rcx
+    rep movsq
+    movq %rdi,%r12
+    incl %ebx
+    cmpl term_rows(%rip),%ebx
+    jb .Lck_export_primary_rows
     movq term_storage(%rip),%rsi
-    movq ck_header+48(%rip),%rcx
+    addq term_screen_bytes(%rip),%rsi
+    movq term_screen_bytes(%rip),%rcx
     rep movsb
     movq term_hist(%rip),%rsi
     movq ck_header+56(%rip),%rcx
@@ -1482,34 +1482,31 @@ ck_prepare_storage:
     cmpq $-4095,%rax
     jae .Lck_prepare_return
     movq %rax,ck_new_storage(%rip)
-    movq %rax,%rdi
     cmpl $0,ck_kind(%rip)
-    je .Lck_prepare_copy_screens
-    movq %rdi,%rbx
-    leaq term_default_fg(%rip),%rdi
-    call ck_pointer
-    movq (%rax),%rdx
-    movq %rbx,%rdi
-    movl ck_header+24(%rip),%ecx
-    imull ck_header+28(%rip),%ecx
-    addl %ecx,%ecx
-.Lck_prepare_empty_cells:
-    movq $32,(%rdi)
-    movl $0,8(%rdi)
-    movq %rdx,12(%rdi)
-    movl $0x13010000,20(%rdi)
-    addq $24,%rdi
-    loop .Lck_prepare_empty_cells
+    je .Lck_prepare_primary
     leaq term_alt_active(%rip),%rdi
     call ck_pointer
-    movl (%rax),%eax
-    imulq ck_header+48(%rip),%rax
+    cmpl $0,(%rax)
+    je .Lck_prepare_primary
+    # Alternate-only frame: the pending primary remains entirely implicit.
     movq ck_new_storage(%rip),%rdi
-    addq %rax,%rdi
-.Lck_prepare_copy_screens:
+    addq ck_header+48(%rip),%rdi
     movq ck_screen(%rip),%rsi
     movq ck_header+48(%rip),%rcx
     rep movsb
+    jmp .Lck_prepare_history
+.Lck_prepare_primary:
+    call ck_copy_primary
+    cmpl $0,ck_kind(%rip)
+    jne .Lck_prepare_history
+    movq ck_header+48(%rip),%rcx
+    shrq $1,%rcx
+    movq ck_new_storage(%rip),%rdi
+    addq %rcx,%rdi
+    movq ck_screen(%rip),%rsi
+    addq %rcx,%rsi
+    rep movsb
+.Lck_prepare_history:
     movq ck_header+56(%rip),%rsi
     call ck_allocate
     cmpq $-4095,%rax
@@ -1545,6 +1542,49 @@ ck_prepare_storage:
 .Lck_prepare_ok:
     xorl %eax,%eax
 .Lck_prepare_return:
+    popq %rbx
+    ret
+
+# Copy only noncanonical primary rows into a fresh zero allocation. Every
+# predicate uses the staged model; failed validation/allocation/graphics import
+# must leave the live bitmap and default-blank template byte-for-byte intact.
+ck_copy_primary:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    movq ck_new_storage(%rip),%r12
+    movq ck_screen(%rip),%r13
+    leaq term_default_fg(%rip),%rdi
+    call ck_pointer
+    movq (%rax),%r14
+    movl ck_header+24(%rip),%ebp
+    xorl %ebx,%ebx
+.Lck_copy_primary_row:
+    movq %r13,%rdi
+    movl %ebp,%esi
+    movq %r14,%rdx
+    call term_primary_cells_blank
+    testl %eax,%eax
+    jnz .Lck_copy_primary_next
+    movq %r12,%rdi
+    movq %r13,%rsi
+    leaq (%rbp,%rbp,2),%rcx
+    rep movsq
+    leaq ck_new_primary_rows(%rip),%rax
+    movb $1,(%rax,%rbx)
+.Lck_copy_primary_next:
+    imull $24,%ebp,%eax
+    addq %rax,%r12
+    addq %rax,%r13
+    incl %ebx
+    cmpl ck_header+28(%rip),%ebx
+    jb .Lck_copy_primary_row
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
     popq %rbx
     ret
 
@@ -1585,9 +1625,89 @@ ck_commit:
     testq %rdi,%rdi
     jz .Lck_commit_dynamic
     movq 8(%rbx),%rcx
+    leaq term_protocol_bss_start(%rip),%rax
+    cmpq %rax,%rdi
+    je .Lck_commit_protocol
     rep movsb
+.Lck_commit_fixed_next:
     addq $16,%rbx
     jmp .Lck_commit_fixed
+.Lck_commit_protocol:
+    leaq term_shell_records(%rip),%rcx
+    subq %rdi,%rcx
+    rep movsb
+    # Full checkpoints retain every opaque byte. Frames normally have a zero
+    # shell table, but old/noncanonical frames may contain valid nonzero tails.
+    cmpl $0,ck_kind(%rip)
+    je .Lck_commit_shell_copy
+    movq %rsi,%rdi
+    movl $(12288/8),%ecx
+    xorl %eax,%eax
+    repe scasq
+    leaq term_shell_records(%rip),%rdi
+    jne .Lck_commit_shell_copy
+    cmpl $0,term_shell_records_dirty(%rip)
+    je .Lck_commit_shell_skip
+    movl $(12288/8),%ecx
+    rep stosq
+    movl $0,term_shell_records_dirty(%rip)
+    addq $12288,%rsi
+    jmp .Lck_commit_protocol_tail
+.Lck_commit_shell_skip:
+    addq $12288,%rdi
+    addq $12288,%rsi
+    jmp .Lck_commit_protocol_tail
+.Lck_commit_shell_copy:
+    movl $1,term_shell_records_dirty(%rip)
+    movl $12288,%ecx
+    rep movsb
+.Lck_commit_protocol_tail:
+    leaq term_protocol_bss_end(%rip),%rcx
+    subq %rdi,%rcx
+    # Frames usually carry zero here. Preserve every opaque byte, including
+    # padding and full-checkpoint partial strings, without privately writing
+    # an already equal zero page. Both addresses may be unaligned.
+    cmpq $16,%rcx
+    jb .Lck_commit_tail_qword
+.Lck_commit_tail_vector:
+    movdqu (%rsi),%xmm0
+    movdqu (%rdi),%xmm1
+    pcmpeqb %xmm0,%xmm1
+    pmovmskb %xmm1,%eax
+    cmpl $65535,%eax
+    je .Lck_commit_tail_vector_next
+    movdqu %xmm0,(%rdi)
+.Lck_commit_tail_vector_next:
+    addq $16,%rsi
+    addq $16,%rdi
+    subq $16,%rcx
+    cmpq $16,%rcx
+    jae .Lck_commit_tail_vector
+.Lck_commit_tail_qword:
+    cmpq $8,%rcx
+    jb .Lck_commit_tail_bytes
+    movq (%rsi),%rax
+    cmpq (%rdi),%rax
+    je .Lck_commit_tail_qword_next
+    movq %rax,(%rdi)
+.Lck_commit_tail_qword_next:
+    addq $8,%rsi
+    addq $8,%rdi
+    subq $8,%rcx
+.Lck_commit_tail_bytes:
+    testq %rcx,%rcx
+    jz .Lck_commit_fixed_next
+.Lck_commit_tail_byte:
+    movzbl (%rsi),%eax
+    cmpb (%rdi),%al
+    je .Lck_commit_tail_byte_next
+    movb %al,(%rdi)
+.Lck_commit_tail_byte_next:
+    incq %rsi
+    incq %rdi
+    decq %rcx
+    jnz .Lck_commit_tail_byte
+    jmp .Lck_commit_fixed_next
 .Lck_commit_dynamic:
     movq ck_new_storage(%rip),%rax
     movq %rax,term_storage(%rip)
@@ -1619,7 +1739,26 @@ ck_commit:
     movq $0,ck_new_history(%rip)
     movq $0,ck_new_pool(%rip)
     movq $0,ck_new_links(%rip)
+    # Publish the sidecar only with the successfully installed model. A failed
+    # import leaves the old storage and its pending blank exactly as they were.
+    movl $0,term_lazy_screen(%rip)
+    cmpl $0,ck_kind(%rip)
+    je .Lck_commit_materialized
+    movq term_default_fg(%rip),%rax
+    movq %rax,term_lazy_colors(%rip)
+    movl term_alt_active(%rip),%eax
+    xorl $1,%eax
+    incl %eax
+    movl %eax,term_lazy_screen(%rip)
+.Lck_commit_materialized:
+    leaq ck_new_primary_rows(%rip),%rsi
+    leaq term_primary_rows(%rip),%rdi
+    movl $32,%ecx
+    rep movsq
+    movl $0,term_primary_dense(%rip)
+    call term_primary_blank_refresh
     call term_cluster_collect
+    incq term_model_generation(%rip)
     call term_mark_all
     popq %rbx
     ret
@@ -1651,3 +1790,31 @@ ck_cleanup:
     addq $8,%rsp
     ret
 .section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_extra_checkpoint_begin:
+ck_header: .skip CK_HEADER
+ck_work_start:
+ck_fd: .skip 4
+ck_kind: .skip 4
+ck_fixed: .skip 8
+ck_payload: .skip 8
+ck_payload_size: .skip 8
+ck_screen: .skip 8
+ck_history: .skip 8
+ck_pool: .skip 8
+ck_links: .skip 8
+ck_new_storage: .skip 8
+ck_new_primary_rows: .skip 256
+ck_new_history: .skip 8
+ck_new_pool: .skip 8
+ck_new_links: .skip 8
+ck_alloc_screen_size: .skip 8
+ck_pool_count: .skip 4
+ck_link_count: .skip 4
+ck_work_end:
+.Lhot_extra_checkpoint_end:
+.if .Lhot_extra_checkpoint_end-.Lhot_extra_checkpoint_begin != 496
+.error "hot checkpoint span changed"
+.endif

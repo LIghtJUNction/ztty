@@ -8,6 +8,34 @@
 .globl json_utf8_decode
 .set json_utf8_decode,.Lutf8_decode
 
+# One-shot startup release after every borrowed tree/string/output is consumed.
+# A worker calls only after forking its PTY child, which owns a separate private
+# copy of argv strings. Do not call from json_parse/session_exchange themselves.
+# Keep the partial boundary pages, parser controls and output length/error page.
+# Advice is best effort; a second call and a failed advice need no special state.
+.globl json_discard_scratch
+json_discard_scratch:
+    lea .Ljp_tree+4095(%rip),%rdi
+    and $-4096,%rdi
+    lea .Ljp_text+JSON_LIMIT(%rip),%rsi
+    and $-4096,%rsi
+    sub %rdi,%rsi
+    jbe 1f
+    mov $4,%edx                         # MADV_DONTNEED, private zero-fill BSS.
+    mov $28,%eax
+    syscall
+1:  lea json_output+4095(%rip),%rdi
+    and $-4096,%rdi
+    lea json_output+JSON_OUTPUT_LIMIT(%rip),%rsi
+    and $-4096,%rsi
+    sub %rdi,%rsi
+    jbe 2f
+    mov $4,%edx
+    mov $28,%eax
+    syscall
+2:  xor %eax,%eax
+    ret
+
 # rdi/esi=input. A complete document returns its root; malformed/oversized ->0.
 json_parse:
     push %rbx

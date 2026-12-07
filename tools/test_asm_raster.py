@@ -8,6 +8,9 @@ renderer uses those records, positions, complete graphemes and font fallbacks.
 import ctypes as C
 import base64
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 from asm_font_fixtures import resolve_font
 
@@ -15,13 +18,69 @@ from asm_frontend_test_support import build, var
 from test_asm_frontend import Bitmap
 from test_asm_native_ui import Surface
 
+ROOT = Path(__file__).resolve().parents[1]
+
 class Glyph(C.Structure):
     _fields_=[('gid',C.c_uint),('cluster',C.c_uint)]+[(x,C.c_int) for x in ('xa','ya','xo','yo')]
 
 class RasterTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.lib=build()
+        temp=tempfile.TemporaryDirectory(prefix="ztty-raster-cache-")
+        cls.addClassCleanup(temp.cleanup)
+        source=Path(temp.name)/"raster.s"
+        source.write_text((ROOT/"src/raster.s").read_text()+r'''
+.section .text
+.globl test_resolve_cache_base
+test_resolve_cache_base:
+    lea .Lrs_resolve_cache(%rip),%rax
+    ret
+.globl test_resolver_fallback,test_resolver_scalar
+test_resolver_fallback:
+    mov %rdi,.Lr_fallbacks(%rip)
+    mov %esi,.Lr_fallback_count(%rip)
+    movl $1,.Lr_cjk_tried(%rip)
+    movl $1,.Lr_catalog_ready(%rip)
+    movl $0,.Lr_catalog_count(%rip)
+    ret
+test_resolver_scalar:
+    push %rbx
+    mov %rsi,%rbx
+    call frontend_resolve
+    mov %edx,(%rbx)
+    pop %rbx
+    ret
+
+.globl test_blend_bitmap
+test_blend_bitmap:
+    movl $120,.Lrd_scale(%rip)
+    mov %rdi,.Lr_surface(%rip)
+    mov %rsi,%rdi
+    mov %edx,%esi
+    mov %ecx,%edx
+    mov %r8d,%ecx
+    mov %r9d,%r8d
+    jmp .Lrs_blit
+
+.globl test_idle_trim,test_idle_raster_scratch
+test_idle_trim: jmp frontend_trim_scratch
+test_idle_raster_scratch:
+    lea .Lrs_run_text(%rip),%rax
+    mov %rax,0(%rdi)
+    lea .Lrs_next+16384*2(%rip),%rax
+    mov %rax,8(%rdi)
+    lea .Lrs_uncached(%rip),%rax
+    mov %rax,16(%rdi)
+    lea .Lrs_uncached+16384*24(%rip),%rax
+    mov %rax,24(%rdi)
+    ret
+''')
+        cls.lib=build(overrides={"raster":source})
+        cls.lib.test_resolve_cache_base.restype=C.c_void_p
+        cls.lib.test_blend_bitmap.argtypes=[C.c_void_p,C.c_void_p,C.c_int,C.c_int,C.c_uint,C.c_uint]
+        cls.lib.test_blend_bitmap.restype=None
+        cls.lib.test_idle_trim.restype=C.c_int
+        cls.lib.test_idle_raster_scratch.argtypes=[C.c_void_p]
         cls.lib.font_shape.argtypes=[C.c_void_p,C.c_void_p,C.c_size_t,C.c_uint,C.c_void_p,C.c_size_t]
         cls.lib.font_shape.restype=C.c_long
         cls.lib.frontend_draw_text.argtypes=[C.c_void_p,C.c_int,C.c_int,C.c_void_p,C.c_size_t,C.c_uint]
@@ -110,6 +169,133 @@ class RasterTests(unittest.TestCase):
         self.assertEqual(list(pixels),expected,(path,text))
         self.assertTrue(any(p not in (0x80402010,0x31415926) for p in pixels))
 
+    @staticmethod
+    def blend_reference(src,dst,alpha,color):
+        if alpha==0:return dst
+        if alpha==255:return src
+        out=0
+        for shift in (0,8,16,24):
+            value=((src>>shift)&255)*(255 if color else alpha)
+            value+=((dst>>shift)&255)*(255-alpha)+128
+            # Keep wider channels and their OR spill for malformed premultiplied
+            # input. Saturating each byte would change the existing result.
+            out|=((value+(value>>8))>>8)<<shift
+        return out&0xffffffff
+
+    def check_bitmap_blend(self,values,format_=0,scale=65536,x=3,baseline=4,
+                           left=0,top=0,fg=0x61b8f3,width=400,height=20):
+        rows=len(values);cols=len(values[0]);color=format_==1
+        source_stride=cols*(4 if color else 1)+7
+        data=(C.c_ubyte*(source_stride*rows))()
+        for sy,row in enumerate(values):
+            self.assertEqual(len(row),cols)
+            for sx,sample in enumerate(row):
+                start=sy*source_stride+sx*(4 if color else 1)
+                raw=sample.to_bytes(4 if color else 1,'little')
+                data[start:start+len(raw)]=raw
+        bitmap=Bitmap(C.addressof(data),cols,rows,source_stride,left,top,0,format_,0)
+        stride=width+7;guard=16
+        pixels=(C.c_uint32*(stride*height+2*guard))()
+        backgrounds=(0,0xffffffff,0x8000ff01,0x01ff0080,0x55aa7f80)
+        for i in range(len(pixels)):pixels[i]=backgrounds[i%len(backgrounds)]
+        expected=list(pixels)
+        surface=Surface(C.addressof(pixels)+guard*4,width,height,stride*4,1,1,0,0,0)
+        scaled_width=(cols*scale+32768)>>16
+        origin=x+((left*scale+32768)>>16)
+        if scaled_width and (scale==65536 or scaled_width<=8192):
+            for sy,row in enumerate(values):
+                dy=baseline-top+sy
+                if not 0<=dy<height:continue
+                for dx in range(scaled_width):
+                    xx=origin+dx
+                    if not 0<=xx<width:continue
+                    sample=row[dx*cols//scaled_width]
+                    src=sample if color else fg|0xff000000
+                    alpha=src>>24 if color else sample
+                    idx=guard+dy*stride+xx
+                    expected[idx]=self.blend_reference(src,expected[idx],alpha,color)
+        before_source=bytes(data)
+        self.lib.test_blend_bitmap(C.byref(surface),C.byref(bitmap),x,baseline,fg,scale)
+        self.assertEqual(list(pixels),expected)
+        self.assertEqual(bytes(data),before_source)
+
+    def test_idle_scratch_keeps_cached_bitmap_and_complete_repaint(self):
+        face=self.font('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',24)
+        raw='office ffi A\u0301 AV To\r\n\x1b[1;3;4;9mclipped glyphs\x1b[0m'.encode()
+        self.lib.term_feed(raw,len(raw))
+        pixels,surface=self.surface(width=351,height=89,pad=2,background=0x80402010)
+        self.assertEqual(self.lib.frontend_paint(C.byref(surface)),0)
+        expected=bytes(pixels)
+        gid=self.lib.font_glyph(face,65)
+        address=self.lib.font_raster(face,gid,24,0)
+        self.assertGreater(address,0)
+        bitmap=Bitmap.from_address(address)
+        descriptor=C.string_at(address,C.sizeof(Bitmap))
+        contents=C.string_at(bitmap.data,bitmap.height*bitmap.stride)
+        raw_bounds=(C.c_uint64*4)();self.lib.test_idle_raster_scratch(raw_bounds)
+        ranges=[((raw_bounds[i]+4095)&-4096,raw_bounds[i+1]&-4096) for i in (0,2)]
+        libc=C.CDLL(None,use_errno=True)
+        libc.mincore.argtypes=[C.c_void_p,C.c_size_t,C.c_void_p]
+        def resident():
+            count=0
+            for start,end in ranges:
+                bits=(C.c_ubyte*((end-start)//4096))()
+                self.assertEqual(libc.mincore(start,end-start,bits),0)
+                count+=sum(value&1 for value in bits)
+            return count
+        self.assertGreater(resident(),0)
+        for _ in range(2):
+            self.assertEqual(self.lib.test_idle_trim(),0)
+            self.assertEqual(resident(),0)
+            self.assertEqual(C.string_at(address,len(descriptor)),descriptor)
+            self.assertEqual(C.string_at(bitmap.data,len(contents)),contents)
+        again,target=self.surface(width=351,height=89,pad=2,background=0x80402010)
+        self.assertEqual(self.lib.frontend_paint(C.byref(target)),0)
+        self.assertEqual(bytes(again),expected)
+        self.assertGreater(resident(),0)
+        # Repeated release does not make a following new cluster depend on
+        # stale row/shape/outline bytes from the previous completed paint.
+        self.assertEqual(self.lib.test_idle_trim(),0)
+        raw='\x1b[3;1Hnew \u0394\u0416'.encode()
+        self.lib.term_feed(raw,len(raw))
+        self.assertEqual(self.lib.frontend_paint(C.byref(target)),0)
+        self.assertNotEqual(bytes(again),expected)
+
+    def test_bitmap_blend_all_gray_alpha_and_non_color_formats(self):
+        values=[list(range(256)) for _ in range(5)]
+        for format_ in (0,2,0xffffffff):
+            for fg in (0,0xffffff,0x61b8f3):
+                for scale in (65536,98304):
+                    with self.subTest(format=format_,fg=fg,scale=scale):
+                        self.check_bitmap_blend(values,format_,scale,fg=fg)
+
+    def test_bitmap_blend_valid_and_invalid_premultiplied_rgba(self):
+        values=[]
+        for channel in range(3):
+            valid=[];invalid=[]
+            for alpha in range(256):
+                rgb=[alpha,alpha//2,0]
+                valid.append(sum(rgb[i]<<(8*i) for i in range(3))|(alpha<<24))
+                rgb[channel]=255
+                invalid.append(sum(rgb[i]<<(8*i) for i in range(3))|(alpha<<24))
+            values.extend((valid,invalid))
+        for scale in (65536,98304):
+            with self.subTest(scale=scale):self.check_bitmap_blend(values,1,scale)
+        # These wide intermediates deliberately spill across adjacent bytes.
+        self.assertEqual(self.blend_reference(0x0100ffff,0xffffffff,1,True),0xfffffdfd)
+
+    def test_bitmap_blend_clipping_stride_and_resampling_boundaries(self):
+        gray=[[(x*73+y*41)&255 for x in range(19)] for y in range(17)]
+        rgba=[[(alpha<<24)|((alpha//2)<<16)|(255<<8)|alpha for alpha in row] for row in gray]
+        for format_,values in ((0,gray),(1,rgba)):
+            for scale in (1,32768,65535,65536,65537,98304,1048576):
+                for x,baseline in ((-3,8),(55,37)):
+                    with self.subTest(format=format_,scale=scale,x=x,baseline=baseline):
+                        self.check_bitmap_blend(values,format_,scale,x,baseline,
+                                                left=-2,top=13,width=71,height=41)
+        self.check_bitmap_blend([list(range(256))*2],0,1048576,x=-1,
+                                baseline=1,width=8192,height=3)
+
     def test_joined_arabic_marks_and_ligatures_reach_pixels(self):
         for family,text in [('NotoSansArabic','السَّلَامُ عَلَيْكُمْ'),('NotoNaskhArabic','لَا بِسْمِ اللَّهِ')]:
             with self.subTest(family=family):self.check_span(f'/usr/share/fonts/truetype/noto/{family}-Regular.ttf',text)
@@ -160,6 +346,166 @@ class RasterTests(unittest.TestCase):
             self.assertGreater(face,0)
             has_color=any(C.c_void_p.from_address(face+n).value for n in (208,240,272))
             self.assertEqual(has_color,color,text)
+
+
+    @staticmethod
+    def resolver_bucket(raw):
+        value=0xcbf29ce484222325
+        for byte in raw:
+            value=((value^byte)*0x100000001b3)&0xffffffffffffffff
+        return value&255
+
+    def resolver_bucket_samples(self):
+        # Supplementary variation selectors are valid grapheme continuations
+        # ignored by face coverage; every base remains a printable ASCII glyph.
+        samples={}
+        for scalar in range(33,127):
+            for selector in range(0xe0100,0xe01f0):
+                raw=(chr(scalar)+chr(selector)).encode()
+                samples.setdefault(self.resolver_bucket(raw),raw)
+        self.assertEqual(len(samples),256)
+        return samples
+
+    def test_ascii_color_primary_preserves_presentation_cache(self):
+        from fontTools.colorLib.builder import buildCOLR,buildCPAL
+        from test_asm_frontend import ColorFontTests
+        font=ColorFontTests.make_font(self)
+        font['COLR']=buildCOLR({'A':[('B',0)]},version=0)
+        font['CPAL']=buildCPAL([[(1.,0.,0.,1.)]])
+        with tempfile.TemporaryDirectory(prefix='ztty-resolver-color-') as temp:
+            path=Path(temp)/'color.ttf';font.save(path)
+            primary=self.font(str(path))
+            fallback=self.lib.font_open(resolve_font('DejaVuSansMono.ttf').encode(),0)
+            self.assertGreater(fallback,0)
+            self.lib.test_resolver_fallback.argtypes=[C.c_void_p,C.c_uint]
+            self.lib.test_resolver_fallback(fallback,1)
+            self.assertEqual(self.lib.frontend_resolve_cluster(b'A',1),primary)
+            self.assertEqual(self.lib.frontend_resolve_cluster(b'A\xef\xb8\x8e',4),fallback)
+            # The scalar cache now holds the plain face; the complete-cluster
+            # cache must still preserve the ordinary color presentation.
+            self.assertEqual(self.lib.frontend_resolve_cluster(b'A',1),primary)
+
+    def test_ascii_negative_scalar_checks_subsequently_added_face(self):
+        from test_asm_frontend import ColorFontTests
+        font=ColorFontTests.make_font(self)
+        with tempfile.TemporaryDirectory(prefix='ztty-resolver-missing-') as temp:
+            path=Path(temp)/'limited.ttf';font.save(path)
+            primary=self.font(str(path))
+            self.lib.test_resolver_fallback.argtypes=[C.c_void_p,C.c_uint]
+            self.lib.test_resolver_fallback(None,0)
+            self.lib.test_resolver_scalar.argtypes=[C.c_uint,C.c_void_p]
+            self.lib.test_resolver_scalar.restype=C.c_void_p
+            glyph=C.c_uint(0xffffffff)
+            self.assertEqual(self.lib.test_resolver_scalar(ord('Z'),C.byref(glyph)),primary)
+            self.assertEqual(glyph.value,0)
+            fallback=self.lib.font_open(resolve_font('DejaVuSansMono.ttf').encode(),0)
+            self.assertGreater(fallback,0)
+            self.lib.test_resolver_fallback(fallback,1)
+            self.assertEqual(self.lib.frontend_resolve_cluster(b'Z',1),fallback)
+
+    def test_resolver_all_buckets_survive_font_generation(self):
+        samples=self.resolver_bucket_samples()
+        for path in ('DejaVuSansMono.ttf','DejaVuSans.ttf'):
+            face=self.font(resolve_font(path))
+            for raw in samples.values():
+                self.assertEqual(self.lib.frontend_resolve_cluster(raw,len(raw)),face)
+            for raw in reversed(tuple(samples.values())):
+                self.assertEqual(self.lib.frontend_resolve_cluster(raw,len(raw)),face)
+
+    def test_resolver_hash_collision_replaces_only_its_bucket(self):
+        primary=self.font(resolve_font('DejaVuSansMono.ttf'))
+        emoji='☀\ufe0f'.encode()
+        latin=self.resolver_bucket_samples()[self.resolver_bucket(emoji)]
+        for _ in range(3):
+            self.assertEqual(self.lib.frontend_resolve_cluster(latin,len(latin)),primary)
+            face=self.lib.frontend_resolve_cluster(emoji,len(emoji))
+            self.assertGreater(face,0)
+            self.assertNotEqual(face,primary)
+            self.assertTrue(any(C.c_void_p.from_address(face+n).value for n in (208,240,272)))
+
+    def test_resolver_one_grapheme_leaves_unused_cache_pages_unresident(self):
+        probe=r'''
+import ctypes as C
+import os
+import sys
+lib=C.CDLL(sys.argv[1])
+lib.frontend_font_config.argtypes=[C.c_char_p]
+lib.frontend_resolve_cluster.argtypes=[C.c_void_p,C.c_size_t]
+lib.frontend_resolve_cluster.restype=C.c_long
+lib.test_resolve_cache_base.restype=C.c_void_p
+assert lib.frontend_font_config((sys.argv[2]+":pixelsize=32").encode())==0
+assert lib.frontend_init()==0
+assert lib.frontend_resolve_cluster(b"A",1)>0
+base=lib.test_resolve_cache_base()
+page=os.sysconf("SC_PAGE_SIZE")
+start=(base+288+page-1)&-page
+end=(base+288*256)&-page
+resident=(C.c_ubyte*((end-start)//page))()
+libc=C.CDLL(None,use_errno=True)
+libc.mincore.argtypes=[C.c_void_p,C.c_size_t,C.c_void_p]
+assert libc.mincore(start,end-start,resident)==0
+assert not any(value&1 for value in resident),list(resident)
+'''
+        result=subprocess.run([sys.executable,"-c",probe,str(self.lib._name),
+                               resolve_font('DejaVuSansMono.ttf')],
+                              capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_cached_shape_survives_config_parsing_and_measurement(self):
+        path=resolve_font('DejaVuSans.ttf')
+        face=self.font(path)
+        raw='office AV To A\u0301'.encode();fg=0xb0d8fc
+        glyphs=self.shape(face,raw)
+        pixels,s=self.surface(background=0x80402010)
+        expected=list(pixels);pen=17*64
+        for g in glyphs:
+            self.blit(expected,s,face,g.gid,(pen+g.xo+32)>>6,
+                      11+var(self.lib,'frontend_ascent')-((g.yo+32)>>6),fg)
+            pen+=g.xa
+        self.lib.frontend_draw_text(C.byref(s),17,11,raw,len(raw),fg)
+        self.assertEqual(list(pixels),expected)
+        # Exercise the maximum accepted copied string after glyph output has
+        # entered the persistent arena. Unknown options leave metrics intact.
+        prefix=path+':pixelsize=32:'
+        self.assertEqual(self.lib.frontend_font_config((prefix+'x'*(4094-len(prefix))).encode()),0)
+        self.lib.frontend_measure_text.argtypes=[C.c_void_p,C.c_size_t]
+        self.lib.frontend_measure_text.restype=C.c_long
+        before=bytes(pixels)
+        self.assertEqual(self.lib.frontend_measure_text(raw,len(raw)),(pen-17*64+32)>>6)
+        self.assertEqual(bytes(pixels),before)
+        h=C.c_uint64.in_dll(self.lib,'frontend_shape_cache_hits').value
+        pixels,s=self.surface(background=0x80402010)
+        self.lib.frontend_draw_text(C.byref(s),17,11,raw,len(raw),fg)
+        self.assertEqual(list(pixels),expected)
+        self.assertGreater(C.c_uint64.in_dll(self.lib,'frontend_shape_cache_hits').value,h)
+
+    def test_scaled_groups_preserve_later_cluster_boundaries(self):
+        face=self.font(resolve_font('DejaVuSans.ttf'))
+        raw=b'Wi.Am1,#xyz'
+        self.assertEqual(self.lib.term_init(len(raw),1),0)
+        var(self.lib,'term_cursor_visible',0);self.lib.term_feed(raw,len(raw))
+        glyphs=self.shape(face,raw)
+        boundaries=sorted({g.cluster for g in glyphs}|{len(raw)})
+        cw,ch=var(self.lib,'frontend_cell_width'),var(self.lib,'frontend_cell_height')
+        bg=var(self.lib,'frontend_background')|0xff000000
+        pixels,s=self.surface(width=cw*len(raw)+8,height=ch+8,pad=4,background=bg)
+        expected=list(pixels);index=0;scaled=0
+        fg=C.c_uint.from_address(self.lib.term_row(0)+12).value
+        while index<len(glyphs):
+            start=index;cluster=glyphs[start].cluster
+            while index<len(glyphs) and glyphs[index].cluster==cluster:index+=1
+            group=glyphs[start:index];end=boundaries[boundaries.index(cluster)+1]
+            advance=abs(sum(g.xa for g in group));scale=65536
+            if advance:scale=min(1048576,((end-cluster)*cw*64*65536)//advance)
+            scaled+=scale!=65536;pen=0
+            for g in group:
+                x=4+cluster*cw+(((pen+g.xo)*scale+2097152)>>22)
+                self.blit(expected,s,face,g.gid,x,
+                          4+var(self.lib,'frontend_ascent')-((g.yo+32)>>6),fg,scale)
+                pen+=g.xa
+        self.assertGreater(scaled,1)
+        self.assertEqual(self.lib.frontend_paint(C.byref(s)),0)
+        self.assertEqual(list(pixels),expected)
 
     def test_shape_cache_exact_repaint_and_font_generation(self):
         self.font('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')

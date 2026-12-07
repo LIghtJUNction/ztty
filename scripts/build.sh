@@ -17,13 +17,15 @@ case "$(uname -sm)" in
     *) printf 'ztty assembly currently requires Linux x86_64\n' >&2; exit 2 ;;
 esac
 build_dir=${ZTTY_BUILD_DIR:-build}
+deps_dir=${ZTTY_DEPS_DIR:-.asmr}
+linker_script=scripts/ztty.ld
 for dep in imagecodecs compound-text xkb-lite sfnt unicode; do
-    if [ ! -f ".asmr/lib/lib$dep.a" ]; then
+    if [ ! -f "$deps_dir/lib/lib$dep.a" ]; then
         printf 'Missing ASMR dependency %s; run asmr sync first\n' "$dep" >&2
         exit 2
     fi
 done
-dependency_hash=$(sha256sum asmr.lock .asmr/lib/libimagecodecs.a .asmr/lib/libcompound-text.a .asmr/lib/libxkb-lite.a .asmr/lib/libsfnt.a .asmr/lib/libunicode.a)
+dependency_hash=$(sha256sum asmr.lock "$linker_script" "$deps_dir/lib/libimagecodecs.a" "$deps_dir/lib/libcompound-text.a" "$deps_dir/lib/libxkb-lite.a" "$deps_dir/lib/libsfnt.a" "$deps_dir/lib/libunicode.a")
 mkdir -p "$build_dir/obj"
 build_mode="$release:${AS:-as}:${LD:-ld}"
 build_mode="$build_mode:$dependency_hash"
@@ -46,7 +48,7 @@ newest_include=
 for include in include/*.inc; do
     if [ -z "$newest_include" ] || [ "$include" -nt "$newest_include" ]; then newest_include=$include; fi
 done
-set -- -nostdlib -static --build-id=none --gc-sections -z noexecstack -z separate-code
+set -- -nostdlib -static --build-id=none --gc-sections -z noexecstack -z separate-code -T "$linker_script" -z max-page-size=0x1000
 if "$release"; then set -- "$@" -s; fi
 for source in src/*.s; do
     module=${source##*/}
@@ -66,9 +68,9 @@ for source in src/*.s; do
     fi
     if "$rebuild"; then
         if "$release"; then
-            "${AS:-as}" --64 --fatal-warnings -I include -I .asmr/include -I "$build_dir/obj" -o "$object.tmp" "$source"
+            "${AS:-as}" --64 --fatal-warnings -I include -I "$deps_dir/include" -I "$build_dir/obj" -o "$object.tmp" "$source"
         else
-            "${AS:-as}" --64 --fatal-warnings -g -I include -I .asmr/include -I "$build_dir/obj" -o "$object.tmp" "$source"
+            "${AS:-as}" --64 --fatal-warnings -g -I include -I "$deps_dir/include" -I "$build_dir/obj" -o "$object.tmp" "$source"
         fi
         mv "$object.tmp" "$object"
         relink=true
@@ -81,7 +83,7 @@ previous_sources=
 if [ -f "$build_dir/obj/sources" ]; then previous_sources=$(cat "$build_dir/obj/sources"); fi
 if [ "$source_list" != "$previous_sources" ]; then relink=true; fi
 if "$relink"; then
-    "${LD:-ld}" "$@" --whole-archive .asmr/lib/libimagecodecs.a .asmr/lib/libcompound-text.a .asmr/lib/libxkb-lite.a .asmr/lib/libsfnt.a .asmr/lib/libunicode.a --no-whole-archive -o "$build_dir/ztty.tmp"
+    "${LD:-ld}" "$@" --whole-archive "$deps_dir/lib/libimagecodecs.a" "$deps_dir/lib/libcompound-text.a" "$deps_dir/lib/libxkb-lite.a" "$deps_dir/lib/libsfnt.a" "$deps_dir/lib/libunicode.a" --no-whole-archive -o "$build_dir/ztty.tmp"
     if "$release" && [ "$(wc -c < "$build_dir/ztty.tmp")" -ge 1048576 ]; then
         printf 'Release ELF must be smaller than 1 MiB\n' >&2
         rm -f "$build_dir/ztty.tmp"

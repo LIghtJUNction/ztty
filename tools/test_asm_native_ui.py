@@ -5,6 +5,7 @@ import base64
 import json
 from pathlib import Path
 import unittest
+import tempfile
 
 from asm_frontend_test_support import ROOT, build, var
 
@@ -15,7 +16,13 @@ class Surface(C.Structure):
 class NativeUI(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.lib=build()
+        temporary=tempfile.TemporaryDirectory(prefix="ztty-search-bitmap-")
+        cls.addClassCleanup(temporary.cleanup)
+        bridge=Path(temporary.name)/"search-ui.s"
+        bridge.write_text('.include "'+str(ROOT/"src/frontend_ui.s")+'"\n'
+                          '.globl test_search_highlights\n'
+                          '.set test_search_highlights,.Lus_highlights\n')
+        cls.lib=build(overrides={"frontend_ui":bridge})
         lib=cls.lib
         lib.frontend_local_action.argtypes=[C.c_uint,C.c_uint,C.c_char_p]
         lib.frontend_local_action.restype=C.c_long
@@ -29,6 +36,8 @@ class NativeUI(unittest.TestCase):
         lib.frontend_ui_pointer.restype=C.c_long
         lib.frontend_pointer.argtypes=lib.frontend_ui_pointer.argtypes
         lib.frontend_pointer.restype=C.c_long
+        lib.frontend_search_prepare.argtypes=[]
+        lib.frontend_search_prepare.restype=None
         lib.frontend_search_cell.argtypes=[C.c_uint]
         lib.frontend_search_cell.restype=C.c_uint
         lib.frontend_open_link.argtypes=[C.c_char_p]
@@ -340,6 +349,58 @@ class NativeUI(unittest.TestCase):
         self.assertEqual(self.lib.frontend_pointer(1,1,1,1,0),1)
         self.assertEqual(self.lib.frontend_pointer(2,1,1,1,0),1)
         self.assertEqual(var(self.lib,"frontend_ui_mode"),0)
+
+    def test_search_prepare_touches_only_visible_active_bits(self):
+        self.feed("ABC abc")
+        bitmap=(C.c_ubyte*16384).in_dll(self.lib,"test_search_highlights")
+        address=C.addressof(bitmap)
+        active=var(self.lib,"frontend_paint_active")
+        self.addCleanup(var,self.lib,"frontend_paint_active",active)
+        for painting,mode,query in ((0,1,"abc"),(1,0,"abc"),(1,1,"")):
+            with self.subTest(painting=painting,mode=mode,query=query):
+                self.search(query)
+                var(self.lib,"frontend_paint_active",painting)
+                var(self.lib,"frontend_ui_mode",mode)
+                C.memset(address,0xa5,len(bitmap))
+                self.lib.frontend_search_prepare()
+                self.assertEqual(bytes(bitmap),b"\xa5"*len(bitmap))
+                for cell in (0,59,60,131071,131072):
+                    self.assertEqual(self.lib.frontend_search_cell(cell),0)
+        var(self.lib,"frontend_paint_active",1)
+        self.assertEqual(self.search("abc"),2)
+        self.lib.frontend_search_prepare()
+        self.assertEqual(bytes(bitmap[:8]),b"\x77"+b"\x00"*7)
+        self.assertEqual(bytes(bitmap[8:]),b"\xa5"*(len(bitmap)-8))
+        self.assertEqual(self.lib.frontend_search_cell(60),0)
+        self.assertEqual(self.lib.frontend_search_cell(131071),0)
+        self.assertEqual(self.search("zzz"),0)
+        self.lib.frontend_search_prepare()
+        self.assertEqual(bytes(bitmap[:8]),b"\x00"*8)
+        self.assertEqual(self.search("abc"),2)
+        self.lib.frontend_search_prepare()
+        self.assertEqual([self.lib.frontend_search_cell(i) for i in range(8)],
+                         [1,1,1,0,1,1,1,0])
+
+    def test_search_highlight_range_tracks_viewport_changes(self):
+        active=var(self.lib,"frontend_paint_active")
+        self.addCleanup(var,self.lib,"frontend_paint_active",active)
+        var(self.lib,"frontend_paint_active",1)
+        self.assertEqual(self.lib.term_init(24,8),0)
+        self.feed("\x1b[8;20Habc")
+        self.assertEqual(self.search("abc"),1)
+        self.lib.frontend_search_prepare()
+        self.assertEqual(self.lib.frontend_search_cell(187),1)
+        self.assertEqual(self.lib.term_init(12,5),0)
+        self.feed("abc")
+        self.assertEqual(self.search("abc"),1)
+        self.lib.frontend_search_prepare()
+        self.assertEqual(self.lib.frontend_search_cell(0),1)
+        self.assertEqual(self.lib.frontend_search_cell(187),0)
+        self.assertEqual(self.lib.term_init(24,8),0)
+        self.feed("no match")
+        self.assertEqual(self.search("abc"),0)
+        self.lib.frontend_search_prepare()
+        self.assertEqual(self.lib.frontend_search_cell(187),0)
 
     def test_unsafe_link_schemes_and_control_bytes_rejected(self):
         for uri in (b"file:///tmp/example",b"javascript:alert(1)",b"http://x\n--arg",b"https://x\xc2\x85bad",b"https://x/\xff"):

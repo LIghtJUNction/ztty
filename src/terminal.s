@@ -136,12 +136,24 @@ term_main_saved_state: .skip 64
 term_alt_saved_state: .skip 64
 .set term_core_bss_size, .-term_core_bss_start
 
+# Physical storage state, deliberately outside the versioned checkpoint ranges.
+# 0=both materialized, 1=primary blank pending, 2=alternate blank pending.
+.balign 8
+.global term_lazy_colors, term_lazy_screen
+term_lazy_colors: .skip 8
+term_lazy_screen: .skip 4
+.balign 8
+.global term_model_generation
+# Process-local cache invalidation epoch; never part of a checkpoint.
+term_model_generation: .skip 8
+
 .section .text
 .global term_init, term_resize, term_reset, term_feed, term_row
 .global term_view_row, term_scroll_view
 .global term_graphics_history
 .global term_mark_all, term_color, term_param, term_decimal, term_put_cp
 .global term_clear_cells, term_clear_row, term_clear_history, term_clamp_cursor
+.global term_materialize_screen
 .global term_set_alt, term_save_cursor, term_restore_cursor
 .global term_erase_range, term_lf, term_lf_advance, term_put_sized, term_scroll_up
 .global term_scroll_up_history
@@ -150,6 +162,8 @@ term_alt_saved_state: .skip 64
 .weak clipboard_osc_begin, clipboard_osc_data, clipboard_osc_end
 
 # y -> cell pointer; invalid y returns NULL.
+.include "terminal_primary.inc"
+
 term_row:
     cmpl term_rows(%rip), %edi
     jae .Lrow_bad
@@ -159,6 +173,14 @@ term_row:
     jb .Lrow_index
     subl term_rows(%rip), %eax
 .Lrow_index:
+    cmpl $0, term_alt_active(%rip)
+    jne .Lrow_address
+    pushq %rdx
+    leaq term_primary_rows(%rip), %rdx
+    cmpb $0, (%rdx,%rax)
+    popq %rdx
+    je .Lprimary_write_physical
+.Lrow_address:
     imull term_cols(%rip), %eax
     imulq $24, %rax, %rax
     addq term_cells(%rip), %rax
@@ -171,7 +193,7 @@ term_view_row:
     cmpl term_rows(%rip), %edi
     jae .Lrow_bad
     cmpl $0, term_alt_active(%rip)
-    jne term_row
+    jne term_row_read
     movl %edi, %eax
     subl term_view_offset(%rip), %eax
     jns .Lview_live
@@ -188,7 +210,7 @@ term_view_row:
     ret
 .Lview_live:
     movl %eax, %edi
-    jmp term_row
+    jmp term_row_read
 
 # Flattened broker frames retain source coordinates for image anchors while
 # their text rows are already materialized at viewport positions.
@@ -209,6 +231,7 @@ term_scroll_view:
     cmpq %rdx, %rax
     cmovaq %rdx, %rax
     movl %eax, term_view_offset(%rip)
+    incq term_model_generation(%rip)
     jmp term_mark_all
 .Lscroll_view_done:
     ret
@@ -266,7 +289,45 @@ term_clear_cells:
 .Lclear_cells_done:
     ret
 
+# Materialize the canonical blank omitted by a visible-frame import. The RGB
+# pair belongs to that imported model, not the current erase rendition.
+# Preserve rdi/rsi/rdx for the guarded model operations; no allocation can fail.
+term_materialize_screen:
+    movl term_lazy_screen(%rip), %eax
+    testl %eax, %eax
+    jz .Lmaterialize_done
+    decl %eax
+    imulq term_screen_bytes(%rip), %rax
+    addq term_storage(%rip), %rax
+    movq term_lazy_colors(%rip), %r8
+    movl term_cols(%rip), %ecx
+    imull term_rows(%rip), %ecx
+.Lmaterialize_cells:
+    movq $32, (%rax)
+    movl $0, 8(%rax)
+    movq %r8, 12(%rax)
+    movl $0x13010000, 20(%rax)
+    addq $24, %rax
+    decl %ecx
+    jnz .Lmaterialize_cells
+    cmpl $1, term_lazy_screen(%rip)
+    jne .Lmaterialize_sidecar_ready
+    pushq %rdi
+    leaq term_primary_rows(%rip), %rdi
+    movl $32, %ecx
+    movabsq $0x0101010101010101, %rax
+    rep stosq
+    movl $1, term_primary_dense(%rip)
+    popq %rdi
+.Lmaterialize_sidecar_ready:
+    movl $0, term_lazy_screen(%rip)
+    xorl %eax, %eax
+.Lmaterialize_done:
+    ret
+
 term_clear_row:
+    cmpl term_rows(%rip), %edi
+    jae .Lrow_bad
     pushq %rbx
     movl %edi, %ebx
     xorl %esi, %esi
@@ -277,12 +338,13 @@ term_clear_row:
     movl $1, %ecx
     call term_notify_write
     movl %ebx, %edi
-    call term_row
+    call term_row_for_erase
     testq %rax, %rax
-    jz .Lclear_row_done
+    jz .Lclear_row_dirty
     movq %rax, %rdi
     movl term_cols(%rip), %esi
     call term_clear_cells
+.Lclear_row_dirty:
     leaq term_dirty(%rip), %rax
     movb $1, (%rax,%rbx)
 .Lclear_row_done:
@@ -342,11 +404,24 @@ term_resize:
     cmpq $-4095, %rax
     jae .Lresize_exit
     movq %rax, %r15
-    movq %rax, %rdi
+    # Keep the new primary sparse only for an exact default erase rendition.
+    leaq (%rax,%r14), %rdi
     movl %r12d, %esi
     imulq %r13, %rsi
-    addq %rsi, %rsi
     call term_clear_cells
+    xorl %ebx, %ebx
+    cmpl $0x13000000, term_color_word(%rip)
+    jne .Lresize_initial_dense
+    movq term_fg(%rip), %rax
+    cmpq term_default_fg(%rip), %rax
+    je .Lresize_initial_ready
+.Lresize_initial_dense:
+    movq %r15, %rdi
+    movl %r12d, %esi
+    imulq %r13, %rsi
+    call term_clear_cells
+    movl $1, %ebx
+.Lresize_initial_ready:
     cmpq $0, term_storage(%rip)
     je .Lresize_install
     movl term_origin(%rip), %eax
@@ -423,6 +498,8 @@ term_resize:
     syscall
 .Lresize_install:
     movq %r15, term_storage(%rip)
+    movl $0, term_lazy_screen(%rip)
+    incq term_model_generation(%rip)
     movq %r14, term_screen_bytes(%rip)
     cmpl $0, term_alt_active(%rip)
     je .Lresize_active
@@ -448,6 +525,11 @@ term_resize:
     jbe .Lresize_finish
     movl %eax, term_cursor_x(%rip)
 .Lresize_finish:
+    call term_primary_reset
+    testl %ebx, %ebx
+    jz .Lresize_primary_ready
+    call term_primary_mark_all
+.Lresize_primary_ready:
     movl $0, term_wrap(%rip)
     call term_clear_history
     call term_mark_all
@@ -480,6 +562,7 @@ term_clear_history:
     movl $0, term_hist_count(%rip)
     movl $0, term_hist_start(%rip)
     movl $0, term_view_offset(%rip)
+    incq term_model_generation(%rip)
     ret
 
 term_reset:
@@ -565,10 +648,13 @@ term_reset:
     movb $0, term_status(%rip)
     movq term_storage(%rip), %rdi
     movq %rdi, term_cells(%rip)
+    addq term_screen_bytes(%rip), %rdi
     movl term_cols(%rip), %esi
     imull term_rows(%rip), %esi
-    addq %rsi, %rsi
     call term_clear_cells
+    call term_primary_reset
+    movl $0, term_lazy_screen(%rip)
+    incq term_model_generation(%rip)
     call term_clear_history
     call term_mark_all
     popq %rbx
@@ -609,7 +695,7 @@ term_history_push:
     movq term_hist_wraps(%rip), %rdx
     movw %ax, (%rdx,%rbx,2)
     xorl %edi, %edi
-    call term_row
+    call term_row_read
     movq %rax, %rsi
     movl %ebx, %edi
     imull term_cols(%rip), %edi
@@ -663,6 +749,7 @@ term_scroll_up_history:
     movl %eax, term_origin(%rip)
     jmp .Lscroll_up_clear
 .Lscroll_up_partial:
+    call term_primary_materialize_active
     # A region that does not cross the physical ring boundary is one move.
     movl term_top(%rip), %eax
     addl term_origin(%rip), %eax
@@ -720,6 +807,7 @@ term_scroll_down:
     subq $8, %rsp
     movl $-1, %edi
     call term_wrap_scroll
+    call term_primary_materialize_active
     movl term_top(%rip), %eax
     addl term_origin(%rip), %eax
     cmpl term_rows(%rip), %eax
@@ -1112,12 +1200,20 @@ term_print_ascii:
     movl term_attr(%rip), %r8d
     orl term_color_word(%rip), %r8d
     orl $0x10000, %r8d
+    # Store each 24-byte cell as three naturally aligned qwords. The
+    # two metadata words stay constant for this run, including provenance.
+    movq %rdx, %r9
+    shlq $32, %r9
+    movq %rdx, %r10
+    shrq $32, %r10
+    movq %r8, %r11
+    shlq $32, %r11
+    orq %r11, %r10
 .Lascii_fill:
     movzbl (%r12), %eax
-    movl %eax, (%rbx)
-    movq $0, 4(%rbx)
-    movq %rdx, 12(%rbx)
-    movl %r8d, 20(%rbx)
+    movq %rax, (%rbx)
+    movq %r9, 8(%rbx)
+    movq %r10, 16(%rbx)
     incq %r12
     addq $24, %rbx
     decq %r15
@@ -1375,7 +1471,9 @@ term_erase_range:
     movl $1, %edx
     call term_note_span
     movl term_cursor_y(%rip), %edi
-    call term_row
+    call term_row_for_erase
+    testq %rax, %rax
+    jz .Lerase_range_dirty
     movq %rax, %r13
     imulq $24, %rbx, %rax
     leaq (%r13,%rax), %rdi
@@ -1477,6 +1575,7 @@ term_set_alt:
     movl $0, term_alt_clear_requested(%rip)
     cmpl term_alt_active(%rip), %edi
     je .Lalt_done
+    call term_materialize_screen
     testl %edi, %edi
     jz .Lalt_leave
     movl $1, %edi
@@ -1615,6 +1714,7 @@ term_set_alt:
     call term_set_color_source
 .Lalt_finish:
     # Saved screens were already bounded. Preserve their pending wrap state.
+    incq term_model_generation(%rip)
     call term_mark_all
     call term_protocol_alt
 .Lalt_done:
@@ -2429,6 +2529,10 @@ term_feed:
     leaq (%rdi,%rsi), %r13
     cmpq $0, term_cells(%rip)
     je .Lfeed_done
+    testq %rsi, %rsi
+    jz .Lfeed_revision_ready
+    incq term_model_generation(%rip)
+.Lfeed_revision_ready:
     # Cursor-only controls must invalidate both the old and final row.
     movl term_cursor_y(%rip), %eax
     leaq term_dirty(%rip), %rdx
@@ -2999,6 +3103,7 @@ term_clipboard_end:
 term_finish:
     cmpl $0, term_utf_left(%rip)
     je .Lfinish_done
+    incq term_model_generation(%rip)
     movl $0, term_utf_left(%rip)
     movl $0xfffd, %edi
     jmp term_put_cp

@@ -139,6 +139,23 @@ class UI(unittest.TestCase):
         self.assertEqual(self.replies(),b'')
         C.c_uint64.from_address(self.base+48).value=2**64-1
         self.assertIsNone(self.event(rev=7))
+    def test_committed_scene_owns_text_after_json_scratch_release(self):
+        scene=self.scene()
+        scene['nodes'][1]['text']='borrowed-'*450
+        self.assertEqual(self.apply(scene),0)
+        old=self.state()
+        for _ in range(2):
+            self.assertEqual(self.l.json_discard_scratch(),0)
+            self.assertEqual(self.state(),old)
+            self.assertEqual(self.node(2)['text'],scene['nodes'][1]['text'])
+        self.assertLess(self.apply(dict(v=1,op='update',surface=9,base_rev=1,rev=2,
+                                       set=[dict(id=4,action='invalid action')])),0)
+        self.assertEqual(self.state(),old)
+        self.assertEqual(self.l.json_discard_scratch(),0)
+        self.assertEqual(self.apply(dict(v=1,op='update',surface=9,base_rev=1,rev=2,
+                                        set=[dict(id=3,value=9000)])),0)
+        self.assertEqual(self.node(2)['text'],scene['nodes'][1]['text'])
+        self.assertEqual(self.event(rev=2)['action'],'run.retry:1')
     def test_clear_ris_and_real_screen_transitions_keep_revision_floor(self):
         self.assertEqual(self.apply(self.scene()),0)
         first=self.u64('term_ui_revision').value
@@ -203,6 +220,64 @@ class UI(unittest.TestCase):
                 self.assertFalse(self.l.term_ui_scene())
                 self.assertEqual(self.apply(self.scene(2)), 0)
                 self.assertEqual(self.node(2)['text'], '中\t🙂\n标题')
+
+    def test_absent_header_staging_preserves_live_scene_and_revision_floors(self):
+        def prepare(data):
+            with tempfile.TemporaryFile() as f:
+                f.write(data);f.seek(0)
+                return self.l.ui_checkpoint_prepare(f.fileno())
+        self.assertEqual(self.apply(self.scene()),0)
+        self.assertEqual(self.event()['event_id'],1)
+        self.assertEqual(self.apply(dict(v=1,op='clear',surface=9,base_rev=1,rev=2)),0)
+        absent_header=self.state()[:HEADER]
+        with tempfile.TemporaryFile() as f:
+            self.assertEqual(self.l.ui_checkpoint_write(f.fileno()),0)
+            f.seek(0);absent=f.read()
+        self.assertEqual(len(absent),16+HEADER)
+        self.assertEqual(self.apply(self.scene(3)),0)
+        live=self.state()
+        with tempfile.TemporaryFile() as f:
+            self.assertEqual(self.l.ui_checkpoint_write(f.fileno()),0)
+            f.seek(0);present=f.read()
+        self.assertEqual(prepare(absent),0)
+        self.assertEqual(self.state(),live)
+        self.l.ui_checkpoint_commit()
+        self.assertEqual(self.state()[:HEADER],absent_header)
+        self.assertFalse(self.l.term_ui_scene())
+        before=self.state()
+        self.assertEqual(prepare(present),0)
+        self.assertEqual(self.state(),before)
+        self.l.ui_checkpoint_commit()
+        self.assertEqual(self.state(),live)
+        self.assertEqual(self.node(2)['text'],'中\t🙂\n标题')
+        self.assertEqual(self.event(rev=3)['event_id'],2)
+
+    def test_bad_and_partial_absent_headers_do_not_publish_scratch(self):
+        def prepare(data):
+            with tempfile.TemporaryFile() as f:
+                f.write(data);f.seek(0)
+                return self.l.ui_checkpoint_prepare(f.fileno())
+        self.assertEqual(self.apply(self.scene()),0)
+        live=self.state()
+        header=bytearray(HEADER)
+        struct.pack_into('<QQQ',header,32,7,9,11)
+        valid=b'ZUIST001'+struct.pack('<II',HEADER,0)+header
+        cases=[valid[:n]for n in (0,8,15,16,17,47,79)]
+        for offset,value in ((0,1),(8,1),(16,1),(20,1),(24,2),(28,1),(28,2),(56,1),(60,1)):
+            bad=bytearray(valid);struct.pack_into('<I',bad,16+offset,value);cases.append(bad)
+        bad=bytearray(valid);struct.pack_into('<I',bad,12,1);cases.append(bad)
+        for data in cases:
+            self.assertLess(prepare(data),0)
+            self.assertEqual(self.state(),live)
+        self.assertEqual(prepare(valid),0)
+        self.assertEqual(self.state(),live)
+        self.l.ui_checkpoint_commit()
+        self.assertEqual(self.state()[:HEADER],bytes(header))
+        self.assertFalse(self.l.term_ui_scene())
+        self.assertEqual(self.l.ui_checkpoint_prepare(-1),0)
+        self.l.ui_checkpoint_commit()
+        self.assertEqual(self.state()[:HEADER],bytes(HEADER))
+        self.assertEqual(self.apply(self.scene()),0)
 
     def test_corrupt_ui_checkpoint_does_not_partially_replace_graphics_or_scene(self):
         self.assertEqual(self.apply(self.scene()),0)

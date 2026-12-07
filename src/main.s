@@ -513,7 +513,7 @@ dump_text:
     push %r14
     xor %r12d,%r12d
 1:  mov %r12d,%edi
-    call term_row
+    call term_row_read
     mov %rax,%r13
     xor %r14d,%r14d
 2:  cmpb $0,22(%r13)
@@ -580,7 +580,7 @@ dump_json:
 1:  mov $34,%edi
     call append_byte
     mov %r12d,%edi
-    call term_row
+    call term_row_read
     mov %rax,%r13
     xor %r14d,%r14d
 .Ljson_char:
@@ -603,7 +603,7 @@ dump_json:
     xor %r12d,%r12d
 .Ljson_cell_row:
     mov %r12d,%edi
-    call term_row
+    call term_row_read
     mov %rax,%r13
     xor %r14d,%r14d
 .Ljson_cell:
@@ -695,7 +695,7 @@ dump_benchmark:
     movabs $14695981039346656037,%r13
     xor %r12d,%r12d
 1:  mov %r12d,%edi
-    call term_row
+    call term_row_read
     mov %rax,%rbx
     xor %r15d,%r15d
     movabs $1099511628211,%r14
@@ -785,6 +785,7 @@ default_shell: .asciz "/bin/sh"
 default_title: .asciz "ztty"
 version_text: .ascii "ztty 0.7.0\n"
 version_end:
+.pushsection .rodata.cold.help,"a",@progbits
 help_text:
     .ascii "Usage: ztty [options] [-e command [arguments...]]\n\n"
     .ascii "Linux x86_64 terminal written in assembly, built with ASMR.\n"
@@ -820,6 +821,7 @@ help_text:
     .ascii "  shell bash|zsh|fish|nu       Print the optional shell integration\n"
     .ascii "\nSee docs/assembly.md for workspace snapshots, limits and test commands.\n"
 help_end:
+.popsection
 usage_error: .ascii "ztty: invalid or missing argument; run ztty --help\n"
 usage_error_end:
 memory_error: .ascii "ztty: could not allocate the terminal screen\n"
@@ -861,6 +863,14 @@ window_title: .quad default_title
 .section .bss
 .align 16
 .globl process_env,process_argc,process_argv,child_argv,display_name,authority_name,read_buffer
+    .skip 104 # Complete state span lives in .bss.hot_extra.
+authority_buffer: .skip 4096
+read_buffer: .skip 65536
+.section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_extra_main_begin:
 process_argc: .skip 8
 process_argv: .skip 8
 session_name: .skip 8
@@ -873,6 +883,7 @@ authority_name: .skip 8
 working_directory: .skip 8
 default_argv: .skip 16
 input_bytes: .skip 8
-authority_buffer: .skip 4096
-read_buffer: .skip 65536
-.section .note.GNU-stack,"",@progbits
+.Lhot_extra_main_end:
+.if .Lhot_extra_main_end-.Lhot_extra_main_begin != 104
+.error "hot main span changed"
+.endif

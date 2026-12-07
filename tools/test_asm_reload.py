@@ -159,6 +159,31 @@ os.read(0,1);os.write(1,bytes.fromhex(sys.argv[2]));time.sleep(60)
         self.rpc(dict(op='write',session=c['uri'],data='AFTER_REFUSAL\n'))
         self.read_until(c,lambda r:'AFTER_REFUSAL' in r['output'])
 
+    def test_launch_environment_survives_completed_ui_and_reload(self):
+        child = r'''import json,os,time,tty
+tty.setraw(0)
+frame={"v":1,"op":"replace","surface":19,"rev":1,"root":1,
+       "nodes":[{"id":1,"type":"text","text":"Y"*8192}]}
+os.write(1,b'\x1b_ZUI;1;'+json.dumps(frame).encode()+b'\x1b\\AFTER_UI;')
+time.sleep(60)
+'''
+        expected = b"retained-after-ui"
+        created = self.create(
+            [sys.executable, "-c", child], _ui_host=True,
+            _env=["PATH=/usr/bin:/bin", "SHELL=/bin/sh",
+                  "ZTTY_RELOAD_SENTINEL=" + expected.decode()],
+        )
+        self.read_until(created, lambda answer: "AFTER_UI;" in answer["screen"])
+        identity = self.identity(created)
+        self.reload()
+        self.assert_same(created, identity)
+        entries = Path(f'/proc/{identity["worker"]}/environ').read_bytes().split(b"\0")
+        value = next((item.partition(b"=")[2] for item in entries
+                      if item.startswith(b"ZTTY_RELOAD_SENTINEL=")), None)
+        self.assertEqual(value, expected,
+                         "worker reload lost the immutable launch environment after ZUI parsed JSON")
+
+
     def test_completed_session_retains_final_status_and_screen(self):
         c=self.create(['/bin/sh','-c','printf FINAL_42; exit 42'])
         before=self.read_until(c,lambda r:r['output_eof']and r['exit_code']is not None)

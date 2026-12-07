@@ -30,6 +30,7 @@ term_ui_cancel_pending:
     movl $1,gfx_control_error(%rip)
 1:  ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 term_graphics_begin:
     push %rbx
     mov %edi,%ebx
@@ -133,6 +134,7 @@ term_graphics_end:
     call gfx_release_control
     pop %rbx
     ret
+.popsection # optional function placement
 gfx_release_control:
     mov gfx_control(%rip),%rdi
     test %rdi,%rdi
@@ -177,6 +179,7 @@ gfx_abort:
     ret
 
 # Parse the bounded control header; retain only validated scalar fields.
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 gfx_parse:
     push %rbx
     push %r12
@@ -569,6 +572,8 @@ gfx_reply:
 .section .text
 # Complete one command. Chunk state belongs to the screen that received it;
 # ordinary terminal text between chunks never enters this buffer.
+.popsection # optional function placement
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 gfx_command:
     push %rbx
     push %r12
@@ -939,6 +944,7 @@ gfx_decode_image:
     pop %rbx
     ret
 
+.popsection # optional function placement
 .section .rodata
 gfx_known_keys: .asciz "aeftosvSOiIpmqCxywhcrXYzdUPQHVN"
 gfx_ok: .asciz "OK"
@@ -956,10 +962,20 @@ graphics_next_deadline: .quad 0
 gfx_revision: .quad 0
 .section .bss
 .balign 16
+# Keep all remaining cold storage at its existing offset.
+.skip 24
+.pushsection .bss.hot_extra,"aw",@nobits
+.balign 16
+.Lhot_graphics_control_begin:
 gfx_control: .skip 8
 gfx_control_length: .skip 8
 gfx_control_kind: .skip 4
 gfx_control_error: .skip 4
+.Lhot_graphics_control_end:
+.if (.Lhot_graphics_control_end-.Lhot_graphics_control_begin) != 24
+.error "hot graphics_control span changed"
+.endif
+.popsection
 gfx_payload: .skip 8
 gfx_payload_len: .skip 8
 gfx_continuation: .skip 4
@@ -971,7 +987,17 @@ gfx_response: .skip 256
 gfx_decoded: .skip 32
 gfx_temp: .skip 8
 gfx_temp_size: .skip 8
+# Keep all remaining cold storage at its existing offset.
+.skip 1088
+.pushsection .bss.hot_extra,"aw",@nobits
+.balign 8
+.Lhot_graphics_scenes_begin:
 gfx_scenes: .skip 1088
+.Lhot_graphics_scenes_end:
+.if (.Lhot_graphics_scenes_end-.Lhot_graphics_scenes_begin) != 1088
+.error "hot graphics_scenes span changed"
+.endif
+.popsection
 gfx_images: .skip 20480
 gfx_placements: .skip 98304
 .section .note.GNU-stack,"",@progbits

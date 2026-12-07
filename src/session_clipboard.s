@@ -578,10 +578,19 @@ session_clipboard_deadline: .skip 8
 .Lcq_new_bell: .skip 4
 .Lcq_records: .skip CLIP_QUEUE*CQ_SIZE
 .Lcq_stat: .skip 144
+    .skip 96 # Complete state span lives in .bss.hot_extra.
+.section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 8
+.Lhot_extra_clipboard_view_begin:
 .Lcv_request: .skip CQ_SIZE
 .Lcv_slot: .skip 8
 .Lcv_index: .skip 4
 .Lcv_seen: .skip 4
 .Lcv_ready: .skip 4
 .Lcv_status: .skip 4
-.section .note.GNU-stack,"",@progbits
+.Lhot_extra_clipboard_view_end:
+.if .Lhot_extra_clipboard_view_end-.Lhot_extra_clipboard_view_begin != 96
+.error "hot clipboard_view span changed"
+.endif

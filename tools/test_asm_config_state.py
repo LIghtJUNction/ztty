@@ -120,5 +120,44 @@ class ConfigState(unittest.TestCase):
         self.assertEqual(bytes(self.state), before)
 
 
+
+    def test_empty_count_handoff_preserves_opaque_binding_and_plugin_tails(self):
+        self.assertEqual(self.lib.config_parse(b"",0),0)
+        self.assertEqual(self.lib.config_commit(),0)
+        empty=bytes(self.state)
+        data=bytearray(self.export())
+        self.assertEqual(struct.unpack_from('<I',data,128+1140)[0],0)
+        self.assertEqual(struct.unpack_from('<I',data,128+3200)[0],0)
+        for offset,value in ((1152+31,0xa5),(3200-1,0x6c),(3216+19,0x73),(36368-1,0xe1)):
+            data[128+offset]=value
+        for _ in range(2):
+            self.assertEqual(self.restore(data),0)
+            self.assertEqual(self.export(),bytes(data))
+        before=bytes(self.state)
+        invalid=bytearray(data);struct.pack_into('<I',invalid,128+1140,129)
+        self.assertLess(self.restore(invalid),0)
+        self.assertEqual(bytes(self.state),before)
+        self.assertEqual(self.lib.config_parse(b"",0),0)
+        self.u32('font_fail').value=1
+        self.assertLess(self.lib.config_commit(),0)
+        self.assertEqual(bytes(self.state),before)
+        self.u32('font_fail').value=0
+        self.assertEqual(self.lib.config_commit(),0)
+        self.assertEqual(bytes(self.state),empty)
+
+    def test_unused_handoff_bytes_roundtrip_then_clear_on_parse(self):
+        # Version 1 accepts opaque bytes beyond the explicit plugin count.
+        # Preserve them during handoff without making normal parse dense.
+        data=bytearray(self.export())
+        opaque_offset=128+3216+7*4144+19
+        data[opaque_offset]=0xa5
+        self.assertEqual(self.restore(data),0)
+        self.assertEqual(self.export(),bytes(data))
+        self.assertEqual(bytes(self.state)[opaque_offset-128],0xa5)
+        self.assertEqual(self.lib.config_parse(b"",0),0)
+        self.assertEqual(self.lib.config_commit(),0)
+        self.assertEqual(self.lib.config_plugin_count(),0)
+        self.assertEqual(bytes(self.state)[3216:],bytes(36368-3216))
+
 if __name__ == "__main__":
     unittest.main()

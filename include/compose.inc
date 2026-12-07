@@ -1,5 +1,5 @@
 # Unicode NFC compositions for XKB dead-key accents.
-.section .rodata
+.pushsection .rodata.cold.input_compose,"a",@progbits
 .balign 4
 .Li_comp_count: .long 953
 .Li_compositions:
@@ -956,3 +956,4 @@
     .long 0x309a,0x30d5,0x30d7
     .long 0x309a,0x30d8,0x30da
     .long 0x309a,0x30db,0x30dd
+.popsection

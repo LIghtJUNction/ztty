@@ -70,6 +70,7 @@ ui_changed:
 1:  jmp term_mark_all
 
 # Reject unknown keys. The shared parser already rejects duplicate keys.
+.pushsection .ztty.optional_text,"ax",@progbits # optional function placement
 ui_keys: # object, table of {key*,bit} ->mask/-1
     push %rbx
     push %r12
@@ -1008,6 +1009,7 @@ term_ui_action: # node ID, captured surface, captured revision ->APC*/NULL
     pop %rbx
     ret
 
+.popsection # optional function placement
 ui_checkpoint_write: # fd. Pointer-free record, includes revision/event floors.
     push %rbx
     mov %edi,%ebx
@@ -1077,11 +1079,16 @@ ui_checkpoint_prepare: # fd or -1 for an absent record; no live-state mutation
     cmp $UI_HEADER,%edx
     jne .Luc_bad
 1:  mov %ebx,%edi
-    lea ui_incoming(%rip),%rsi
+    # An absent record owns only a header; validate it directly in scratch.
+    # Present scenes still need separate input while ui_pack builds stage.
+    lea ui_incoming(%rip),%r12
+    cmp $UI_HEADER,%edx
+    jne 2f
+    lea ui_stage(%rip),%r12
+2:  mov %r12,%rsi
     call ui_read_exact
     test %eax,%eax
     js .Luc_return
-    lea ui_incoming(%rip),%r12
     cmpl $0,60(%r12)
     jne .Luc_bad
     cmpl $1,UI_EVENTS(%r12)
@@ -1218,9 +1225,7 @@ ui_node_allowed: .long 7,7,27,99,451,15875
 .section .bss
 .balign 16
 term_ui_state: .skip UI_SIZE
-term_ui_host_enabled: .skip 4
-ui_operation: .skip 4
-term_ui_action_length: .skip 8
+    .skip 16 # Control fields live in .bss.hot; retain scratch offsets.
 ui_stage: .skip UI_SIZE
 ui_incoming: .skip UI_SIZE
 ui_work_nodes: .skip 256*UI_NODE_SIZE
@@ -1231,5 +1236,11 @@ ui_text_bytes: .skip 4
 ui_visited_count: .skip 4
 ui_updated: .skip 256
 ui_visited: .skip 256
+    .skip 16 # I/O header lives in .bss.hot; retain following module offsets.
+.section .bss.hot,"aw",@nobits
+.balign 8
+term_ui_host_enabled: .skip 4
+ui_operation: .skip 4
+term_ui_action_length: .skip 8
 ui_io_header: .skip 16
 .section .note.GNU-stack,"",@progbits

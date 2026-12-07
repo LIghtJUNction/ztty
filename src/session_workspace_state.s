@@ -416,15 +416,19 @@ session_workspace_state_read:
     js .Lwr_read_bad
     cmpl $0,.Lwr_restore_mode(%rip)
     je .Lwr_validated
+    call session_workspace_model_forget
     # Everything has validated. Publish mappings, forest and input atomically
     # with respect to this single-threaded frontend's resume entry.
+    call workspace_tree_reset
     mov %r13,session_registry(%rip)
     mov %r14,session_workspace_mailbox(%rip)
     mov .Lwr_record+104(%rip),%eax
     mov %eax,session_workspace_fd(%rip)
+    # The wire still carries all 64 pane records. Publish only the topology
+    # here; unused records never own descriptors or viewport state.
     lea session_workspace_model(%rip),%rdi
     lea .Lwr_record+WR_HEADER(%rip),%rsi
-    mov $WR_FOREST/8,%ecx
+    mov $(WR_PANES-WR_HEADER)/8,%ecx
     rep movsq
     movl $1,session_workspace_model+W_ENABLED(%rip)
     movl $1,session_workspace_model+W_REPAINT(%rip)
@@ -460,11 +464,18 @@ session_workspace_state_read:
     xor %r15d,%r15d
     lea .Lwr_record+WR_FIXED(%rip),%rbx
     lea session_workspace_panes(%rip),%r12
-1:  lea session_workspace_children(%rip),%rax
-    mov P_REAP_PID(%r12),%edx
+1:  imul $P_SIZE,%r15d,%eax
+    lea .Lwr_record+WR_PANES(%rip),%rsi
+    add %rax,%rsi
+    lea session_workspace_children(%rip),%rax
+    mov P_REAP_PID(%rsi),%edx
     mov %edx,(%rax,%r15,4)
-    cmpl $0,P_USED(%r12)
+    cmpl $0,P_USED(%rsi)
     je 2f
+    mov %r12,%rdi
+    mov $P_SIZE/8,%ecx
+    rep movsq
+    bts %r15,workspace_tree_pane_mask(%rip)
     mov %r15d,%eax
     imul $VIEW_INPUT_CAPACITY,%eax,%eax
     lea session_workspace_input_buffers(%rip),%rdi

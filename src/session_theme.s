@@ -136,5 +136,14 @@ session_theme_worker:
     .long 0x666666,0xf14c4c,0x23d18b,0xf5f543,0x3b8eea,0xd670d6,0x29b8db,0xffffff
 .section .bss
 .balign 8
-.Lst_theme: .skip 72
+    .skip 72 # Complete state span lives in .bss.hot_extra.
 .section .note.GNU-stack,"",@progbits
+
+.section .bss.hot_extra,"aw",@nobits
+.balign 8
+.Lhot_extra_theme_begin:
+.Lst_theme: .skip 72
+.Lhot_extra_theme_end:
+.if .Lhot_extra_theme_end-.Lhot_extra_theme_begin != 72
+.error "hot theme span changed"
+.endif
