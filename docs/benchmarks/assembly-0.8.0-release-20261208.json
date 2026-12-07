@@ -1,0 +1,954 @@
+{
+  "schema": 1,
+  "version": "0.8.0",
+  "measurement_date_taipei": "2026-12-08",
+  "release": {
+    "verified": true,
+    "source_commit": "3f6d29ac5ba7d34c453d2b17447b8d51822b9a5b",
+    "workflow_url": "https://github.com/LIghtJUNction/ztty/actions/runs/47942906206",
+    "binary_bytes": 660424,
+    "binary_sha256": "d96e697352a21d4d7cdc4becb932697a2de046da860e888bd90c6b1c789a7eb3",
+    "archive_sha256": "26af5d533263f393847dad10fb514cfba758ac3f31d7d8b4daeb6290ff33e3cd",
+    "local_development_binary_sha256": "74f66c4d69fab4f8bf597c17930eafc859f2e79a47bfab082b85c612ad30eead",
+    "local_build_byte_identical": false,
+    "difference": "Linker GNU property metadata and embedded plugin worker ELF size differ; section comparison and actual release-artifact gates retained."
+  },
+  "section_comparison": {
+    ".bss": {
+      "local_size": 159014912,
+      "release_size": 159014912,
+      "same_address": true,
+      "equal_bytes": true,
+      "different_bytes": 0
+    },
+    ".data": {
+      "local_size": 4096,
+      "release_size": 4096,
+      "same_address": true,
+      "equal_bytes": true,
+      "different_bytes": 0
+    },
+    ".note.gnu.property": {
+      "present_in": [
+        "local"
+      ]
+    },
+    ".rodata": {
+      "local_size": 31192,
+      "release_size": 31192,
+      "same_address": true,
+      "equal_bytes": true,
+      "different_bytes": 0
+    },
+    ".rodata.cold": {
+      "local_size": 206288,
+      "release_size": 206288,
+      "same_address": true,
+      "equal_bytes": true,
+      "different_bytes": 0
+    },
+    ".rodata.compound": {
+      "local_size": 62502,
+      "release_size": 62502,
+      "same_address": true,
+      "equal_bytes": true,
+      "different_bytes": 0
+    },
+    ".rodata.mcp": {
+      "local_size": 7760,
+      "release_size": 7760,
+      "same_address": true,
+      "equal_bytes": true,
+      "different_bytes": 0
+    },
+    ".rodata.plugin": {
+      "local_size": 13240,
+      "release_size": 13160,
+      "same_address": true,
+      "equal_bytes": false,
+      "different_bytes": 321
+    },
+    ".shstrtab": {
+      "local_size": 154,
+      "release_size": 135,
+      "same_address": true,
+      "equal_bytes": false,
+      "different_bytes": 9
+    },
+    ".text": {
+      "local_size": 179427,
+      "release_size": 179427,
+      "same_address": true,
+      "equal_bytes": true,
+      "different_bytes": 0
+    },
+    ".text.compound": {
+      "local_size": 2152,
+      "release_size": 2152,
+      "same_address": true,
+      "equal_bytes": true,
+      "different_bytes": 0
+    },
+    ".text.image": {
+      "local_size": 6643,
+      "release_size": 6643,
+      "same_address": true,
+      "equal_bytes": true,
+      "different_bytes": 0
+    },
+    ".text.optional": {
+      "local_size": 130811,
+      "release_size": 130811,
+      "same_address": true,
+      "equal_bytes": false,
+      "different_bytes": 2
+    }
+  },
+  "runtime_gates": {
+    "binary_sha256": "d96e697352a21d4d7cdc4becb932697a2de046da860e888bd90c6b1c789a7eb3",
+    "gates": [
+      {
+        "name": "core",
+        "exit_code": 0,
+        "elapsed_seconds": 0.38162356999964686,
+        "log_sha256": "23f0729cd8d45a940d1552c0675ec9d2e48506533d63620c07d2772a2ba79aa3"
+      },
+      {
+        "name": "plugins",
+        "exit_code": 0,
+        "elapsed_seconds": 0.6188626840012148,
+        "log_sha256": "49f336494ef41ac401f14d97dd0f925203ecdd92852b7328d724ce05934d5a17"
+      },
+      {
+        "name": "reload",
+        "exit_code": 0,
+        "elapsed_seconds": 0.8450396840053145,
+        "log_sha256": "c3122e2b3422ddfb6ac48105ac17cd62d243890ce31e159685d226a47ddaf372"
+      },
+      {
+        "name": "gui",
+        "exit_code": 0,
+        "elapsed_seconds": 7.9993052990030264,
+        "log_sha256": "b963430d919e7ccad3b9393c7ce54d459a48cae64ea768e66e580ad9f4d7556c"
+      },
+      {
+        "name": "ssh",
+        "exit_code": 0,
+        "elapsed_seconds": 8.46284853000543,
+        "log_sha256": "6b2a89679f16579fdb60d1b18754a3350fd46fa03651431093dcc39e0ac53d03"
+      }
+    ],
+    "ok": true
+  },
+  "fixed_memory_acceptance": {
+    "schema": 1,
+    "baseline_commit": "13f93690ad06ea4be36c7424243ed8135e29d19e",
+    "variant": "current",
+    "metric": "Pss+SwapPss",
+    "units": "KiB",
+    "aggregation": "median",
+    "geometry_cells": [
+      80,
+      24
+    ],
+    "idle_after_marker_ms": 750,
+    "roles": [
+      "broker",
+      "view",
+      "watcher",
+      "worker"
+    ],
+    "cases": {
+      "ascii": {
+        "original_baseline_kib": 5429,
+        "limit_kib": 542.9,
+        "sample_count": 3,
+        "median_kib": 534,
+        "status": "pass",
+        "errors": []
+      },
+      "cjk": {
+        "original_baseline_kib": 34165,
+        "limit_kib": 3416.5,
+        "sample_count": 3,
+        "median_kib": 1210,
+        "status": "pass",
+        "errors": []
+      },
+      "emoji": {
+        "original_baseline_kib": 15929,
+        "limit_kib": 1592.9,
+        "sample_count": 3,
+        "median_kib": 946,
+        "status": "pass",
+        "errors": []
+      }
+    },
+    "status": "pass"
+  },
+  "memory": {
+    "ascii": {
+      "summary": {
+        "pss_kib": 534,
+        "swappss_kib": 0,
+        "swap_kib_sum": 0,
+        "pss_plus_swappss_kib": 534,
+        "window_seconds": 0.01145148999785306
+      },
+      "samples": [
+        {
+          "totals_kib": {
+            "Rss": 1160,
+            "Pss": 534,
+            "Swap": 0,
+            "SwapPss": 0,
+            "Pss_Anon": 252,
+            "Pss_File": 249,
+            "Pss_Shmem": 30
+          },
+          "measurement": {
+            "idle_after_marker_ms": 750,
+            "idle_elapsed_ms": 750.1024230004987,
+            "idle_sample_end_ms": 751.0089569987031,
+            "post_sample_pixel_readback_ms": 199.33819899597438,
+            "marker_verified": true,
+            "geometry_cells": [
+              80,
+              24
+            ]
+          },
+          "processes": [
+            {
+              "role": "broker",
+              "Rss": 188,
+              "Pss": 61,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 20,
+              "Pss_File": 40,
+              "Pss_Shmem": 1
+            },
+            {
+              "role": "worker",
+              "Rss": 288,
+              "Pss": 121,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 48,
+              "Pss_File": 55,
+              "Pss_Shmem": 17
+            },
+            {
+              "role": "view",
+              "Rss": 452,
+              "Pss": 285,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 176,
+              "Pss_File": 99,
+              "Pss_Shmem": 9
+            },
+            {
+              "role": "watcher",
+              "Rss": 232,
+              "Pss": 67,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 8,
+              "Pss_File": 55,
+              "Pss_Shmem": 3
+            }
+          ]
+        },
+        {
+          "totals_kib": {
+            "Rss": 1168,
+            "Pss": 538,
+            "Swap": 0,
+            "SwapPss": 0,
+            "Pss_Anon": 256,
+            "Pss_File": 249,
+            "Pss_Shmem": 30
+          },
+          "measurement": {
+            "idle_after_marker_ms": 750,
+            "idle_elapsed_ms": 750.148220002302,
+            "idle_sample_end_ms": 750.5989400015096,
+            "post_sample_pixel_readback_ms": 1056.9069119956112,
+            "marker_verified": true,
+            "geometry_cells": [
+              80,
+              24
+            ]
+          },
+          "processes": [
+            {
+              "role": "broker",
+              "Rss": 188,
+              "Pss": 61,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 20,
+              "Pss_File": 40,
+              "Pss_Shmem": 1
+            },
+            {
+              "role": "worker",
+              "Rss": 288,
+              "Pss": 121,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 48,
+              "Pss_File": 55,
+              "Pss_Shmem": 17
+            },
+            {
+              "role": "view",
+              "Rss": 456,
+              "Pss": 287,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 178,
+              "Pss_File": 99,
+              "Pss_Shmem": 9
+            },
+            {
+              "role": "watcher",
+              "Rss": 236,
+              "Pss": 69,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 10,
+              "Pss_File": 55,
+              "Pss_Shmem": 3
+            }
+          ]
+        },
+        {
+          "totals_kib": {
+            "Rss": 1160,
+            "Pss": 534,
+            "Swap": 0,
+            "SwapPss": 0,
+            "Pss_Anon": 252,
+            "Pss_File": 249,
+            "Pss_Shmem": 30
+          },
+          "measurement": {
+            "idle_after_marker_ms": 750,
+            "idle_elapsed_ms": 750.1615330038476,
+            "idle_sample_end_ms": 750.8525489975,
+            "post_sample_pixel_readback_ms": 202.70454900310142,
+            "marker_verified": true,
+            "geometry_cells": [
+              80,
+              24
+            ]
+          },
+          "processes": [
+            {
+              "role": "broker",
+              "Rss": 188,
+              "Pss": 61,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 20,
+              "Pss_File": 40,
+              "Pss_Shmem": 1
+            },
+            {
+              "role": "worker",
+              "Rss": 288,
+              "Pss": 121,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 48,
+              "Pss_File": 55,
+              "Pss_Shmem": 17
+            },
+            {
+              "role": "view",
+              "Rss": 452,
+              "Pss": 285,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 176,
+              "Pss_File": 99,
+              "Pss_Shmem": 9
+            },
+            {
+              "role": "watcher",
+              "Rss": 232,
+              "Pss": 67,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 8,
+              "Pss_File": 55,
+              "Pss_Shmem": 3
+            }
+          ]
+        }
+      ]
+    },
+    "cjk": {
+      "summary": {
+        "pss_kib": 1210,
+        "swappss_kib": 0,
+        "swap_kib_sum": 0,
+        "pss_plus_swappss_kib": 1210,
+        "window_seconds": 0.011334604998410214
+      },
+      "samples": [
+        {
+          "totals_kib": {
+            "Rss": 1900,
+            "Pss": 1206,
+            "Swap": 0,
+            "SwapPss": 0,
+            "Pss_Anon": 352,
+            "Pss_File": 821,
+            "Pss_Shmem": 30
+          },
+          "measurement": {
+            "idle_after_marker_ms": 750,
+            "idle_elapsed_ms": 750.0777149980422,
+            "idle_sample_end_ms": 751.0216979935649,
+            "post_sample_pixel_readback_ms": 188.13711200346006,
+            "marker_verified": true,
+            "geometry_cells": [
+              80,
+              24
+            ]
+          },
+          "processes": [
+            {
+              "role": "broker",
+              "Rss": 188,
+              "Pss": 61,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 20,
+              "Pss_File": 40,
+              "Pss_Shmem": 1
+            },
+            {
+              "role": "worker",
+              "Rss": 356,
+              "Pss": 155,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 48,
+              "Pss_File": 89,
+              "Pss_Shmem": 17
+            },
+            {
+              "role": "view",
+              "Rss": 1124,
+              "Pss": 923,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 276,
+              "Pss_File": 637,
+              "Pss_Shmem": 9
+            },
+            {
+              "role": "watcher",
+              "Rss": 232,
+              "Pss": 67,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 8,
+              "Pss_File": 55,
+              "Pss_Shmem": 3
+            }
+          ]
+        },
+        {
+          "totals_kib": {
+            "Rss": 1912,
+            "Pss": 1214,
+            "Swap": 0,
+            "SwapPss": 0,
+            "Pss_Anon": 360,
+            "Pss_File": 821,
+            "Pss_Shmem": 30
+          },
+          "measurement": {
+            "idle_after_marker_ms": 750,
+            "idle_elapsed_ms": 750.0917470024433,
+            "idle_sample_end_ms": 751.5803339992999,
+            "post_sample_pixel_readback_ms": 208.55202700477093,
+            "marker_verified": true,
+            "geometry_cells": [
+              80,
+              24
+            ]
+          },
+          "processes": [
+            {
+              "role": "broker",
+              "Rss": 192,
+              "Pss": 63,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 22,
+              "Pss_File": 40,
+              "Pss_Shmem": 1
+            },
+            {
+              "role": "worker",
+              "Rss": 360,
+              "Pss": 157,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 50,
+              "Pss_File": 89,
+              "Pss_Shmem": 17
+            },
+            {
+              "role": "view",
+              "Rss": 1128,
+              "Pss": 927,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 280,
+              "Pss_File": 637,
+              "Pss_Shmem": 9
+            },
+            {
+              "role": "watcher",
+              "Rss": 232,
+              "Pss": 67,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 8,
+              "Pss_File": 55,
+              "Pss_Shmem": 3
+            }
+          ]
+        },
+        {
+          "totals_kib": {
+            "Rss": 1900,
+            "Pss": 1210,
+            "Swap": 0,
+            "SwapPss": 0,
+            "Pss_Anon": 356,
+            "Pss_File": 821,
+            "Pss_Shmem": 30
+          },
+          "measurement": {
+            "idle_after_marker_ms": 750,
+            "idle_elapsed_ms": 750.0909509981284,
+            "idle_sample_end_ms": 750.8520569972461,
+            "post_sample_pixel_readback_ms": 188.1349930044962,
+            "marker_verified": true,
+            "geometry_cells": [
+              80,
+              24
+            ]
+          },
+          "processes": [
+            {
+              "role": "broker",
+              "Rss": 188,
+              "Pss": 61,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 20,
+              "Pss_File": 40,
+              "Pss_Shmem": 1
+            },
+            {
+              "role": "worker",
+              "Rss": 356,
+              "Pss": 155,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 48,
+              "Pss_File": 89,
+              "Pss_Shmem": 17
+            },
+            {
+              "role": "view",
+              "Rss": 1124,
+              "Pss": 925,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 278,
+              "Pss_File": 637,
+              "Pss_Shmem": 9
+            },
+            {
+              "role": "watcher",
+              "Rss": 232,
+              "Pss": 69,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 10,
+              "Pss_File": 55,
+              "Pss_Shmem": 3
+            }
+          ]
+        }
+      ]
+    },
+    "emoji": {
+      "summary": {
+        "pss_kib": 946,
+        "swappss_kib": 0,
+        "swap_kib_sum": 0,
+        "pss_plus_swappss_kib": 946,
+        "window_seconds": 0.011760226996557321
+      },
+      "samples": [
+        {
+          "totals_kib": {
+            "Rss": 1640,
+            "Pss": 946,
+            "Swap": 0,
+            "SwapPss": 0,
+            "Pss_Anon": 336,
+            "Pss_File": 577,
+            "Pss_Shmem": 30
+          },
+          "measurement": {
+            "idle_after_marker_ms": 750,
+            "idle_elapsed_ms": 750.185072000022,
+            "idle_sample_end_ms": 751.7230730009032,
+            "post_sample_pixel_readback_ms": 195.2939789989614,
+            "marker_verified": true,
+            "geometry_cells": [
+              80,
+              24
+            ]
+          },
+          "processes": [
+            {
+              "role": "broker",
+              "Rss": 188,
+              "Pss": 61,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 20,
+              "Pss_File": 40,
+              "Pss_Shmem": 1
+            },
+            {
+              "role": "worker",
+              "Rss": 364,
+              "Pss": 163,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 56,
+              "Pss_File": 89,
+              "Pss_Shmem": 17
+            },
+            {
+              "role": "view",
+              "Rss": 856,
+              "Pss": 655,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 252,
+              "Pss_File": 393,
+              "Pss_Shmem": 9
+            },
+            {
+              "role": "watcher",
+              "Rss": 232,
+              "Pss": 67,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 8,
+              "Pss_File": 55,
+              "Pss_Shmem": 3
+            }
+          ]
+        },
+        {
+          "totals_kib": {
+            "Rss": 1636,
+            "Pss": 946,
+            "Swap": 0,
+            "SwapPss": 0,
+            "Pss_Anon": 336,
+            "Pss_File": 577,
+            "Pss_Shmem": 30
+          },
+          "measurement": {
+            "idle_after_marker_ms": 750,
+            "idle_elapsed_ms": 750.0931899994612,
+            "idle_sample_end_ms": 751.6074249942903,
+            "post_sample_pixel_readback_ms": 188.59349000558723,
+            "marker_verified": true,
+            "geometry_cells": [
+              80,
+              24
+            ]
+          },
+          "processes": [
+            {
+              "role": "broker",
+              "Rss": 188,
+              "Pss": 61,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 20,
+              "Pss_File": 40,
+              "Pss_Shmem": 1
+            },
+            {
+              "role": "worker",
+              "Rss": 360,
+              "Pss": 159,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 52,
+              "Pss_File": 89,
+              "Pss_Shmem": 17
+            },
+            {
+              "role": "view",
+              "Rss": 856,
+              "Pss": 657,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 254,
+              "Pss_File": 393,
+              "Pss_Shmem": 9
+            },
+            {
+              "role": "watcher",
+              "Rss": 232,
+              "Pss": 69,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 10,
+              "Pss_File": 55,
+              "Pss_Shmem": 3
+            }
+          ]
+        },
+        {
+          "totals_kib": {
+            "Rss": 1640,
+            "Pss": 946,
+            "Swap": 0,
+            "SwapPss": 0,
+            "Pss_Anon": 336,
+            "Pss_File": 577,
+            "Pss_Shmem": 30
+          },
+          "measurement": {
+            "idle_after_marker_ms": 750,
+            "idle_elapsed_ms": 750.0808320037322,
+            "idle_sample_end_ms": 751.1348140033078,
+            "post_sample_pixel_readback_ms": 190.71459499537013,
+            "marker_verified": true,
+            "geometry_cells": [
+              80,
+              24
+            ]
+          },
+          "processes": [
+            {
+              "role": "broker",
+              "Rss": 188,
+              "Pss": 61,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 20,
+              "Pss_File": 40,
+              "Pss_Shmem": 1
+            },
+            {
+              "role": "worker",
+              "Rss": 364,
+              "Pss": 163,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 56,
+              "Pss_File": 89,
+              "Pss_Shmem": 17
+            },
+            {
+              "role": "view",
+              "Rss": 856,
+              "Pss": 655,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 252,
+              "Pss_File": 393,
+              "Pss_Shmem": 9
+            },
+            {
+              "role": "watcher",
+              "Rss": 232,
+              "Pss": 67,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 8,
+              "Pss_File": 55,
+              "Pss_Shmem": 3
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "native_gui_checks": 18,
+  "ssh_checks": [
+    {
+      "name": "private_ssh_server_and_pinned_host_key",
+      "ok": true,
+      "elapsed_ms": 16.415
+    },
+    {
+      "name": "local_mux_create_and_real_pty_input",
+      "ok": true,
+      "elapsed_ms": 42.982
+    },
+    {
+      "name": "writer_exclusion_and_read_only_observer",
+      "ok": true,
+      "elapsed_ms": 25.049
+    },
+    {
+      "name": "explicit_takeover_revokes_previous_writer",
+      "ok": true,
+      "elapsed_ms": 24.67
+    },
+    {
+      "name": "resize_reaches_remote_pty",
+      "ok": true,
+      "elapsed_ms": 11.649
+    },
+    {
+      "name": "detach_preserves_session_and_explicit_close_ends_it",
+      "ok": true,
+      "elapsed_ms": 13.169
+    },
+    {
+      "name": "structured_resolve_pins_identity_without_taking_an_attachment",
+      "ok": true,
+      "elapsed_ms": 13.421
+    },
+    {
+      "name": "native_attach_checks_expected_identity_before_opening_a_window",
+      "ok": true,
+      "elapsed_ms": 2.678
+    },
+    {
+      "name": "resolve_rejects_each_changed_identity_field",
+      "ok": true,
+      "elapsed_ms": 2.485
+    },
+    {
+      "name": "terminal_attach_rejects_each_changed_identity_field",
+      "ok": true,
+      "elapsed_ms": 9.563
+    },
+    {
+      "name": "expected_resolve_never_creates_a_missing_session",
+      "ok": true,
+      "elapsed_ms": 12.066
+    },
+    {
+      "name": "real_ssh_two_sessions_share_one_connection",
+      "ok": true,
+      "elapsed_ms": 248.759
+    },
+    {
+      "name": "transport_loss_keeps_both_remote_shells_running",
+      "ok": true,
+      "elapsed_ms": 405.164
+    },
+    {
+      "name": "reconnect_restores_screen_and_existing_process_without_reexecution",
+      "ok": true,
+      "reattach_ms": 143.318,
+      "elapsed_ms": 186.454
+    },
+    {
+      "name": "ssh_resize_reaches_same_child_pty",
+      "ok": true,
+      "elapsed_ms": 43.46
+    },
+    {
+      "name": "remote_argv_and_binary_path_preserve_literal_shell_characters",
+      "ok": true,
+      "elapsed_ms": 52.941
+    },
+    {
+      "name": "ssh_close_terminates_only_the_selected_session",
+      "ok": true,
+      "elapsed_ms": 115.557
+    },
+    {
+      "name": "automatic_reconnect_restores_same_process_and_runs_command_once",
+      "ok": true,
+      "command_executions": 1,
+      "recovered_ms": 1251.057,
+      "elapsed_ms": 1314.457
+    },
+    {
+      "name": "automatic_reconnect_preserves_read_only_observer",
+      "ok": true,
+      "elapsed_ms": 2636.605
+    },
+    {
+      "name": "automatic_reconnect_rejects_same_name_replacement",
+      "ok": true,
+      "elapsed_ms": 162.133
+    },
+    {
+      "name": "automatic_reconnect_returns_remote_exit_255_without_retry",
+      "ok": true,
+      "elapsed_ms": 29.213
+    },
+    {
+      "name": "automatic_reconnect_initial_authentication_denial_is_single_attempt",
+      "ok": true,
+      "elapsed_ms": 110.524
+    },
+    {
+      "name": "local_eof_before_exit_preserves_frame_and_status",
+      "ok": true,
+      "command_executions": 1,
+      "elapsed_ms": 170.307
+    },
+    {
+      "name": "ssh_eof_before_exit_preserves_frame_and_status",
+      "ok": true,
+      "command_executions": 1,
+      "elapsed_ms": 212.697
+    },
+    {
+      "name": "local_binary_input_and_event_driven_output",
+      "ok": true,
+      "elapsed_ms": 559.528
+    },
+    {
+      "name": "ssh_binary_input_and_event_driven_output",
+      "ok": true,
+      "elapsed_ms": 632.861
+    },
+    {
+      "name": "local_paste_then_detach_drains_all_queued_input",
+      "ok": true,
+      "elapsed_ms": 707.191
+    },
+    {
+      "name": "ssh_paste_then_detach_drains_all_queued_input",
+      "ok": true,
+      "elapsed_ms": 570.198
+    }
+  ],
+  "cross_version_reload": {
+    "from": "installed 0.7.1",
+    "to": "official 0.8.0 candidate",
+    "checks": 6,
+    "ok": true
+  }
+}

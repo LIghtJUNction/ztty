@@ -591,27 +591,34 @@ linked library dependencies.
 
 ## Verification and performance
 
-The 0.8.0 release ELF is **660,512 bytes**. Fixed 80×24 X11 memory measurements
+The 0.8.0 release ELF is **660,424 bytes**. Fixed 80×24 X11 memory measurements
 sample PSS + SwapPSS 750 ms after the colored marker and sum the broker, view,
 PTY worker and watcher. The child program and Xvfb are excluded. The results
 below are three-round medians in KiB; the original limits are unchanged.
 
 | Scenario | 0.7.1 reference | 0.8.0 measured | Fixed limit | Result |
 | --- | ---: | ---: | ---: | --- |
-| ASCII | 534 | 538 | 542.9 | Pass |
-| CJK | 1922 | 1186 | 3416.5 | Pass |
-| Emoji | 906 | 918 | 1592.9 | Pass |
+| ASCII | 534 | 534 | 542.9 | Pass |
+| CJK | 1922 | 1210 | 3416.5 | Pass |
+| Emoji | 906 | 946 | 1592.9 | Pass |
 
-The [0.8.0 evidence record](benchmarks/assembly-0.8.0-20261208.json) retains
-all memory samples, paired VT measurements, native Wayland startup observations
-and the final executable hash. The six 8 MiB VT workloads and a longer SGR
-follow-up vary by workload and run length; they do not establish a uniform
-throughput improvement. Startup measures compositor window mapping, including
-polling and scheduling, rather than shell readiness or physical input latency.
+The [published artifact evidence](benchmarks/assembly-0.8.0-release-20261208.json)
+records these samples, its SHA-256 and the final-artifact checks. The Ubuntu
+release build differs from the local GNU binutils 2.47 build in GNU property
+metadata and the embedded plugin worker ELF length. The main terminal code,
+image code, data and BSS layout match; the official candidate was separately
+validated with 62 release checks, 5 plugin checks, 18 GUI checks, 28 real SSH
+checks and 6 actual 0.7.1-to-0.8.0 reload checks before publication.
 
-CJK memory decreased in this comparison; ASCII and emoji increased slightly.
-These figures describe the fixed idle scenarios and do not establish lower
-memory use or faster interaction for every workload. The
+The [local development evidence](benchmarks/assembly-0.8.0-20261208.json) retains
+its separate executable hash, paired VT measurements and native Wayland startup
+observations. Results vary by workload and run length. Startup measures
+compositor window mapping, including polling and scheduling, rather than shell
+readiness or physical input latency.
+
+CJK memory decreased in this comparison; ASCII matched the reference and emoji
+increased by 40 KiB. These fixed idle scenarios do not establish lower memory
+use or faster interaction for every workload. The
 [0.7.1 measurement report](benchmarks/assembly-startup-20261207/README.zh-CN.md)
 records the reference conditions. The earlier
 [memory checkpoint](benchmarks/assembly-memory-20261207/README.zh-CN.md) and
@@ -621,7 +628,7 @@ historical stages and their evidence.
 Separate integration validation passed the native GUI checks, 12 workspace
 checks and 6 reload checks. The private localhost SSH suite passed 28 checks,
 including same-session recovery, identity rejection, normal exit status 255
-and cleanup. One controlled disconnect recovered in **1291.690 ms**, retaining
+and cleanup. One controlled disconnect recovered in **1251.057 ms**, retaining
 the same remote child PID and executing the creation command once. This timing
 is limited to the localhost fixture; it does not measure public-network latency.
 See [remote sessions](remote-sessions.md) for the recovery contract and limits.
