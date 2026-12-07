@@ -1153,10 +1153,20 @@ ui_checkpoint_commit:
     lea ui_stage(%rip),%rsi
     mov $UI_HEADER/8,%ecx
     cmpl $0,UI_PRESENT(%rsi)
-    je 1f
-    mov $UI_SIZE/8,%ecx
-1:  rep movsq
+    jne 1f
+    # An absent header still owns revision/event floors and every header byte.
+    # Skip only an exact match; prepare and present-node handling stay intact.
+    repe cmpsq
+    je 2f
+    lea term_ui_state(%rip),%rdi
+    lea ui_stage(%rip),%rsi
+    mov $UI_HEADER/8,%ecx
+    rep movsq
+    cmpl $0,%ecx # Preserve the original absent-branch condition flags.
     ret
+1:  mov $UI_SIZE/8,%ecx
+    rep movsq
+2:  ret
 
 .section .rodata
 ui_empty: .byte 0
@@ -1236,11 +1246,23 @@ ui_text_bytes: .skip 4
 ui_visited_count: .skip 4
 ui_updated: .skip 256
 ui_visited: .skip 256
-    .skip 16 # I/O header lives in .bss.hot; retain following module offsets.
+    .skip 16 # I/O header lives in .data.hot_zero; retain following module offsets.
 .section .bss.hot,"aw",@nobits
 .balign 8
-term_ui_host_enabled: .skip 4
+    .skip 4 # Host opt-in lives in .data; retain every following BSS offset.
 ui_operation: .skip 4
 term_ui_action_length: .skip 8
-ui_io_header: .skip 16
+.skip 16 # ui_io_header shares the already writable data page.
 .section .note.GNU-stack,"",@progbits
+
+.pushsection .data.hot_zero,"aw",@progbits
+.balign 8
+ui_io_header: .skip 16
+.popsection
+
+# Fill the natural four-byte DATA gap before the existing eight-aligned header.
+# This independent flag has no bulk-clear or wire-layout adjacency contract.
+.pushsection .data,"aw",@progbits
+.balign 4
+term_ui_host_enabled: .long 0
+.popsection

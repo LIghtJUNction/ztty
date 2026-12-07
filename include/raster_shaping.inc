@@ -75,6 +75,9 @@
     ret
 
 frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
+    testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jnz .Lpf_resolve
+.Lrs_resolve_original:
     # A non-color primary covering this byte is selected by both default and
     # explicit-text presentation. Other faces retain whole-cluster caching:
     # the scalar cache itself does not distinguish presentation modes.
@@ -103,7 +106,7 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     je .Lrs_resolve_general
     cmp 8(%r9),%rax
     jne .Lrs_resolve_general
-    ret
+    jmp .Lrs_resolve_ascii_primary
 .Lrs_resolve_ascii_miss:
     FRONTEND_ROWS_MISS
     push %rdi
@@ -114,8 +117,30 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     jz .Lrs_resolve_ascii_missing
     cmp frontend_font_face(%rip),%rax
     jne .Lrs_resolve_ascii_missing
+.Lrs_resolve_ascii_primary:
+    # Preflight only observes cache state; real rendering retains the original
+    # generic-bucket eviction even when the primary answers ASCII directly.
+    testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jnz .Lrs_resolve_ascii_return
+    movzbl (%rdi),%ecx
+    xor $0x25,%ecx
+    imul $0xb3,%ecx,%ecx
+    movzbl %cl,%ecx
+    lea .Lrs_resolve_slots(%rip),%r8
+    movzwl (%r8,%rcx,2),%ecx
+    test %ecx,%ecx
+    jz .Lrs_resolve_ascii_return
+    lea .Lrs_resolve_cache(%rip),%r8
+    # The slot is the record's qword offset plus one; face is at byte offset8.
+    movq $0,(%r8,%rcx,8)
+.Lrs_resolve_ascii_return:
     ret
 .Lrs_resolve_ascii_missing:
+    testl $FR_PREFETCH_STOP,.Lrows_flags(%rip)
+    jz .Lrs_resolve_ascii_general
+    xor %eax,%eax
+    ret
+.Lrs_resolve_ascii_general:
     mov $1,%esi
 .Lrs_resolve_general:
     push %rbx
@@ -139,6 +164,8 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     movzwl (%r15,%rdx,2),%ecx
     test %ecx,%ecx
     jnz .Lrs_resolve_slot
+    testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jnz .Lrs_resolve_miss
     mov .Lrs_resolve_units(%rip),%ecx
     lea 288/8(%rcx),%r8d
     mov %r8d,.Lrs_resolve_units(%rip)
@@ -191,6 +218,8 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     cmp $2,%r14d
     jne 31f
     call frontend_emoji_resolve
+    testl $FR_PREFETCH_STOP,.Lrows_flags(%rip)
+    jnz .Lrs_resolve_return
     test %rax,%rax
     jnz 4f
     mov .Lrs_base_cp(%rip),%edi
@@ -199,7 +228,9 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     call frontend_resolve_text
     jmp 4f
 32: call frontend_resolve
-4:  mov %rax,%r15
+4:  testl $FR_PREFETCH_STOP,.Lrows_flags(%rip)
+    jnz .Lrs_resolve_return
+    mov %rax,%r15
     mov %rax,%rdi
     call .Lrs_covers
     test %eax,%eax
@@ -228,6 +259,12 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     jmp 7f
 6:  cmpl $62,.Lr_fallback_count(%rip)
     jae 7f
+    testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jz .Lrs_resolve_discover
+    orl $FR_PREFETCH_STOP,.Lrows_flags(%rip)
+    xor %eax,%eax
+    jmp .Lrs_resolve_return
+.Lrs_resolve_discover:
     call .Lr_catalog_init
     xor %ebx,%ebx
 61: cmp .Lr_catalog_count(%rip),%ebx
@@ -264,7 +301,9 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     call font_close
 65: inc %ebx
     jmp 61b
-7:  mov .Lrs_resolve_entry(%rip),%rbx
+7:  testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jnz 8f
+    mov .Lrs_resolve_entry(%rip),%rbx
     test %rbx,%rbx
     jz 8f
     mov frontend_generation(%rip),%eax
@@ -333,22 +372,37 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     mov %r14d,%ecx
     repe cmpsb
     jne 2f
+    testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jnz .Lrs_shape_hit_return
     incq frontend_shape_cache_hits(%rip)
+.Lrs_shape_hit_return:
     lea 7(%r14),%eax
     and $-8,%eax
     add %rbx,%rax
     movzwl 22(%r15),%edx
     jmp 9f
-2:  incq frontend_shape_cache_misses(%rip)
+2:  testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jnz .Lrs_shape_prefetch_miss
+    incq frontend_shape_cache_misses(%rip)
+    testl $FR_PREFETCH_READY,.Lrows_flags(%rip)
+    jz .Lrs_shape_original_miss
+    call .Lpf_take
+    test %eax,%eax
+    jns .Lrs_shape_publish
+.Lrs_shape_original_miss:
+    mov $16384,%r9d
+.Lrs_shape_execute:
     mov %r12,%rdi
     mov %r13,%rsi
     mov %r14d,%edx
     mov frontend_font_pixels(%rip),%ecx
     lea .Lrs_uncached(%rip),%r8
-    mov $16384,%r9d
     call font_shape
     test %rax,%rax
     js 9f
+    testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jnz .Lrs_shape_prefetch_result
+.Lrs_shape_publish:
     mov %eax,%ebx
     lea 7(%r14),%eax
     and $-8,%eax
@@ -409,6 +463,21 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     add %eax,.Lrs_arena_used(%rip)
     mov %r13,%rax
     mov %ebx,%edx
+    jmp 9f
+.Lrs_shape_prefetch_miss:
+    call .Lpf_prepared
+    test %rax,%rax
+    jns 9f
+    mov .Lrows_prefetch(%rip),%rax
+    test %rax,%rax
+    jz .Lrs_shape_large
+    mov $FP_GLYPHS,%r9d
+    sub FP_GLYPH_USED(%rax),%r9d
+    jz .Lrs_shape_large
+    jmp .Lrs_shape_execute
+.Lrs_shape_prefetch_result:
+    mov %eax,%edx
+    lea .Lrs_uncached(%rip),%rax
     jmp 9f
 .Lrs_shape_large:
     mov $-7,%rax

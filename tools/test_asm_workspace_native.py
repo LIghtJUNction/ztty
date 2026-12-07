@@ -569,6 +569,7 @@ while os.read(0,65536):pass
         source_root=Path(__file__).resolve().parents[1]
         build=self.root/'close-gate-build'
         environment=dict(os.environ,ZTTY_BUILD_DIR=str(build))
+        deps=source_root/Path(environment.get('ZTTY_DEPS_DIR') or '.asmr')
         result=subprocess.run(['sh',str(source_root/'scripts/build.sh'),'--release'],
                               cwd=source_root,env=environment,capture_output=True,text=True,timeout=60)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
@@ -579,8 +580,9 @@ while os.read(0,65536):pass
         gated=build/'ztty-close-gated'
         subprocess.run(['ld','-nostdlib','-static','--build-id=none','--gc-sections',
                         '-z','noexecstack','-z','separate-code','-s',
+                        '-T',str(source_root/'scripts/ztty.ld'),'-z','max-page-size=0x1000',
                         '--wrap=session_workspace_tick',*[str(path) for path in objects],
-                        str(shim_object),'--whole-archive',*[str(source_root/'.asmr/lib'/('lib'+n+'.a')) for n in ('imagecodecs','compound-text','xkb-lite','sfnt','unicode')],'--no-whole-archive','-o',str(gated)],check=True,capture_output=True)
+                        str(shim_object),'--whole-archive',*[str(deps/'lib'/('lib'+n+'.a')) for n in ('imagecodecs','compound-text','xkb-lite','sfnt','unicode')],'--no-whole-archive','-o',str(gated)],check=True,capture_output=True)
         fd=os.memfd_create('ztty-owned-close-gate',os.MFD_CLOEXEC)
         os.ftruncate(fd,4096)
         try:

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import termios
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import benchmark_asm_memory as benchmark
@@ -121,6 +122,44 @@ class FixedMemoryAcceptance(unittest.TestCase):
                 child.wait()
             os.close(slave)
             os.close(master)
+
+    def test_slow_final_pixel_readback_does_not_delay_memory_sample(self):
+        clock = [1000.0]
+        events = []
+        frame = (8, 8, [benchmark.READY_PIXEL] * 64)
+
+        def pixels(window):
+            events.append("pixels")
+            clock[0] += .185  # Observed cost of a full X11 readback on the host.
+            return frame
+
+        def sleep(seconds):
+            events.append("sleep")
+            clock[0] += seconds
+
+        def memory(roots, binary):
+            events.append("memory")
+            clock[0] += .003
+            return [{key: 1 for key in
+                     ("Rss", "Pss", "Swap", "SwapPss", "Pss_Anon", "Pss_File", "Pss_Shmem")}]
+
+        fixture = SimpleNamespace(broker=102,
+                                  launch=lambda *args: SimpleNamespace(pid=101),
+                                  window=lambda title: 1,
+                                  driver=SimpleNamespace(pixels=pixels, wait=lambda callback: callback()))
+        with (patch.object(benchmark, "PrivateX11") as context,
+              patch.object(benchmark.time, "perf_counter", side_effect=lambda: clock[0]),
+              patch.object(benchmark.time, "sleep", side_effect=sleep),
+              patch.object(benchmark, "process_tree", side_effect=memory),
+              patch.object(benchmark, "terminal_geometry", return_value=[80, 24])):
+            context.return_value.__enter__.return_value = fixture
+            value = benchmark.memory_sample(Path("/candidate"), "ascii", "test", verify_fixed=True)
+        self.assertEqual(events, ["pixels", "sleep", "memory", "pixels"])
+        self.assertAlmostEqual(value["measurement"]["idle_elapsed_ms"], 750.0)
+        self.assertAlmostEqual(value["measurement"]["idle_sample_end_ms"], 753.0)
+        self.assertAlmostEqual(value["measurement"]["post_sample_pixel_readback_ms"], 185.0)
+        self.assertTrue(value["measurement"]["marker_verified"])
+        self.assertEqual(value["window_pixels"], [8, 8])
 
     def run_cli(self, enabled, value, geometry=(80, 24), baseline=False):
         with tempfile.TemporaryDirectory() as directory:

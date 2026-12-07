@@ -62,6 +62,8 @@
 12: lea .Lrs_one(%rip),%rdi
     mov .Lrs_one_len(%rip),%esi
     call frontend_resolve_cluster
+    testl $FR_PREFETCH_STOP,.Lrows_flags(%rip)
+    jnz .Lrs_row_done
     mov %rax,%r14
     cmpl $0,.Lrs_run_len(%rip)
     je 3f
@@ -123,6 +125,7 @@
     inc %r13d
     jmp 1b
 8:  call .Lrs_flush_cells
+.Lrs_row_done:
     pop %r15
     pop %r14
     pop %r13
@@ -133,6 +136,8 @@
 .Lrs_flush_cells:
     cmpl $0,.Lrs_run_len(%rip)
     je .Lrs_flush_empty
+    testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jnz .Lpf_store_run
     push %rbx
     push %r12
     push %r13

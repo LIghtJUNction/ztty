@@ -10,6 +10,11 @@
 .equ FR_FORCE,128
 .equ FR_UNRELIABLE,256
 .equ FR_SEED,512
+# The output-queue loan is synchronous, and never part of a row certificate.
+.equ FR_PREFETCH_ARMED,1024
+.equ FR_PREFETCH_ACTIVE,2048
+.equ FR_PREFETCH_READY,4096
+.equ FR_PREFETCH_STOP,8192
 .equ FR_COMPARE_BYTES,96
 .equ FR_CONTEXT_BYTES,128
 .equ FR_STATE_BYTES,1280
@@ -31,7 +36,9 @@
 .Lrows_root: .skip 8
 .Lrows_depth: .skip 4
 .Lrows_paints: .skip 4
-.Lrows_reserved: .skip 16
+.Lrows_reserved:
+.Lrows_prefetch: .skip 8
+.skip 8
 .Lrows_state_end:
 .if .Lrows_state_end-.Lrows_state != FR_STATE_BYTES
 .error "row upload state exceeds its owned reservation"
@@ -93,20 +100,26 @@
 .weak gfx_scenes,gfx_virtual_seen,graphics_next_deadline,term_ui_state
 
 frontend_rows_enable:
-    movl $(FR_ENABLED|FR_FULL),.Lrows_flags(%rip)
+    call frontend_rows_prefetch_cancel
+    movq $0,.Lrows_prefetch(%rip)
+    andl $(FR_PREFETCH_ACTIVE|FR_PREFETCH_STOP),.Lrows_flags(%rip)
+    orl $(FR_ENABLED|FR_FULL),.Lrows_flags(%rip)
     mov term_model_generation(%rip),%rax
     mov %rax,.Lrows_model_generation(%rip)
     ret
 frontend_rows_disable:
+    call frontend_rows_prefetch_cancel
     cmpl $0,.Lrows_flags(%rip)
     je .Lrows_return
-    movl $0,.Lrows_flags(%rip)
+    andl $(FR_PREFETCH_ACTIVE|FR_PREFETCH_STOP),.Lrows_flags(%rip)
     ret
 frontend_rows_invalidate:
 frontend_rows_abort:
+    call frontend_rows_prefetch_cancel
     testl $FR_ENABLED,.Lrows_flags(%rip)
     jz .Lrows_return
-    movl $(FR_ENABLED|FR_FULL),.Lrows_flags(%rip)
+    andl $(FR_PREFETCH_ACTIVE|FR_PREFETCH_STOP),.Lrows_flags(%rip)
+    orl $(FR_ENABLED|FR_FULL),.Lrows_flags(%rip)
     movl $-1,.Lrows_current(%rip)
 .Lrows_return:
     ret
@@ -223,9 +236,10 @@ frontend_rows_commit:
 # rdi=root surface, rsi=2048-byte iov reservation, edx=X11 depth.
 # No ink is changed before an actual model paint occurs.
 frontend_rows_open:
+    call frontend_rows_prefetch_cancel
     testl $FR_ENABLED,.Lrows_flags(%rip)
     jz .Lrows_return
-    andl $(FR_ENABLED|FR_VALID|FR_FULL),.Lrows_flags(%rip)
+    andl $(FR_ENABLED|FR_VALID|FR_FULL|FR_PREFETCH_ACTIVE|FR_PREFETCH_STOP),.Lrows_flags(%rip)
     orl $FR_OPEN,.Lrows_flags(%rip)
     mov %rdi,.Lrows_root(%rip)
     mov %rsi,.Lrows_scratch(%rip)
@@ -589,6 +603,7 @@ frontend_rows_end:
     ret
 
 frontend_rows_finish:
+    call frontend_rows_prefetch_cancel
     testl $FR_OPEN,.Lrows_flags(%rip)
     jz .Lrows_return
     cmpl $0,.Lrows_paints(%rip)

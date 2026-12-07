@@ -169,12 +169,19 @@ gfx_abort:
     mov %rdi,%rbx
     mov G_SCENE_PENDING(%rbx),%rdi
     test %rdi,%rdi
-    jz 1f
+    jnz .Lgfx_abort_release
+    # An empty transfer already satisfies the postcondition. Avoid privately
+    # writing the shared zero page when a text-only terminal resets.
+    cmpq $0,G_SCENE_PENDING_LEN(%rbx)
+    je .Lgfx_abort_done
+    jmp 1f
+.Lgfx_abort_release:
     mov $G_MAX_TRANSFER,%esi
     mov $11,%eax
     syscall
 1:  movq $0,G_SCENE_PENDING(%rbx)
     movq $0,G_SCENE_PENDING_LEN(%rbx)
+.Lgfx_abort_done:
     pop %rbx
     ret
 

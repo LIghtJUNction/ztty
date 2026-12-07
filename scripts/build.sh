@@ -26,9 +26,14 @@ for dep in imagecodecs compound-text xkb-lite sfnt unicode; do
     fi
 done
 dependency_hash=$(sha256sum asmr.lock "$linker_script" "$deps_dir/lib/libimagecodecs.a" "$deps_dir/lib/libcompound-text.a" "$deps_dir/lib/libxkb-lite.a" "$deps_dir/lib/libsfnt.a" "$deps_dir/lib/libunicode.a")
+dependency_header_hash=
+if [ -d "$deps_dir/include" ]; then
+    dependency_header_hash=$(find -L "$deps_dir/include" -type f -exec sha256sum {} +)
+    dependency_header_hash=$(printf '%s\n' "$dependency_header_hash" | LC_ALL=C sort)
+fi
 mkdir -p "$build_dir/obj"
 build_mode="$release:${AS:-as}:${LD:-ld}"
-build_mode="$build_mode:$dependency_hash"
+build_mode="$build_mode:$dependency_hash:$dependency_header_hash"
 previous_mode=
 if [ -f "$build_dir/obj/mode" ]; then previous_mode=$(cat "$build_dir/obj/mode"); fi
 relink=false

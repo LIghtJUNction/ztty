@@ -75,6 +75,8 @@ X11_ROWS_WRAPPER open
 X11_ROWS_WRAPPER finish
 X11_ROWS_WRAPPER ack
 X11_ROWS_WRAPPER abort
+X11_ROWS_WRAPPER prefetch_arm
+X11_ROWS_WRAPPER prefetch_cancel
 .purgem X11_ROWS_WRAPPER
 
 .Limage_release:
@@ -161,6 +163,17 @@ X11_ROWS_WRAPPER abort
     lea .Limage_iov(%rip),%rsi
     mov .Ldepth(%rip),%edx
     call .Limage_rows_open
+    # Borrow complete owned pages only while no request or frozen frame exists.
+    cmpl $0,.Limage_discarded(%rip)
+    je .Limage_no_prefetch_loan
+    cmpl $0,.Lout_used(%rip)
+    jne .Limage_no_prefetch_loan
+    cmpl $0,.Lout_pos(%rip)
+    jne .Limage_no_prefetch_loan
+    lea .Lout+4095(%rip),%rdi
+    and $-4096,%rdi
+    call .Limage_rows_prefetch_arm
+.Limage_no_prefetch_loan:
     lea .Limage_surface(%rip),%rdi
     call frontend_damage_begin
     call .Limage_prepare_begin

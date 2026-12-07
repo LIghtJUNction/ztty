@@ -1,0 +1,2175 @@
+{
+  "schema": 3,
+  "scope": "Owned 80x24 X11 windows; terminal processes include broker, worker and watcher. Child commands and Xvfb are excluded.",
+  "units": "Linux smaps KiB. Pss+SwapPss is proportional; Swap is separately reported without deduplication. SwapPss omits swapped shmem pages. VT wall timing includes process startup and input transport; CPU timing is child user+system time and is separately reported without discarding wall-time samples.",
+  "memory": {
+    "ascii": {
+      "samples": {
+        "baseline": [
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011794143007136881,
+            "pixels_sha256": "2ec9558d37046f759b4c9a5e095fd5b97aefae1b27dc99e89045fb360358b757",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280677,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 228,
+                "Pss": 85,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 26,
+                "Pss_File": 58,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280681,
+                "parent_pid": 280677,
+                "role": "worker",
+                "Rss": 900,
+                "Pss": 607,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 426,
+                "Pss_File": 142,
+                "Pss_Shmem": 38
+              },
+              {
+                "pid": 280679,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 4248,
+                "Pss": 3552,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 3226,
+                "Pss_File": 299,
+                "Pss_Shmem": 26
+              },
+              {
+                "pid": 280684,
+                "parent_pid": 280679,
+                "role": "watcher",
+                "Rss": 1728,
+                "Pss": 1185,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 1126,
+                "Pss_File": 38,
+                "Pss_Shmem": 20
+              }
+            ],
+            "totals_kib": {
+              "Rss": 7104,
+              "Pss": 5429,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 4804,
+              "Pss_File": 537,
+              "Pss_Shmem": 85
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.0890160154086,
+              "idle_sample_end_ms": 752.6273620023858,
+              "post_sample_pixel_readback_ms": 294.0570700156968,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.012215079012094066,
+            "pixels_sha256": "2ec9558d37046f759b4c9a5e095fd5b97aefae1b27dc99e89045fb360358b757",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280734,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 228,
+                "Pss": 85,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 26,
+                "Pss_File": 58,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280738,
+                "parent_pid": 280734,
+                "role": "worker",
+                "Rss": 900,
+                "Pss": 607,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 426,
+                "Pss_File": 142,
+                "Pss_Shmem": 38
+              },
+              {
+                "pid": 280736,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 4248,
+                "Pss": 3552,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 3226,
+                "Pss_File": 299,
+                "Pss_Shmem": 26
+              },
+              {
+                "pid": 280741,
+                "parent_pid": 280736,
+                "role": "watcher",
+                "Rss": 1728,
+                "Pss": 1185,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 1126,
+                "Pss_File": 38,
+                "Pss_Shmem": 20
+              }
+            ],
+            "totals_kib": {
+              "Rss": 7104,
+              "Pss": 5429,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 4804,
+              "Pss_File": 537,
+              "Pss_Shmem": 85
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.0745749857742,
+              "idle_sample_end_ms": 751.2431959912647,
+              "post_sample_pixel_readback_ms": 288.9279730152339,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.012200812983792275,
+            "pixels_sha256": "2ec9558d37046f759b4c9a5e095fd5b97aefae1b27dc99e89045fb360358b757",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280758,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 224,
+                "Pss": 83,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 24,
+                "Pss_File": 58,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280762,
+                "parent_pid": 280758,
+                "role": "worker",
+                "Rss": 896,
+                "Pss": 605,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 424,
+                "Pss_File": 142,
+                "Pss_Shmem": 38
+              },
+              {
+                "pid": 280760,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 4248,
+                "Pss": 3552,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 3226,
+                "Pss_File": 299,
+                "Pss_Shmem": 26
+              },
+              {
+                "pid": 280765,
+                "parent_pid": 280760,
+                "role": "watcher",
+                "Rss": 1728,
+                "Pss": 1185,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 1126,
+                "Pss_File": 38,
+                "Pss_Shmem": 20
+              }
+            ],
+            "totals_kib": {
+              "Rss": 7096,
+              "Pss": 5425,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 4800,
+              "Pss_File": 537,
+              "Pss_Shmem": 85
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.1041920040734,
+              "idle_sample_end_ms": 751.265016006073,
+              "post_sample_pixel_readback_ms": 334.7150459885597,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          }
+        ],
+        "current": [
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.012121528998250142,
+            "pixels_sha256": "2ec9558d37046f759b4c9a5e095fd5b97aefae1b27dc99e89045fb360358b757",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280700,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 180,
+                "Pss": 59,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 20,
+                "Pss_File": 38,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280704,
+                "parent_pid": 280700,
+                "role": "worker",
+                "Rss": 280,
+                "Pss": 119,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 48,
+                "Pss_File": 53,
+                "Pss_Shmem": 17
+              },
+              {
+                "pid": 280702,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 452,
+                "Pss": 291,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 176,
+                "Pss_File": 105,
+                "Pss_Shmem": 9
+              },
+              {
+                "pid": 280707,
+                "parent_pid": 280702,
+                "role": "watcher",
+                "Rss": 224,
+                "Pss": 65,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 8,
+                "Pss_File": 53,
+                "Pss_Shmem": 3
+              }
+            ],
+            "totals_kib": {
+              "Rss": 1136,
+              "Pss": 534,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 252,
+              "Pss_File": 249,
+              "Pss_Shmem": 30
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.048609013902,
+              "idle_sample_end_ms": 751.1625929910224,
+              "post_sample_pixel_readback_ms": 291.4209670270793,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.01190995701472275,
+            "pixels_sha256": "2ec9558d37046f759b4c9a5e095fd5b97aefae1b27dc99e89045fb360358b757",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280717,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 176,
+                "Pss": 57,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 18,
+                "Pss_File": 38,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280721,
+                "parent_pid": 280717,
+                "role": "worker",
+                "Rss": 280,
+                "Pss": 121,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 50,
+                "Pss_File": 53,
+                "Pss_Shmem": 17
+              },
+              {
+                "pid": 280719,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 452,
+                "Pss": 293,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 178,
+                "Pss_File": 105,
+                "Pss_Shmem": 9
+              },
+              {
+                "pid": 280724,
+                "parent_pid": 280719,
+                "role": "watcher",
+                "Rss": 220,
+                "Pss": 63,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 6,
+                "Pss_File": 53,
+                "Pss_Shmem": 3
+              }
+            ],
+            "totals_kib": {
+              "Rss": 1128,
+              "Pss": 534,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 252,
+              "Pss_File": 249,
+              "Pss_Shmem": 30
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.0905669876374,
+              "idle_sample_end_ms": 750.9614150039852,
+              "post_sample_pixel_readback_ms": 285.1488000014797,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011600781988818198,
+            "pixels_sha256": "2ec9558d37046f759b4c9a5e095fd5b97aefae1b27dc99e89045fb360358b757",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280780,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 180,
+                "Pss": 59,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 20,
+                "Pss_File": 38,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280784,
+                "parent_pid": 280780,
+                "role": "worker",
+                "Rss": 280,
+                "Pss": 119,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 48,
+                "Pss_File": 53,
+                "Pss_Shmem": 17
+              },
+              {
+                "pid": 280782,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 456,
+                "Pss": 293,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 178,
+                "Pss_File": 105,
+                "Pss_Shmem": 9
+              },
+              {
+                "pid": 280787,
+                "parent_pid": 280782,
+                "role": "watcher",
+                "Rss": 228,
+                "Pss": 67,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 10,
+                "Pss_File": 53,
+                "Pss_Shmem": 3
+              }
+            ],
+            "totals_kib": {
+              "Rss": 1144,
+              "Pss": 538,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 256,
+              "Pss_File": 249,
+              "Pss_Shmem": 30
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.0960100151133,
+              "idle_sample_end_ms": 751.1802840163,
+              "post_sample_pixel_readback_ms": 284.83155398862436,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          }
+        ]
+      },
+      "summary": {
+        "baseline": {
+          "pss_kib": 5429,
+          "swappss_kib": 0,
+          "swap_kib_sum": 0,
+          "pss_plus_swappss_kib": 5429,
+          "window_seconds": 0.012200812983792275
+        },
+        "current": {
+          "pss_kib": 534,
+          "swappss_kib": 0,
+          "swap_kib_sum": 0,
+          "pss_plus_swappss_kib": 534,
+          "window_seconds": 0.01190995701472275
+        }
+      }
+    },
+    "cjk": {
+      "samples": {
+        "baseline": [
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011876173986820504,
+            "pixels_sha256": "bd7a233fef17f746fbc96df06242b9148a03a1387f01a5c415066750e9f7c6b9",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280801,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 232,
+                "Pss": 87,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 28,
+                "Pss_File": 58,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280805,
+                "parent_pid": 280801,
+                "role": "worker",
+                "Rss": 904,
+                "Pss": 609,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 428,
+                "Pss_File": 142,
+                "Pss_Shmem": 38
+              },
+              {
+                "pid": 280803,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 32984,
+                "Pss": 32288,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 31962,
+                "Pss_File": 299,
+                "Pss_Shmem": 26
+              },
+              {
+                "pid": 280808,
+                "parent_pid": 280803,
+                "role": "watcher",
+                "Rss": 1728,
+                "Pss": 1185,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 1126,
+                "Pss_File": 38,
+                "Pss_Shmem": 20
+              }
+            ],
+            "totals_kib": {
+              "Rss": 35848,
+              "Pss": 34169,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 33544,
+              "Pss_File": 537,
+              "Pss_Shmem": 85
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.0837559928186,
+              "idle_sample_end_ms": 751.9411760149524,
+              "post_sample_pixel_readback_ms": 333.91206598025747,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.012210410990519449,
+            "pixels_sha256": "bd7a233fef17f746fbc96df06242b9148a03a1387f01a5c415066750e9f7c6b9",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280850,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 224,
+                "Pss": 83,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 24,
+                "Pss_File": 58,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280854,
+                "parent_pid": 280850,
+                "role": "worker",
+                "Rss": 896,
+                "Pss": 605,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 424,
+                "Pss_File": 142,
+                "Pss_Shmem": 38
+              },
+              {
+                "pid": 280852,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 32976,
+                "Pss": 32280,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 31954,
+                "Pss_File": 299,
+                "Pss_Shmem": 26
+              },
+              {
+                "pid": 280857,
+                "parent_pid": 280852,
+                "role": "watcher",
+                "Rss": 1728,
+                "Pss": 1185,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 1126,
+                "Pss_File": 38,
+                "Pss_Shmem": 20
+              }
+            ],
+            "totals_kib": {
+              "Rss": 35824,
+              "Pss": 34153,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 33528,
+              "Pss_File": 537,
+              "Pss_Shmem": 85
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.0870360236149,
+              "idle_sample_end_ms": 751.8990859971382,
+              "post_sample_pixel_readback_ms": 309.95815800270066,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011883700004545972,
+            "pixels_sha256": "bd7a233fef17f746fbc96df06242b9148a03a1387f01a5c415066750e9f7c6b9",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280873,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 228,
+                "Pss": 85,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 26,
+                "Pss_File": 58,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280877,
+                "parent_pid": 280873,
+                "role": "worker",
+                "Rss": 900,
+                "Pss": 607,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 426,
+                "Pss_File": 142,
+                "Pss_Shmem": 38
+              },
+              {
+                "pid": 280875,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 32980,
+                "Pss": 32282,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 31956,
+                "Pss_File": 299,
+                "Pss_Shmem": 26
+              },
+              {
+                "pid": 280880,
+                "parent_pid": 280875,
+                "role": "watcher",
+                "Rss": 1732,
+                "Pss": 1187,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 1128,
+                "Pss_File": 38,
+                "Pss_Shmem": 20
+              }
+            ],
+            "totals_kib": {
+              "Rss": 35840,
+              "Pss": 34161,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 33536,
+              "Pss_File": 537,
+              "Pss_Shmem": 85
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.091503985459,
+              "idle_sample_end_ms": 752.303399000084,
+              "post_sample_pixel_readback_ms": 271.71818100032397,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          }
+        ],
+        "current": [
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011647418985376135,
+            "pixels_sha256": "bd7a233fef17f746fbc96df06242b9148a03a1387f01a5c415066750e9f7c6b9",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280818,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 180,
+                "Pss": 59,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 20,
+                "Pss_File": 38,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280822,
+                "parent_pid": 280818,
+                "role": "worker",
+                "Rss": 356,
+                "Pss": 159,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 52,
+                "Pss_File": 89,
+                "Pss_Shmem": 17
+              },
+              {
+                "pid": 280820,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 1768,
+                "Pss": 1571,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 352,
+                "Pss_File": 1209,
+                "Pss_Shmem": 9
+              },
+              {
+                "pid": 280825,
+                "parent_pid": 280820,
+                "role": "watcher",
+                "Rss": 224,
+                "Pss": 65,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 8,
+                "Pss_File": 53,
+                "Pss_Shmem": 3
+              }
+            ],
+            "totals_kib": {
+              "Rss": 2528,
+              "Pss": 1854,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 432,
+              "Pss_File": 1389,
+              "Pss_Shmem": 30
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.0824109883979,
+              "idle_sample_end_ms": 750.982308993116,
+              "post_sample_pixel_readback_ms": 386.8749450193718,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011629436019575223,
+            "pixels_sha256": "bd7a233fef17f746fbc96df06242b9148a03a1387f01a5c415066750e9f7c6b9",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280834,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 180,
+                "Pss": 59,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 20,
+                "Pss_File": 38,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280838,
+                "parent_pid": 280834,
+                "role": "worker",
+                "Rss": 352,
+                "Pss": 155,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 48,
+                "Pss_File": 89,
+                "Pss_Shmem": 17
+              },
+              {
+                "pid": 280836,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 1764,
+                "Pss": 1567,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 348,
+                "Pss_File": 1209,
+                "Pss_Shmem": 9
+              },
+              {
+                "pid": 280841,
+                "parent_pid": 280836,
+                "role": "watcher",
+                "Rss": 224,
+                "Pss": 65,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 8,
+                "Pss_File": 53,
+                "Pss_Shmem": 3
+              }
+            ],
+            "totals_kib": {
+              "Rss": 2520,
+              "Pss": 1846,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 424,
+              "Pss_File": 1389,
+              "Pss_Shmem": 30
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.0746900041122,
+              "idle_sample_end_ms": 751.6106980037875,
+              "post_sample_pixel_readback_ms": 333.17093399818987,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011714997992385179,
+            "pixels_sha256": "bd7a233fef17f746fbc96df06242b9148a03a1387f01a5c415066750e9f7c6b9",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280901,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 180,
+                "Pss": 59,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 20,
+                "Pss_File": 38,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280905,
+                "parent_pid": 280901,
+                "role": "worker",
+                "Rss": 352,
+                "Pss": 155,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 48,
+                "Pss_File": 89,
+                "Pss_Shmem": 17
+              },
+              {
+                "pid": 280903,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 1772,
+                "Pss": 1575,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 356,
+                "Pss_File": 1209,
+                "Pss_Shmem": 9
+              },
+              {
+                "pid": 280908,
+                "parent_pid": 280903,
+                "role": "watcher",
+                "Rss": 224,
+                "Pss": 65,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 8,
+                "Pss_File": 53,
+                "Pss_Shmem": 3
+              }
+            ],
+            "totals_kib": {
+              "Rss": 2528,
+              "Pss": 1854,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 432,
+              "Pss_File": 1389,
+              "Pss_Shmem": 30
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.1549880253151,
+              "idle_sample_end_ms": 751.0442170023452,
+              "post_sample_pixel_readback_ms": 349.0760250133462,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          }
+        ]
+      },
+      "summary": {
+        "baseline": {
+          "pss_kib": 34161,
+          "swappss_kib": 0,
+          "swap_kib_sum": 0,
+          "pss_plus_swappss_kib": 34161,
+          "window_seconds": 0.011883700004545972
+        },
+        "current": {
+          "pss_kib": 1854,
+          "swappss_kib": 0,
+          "swap_kib_sum": 0,
+          "pss_plus_swappss_kib": 1854,
+          "window_seconds": 0.011647418985376135
+        }
+      }
+    },
+    "emoji": {
+      "samples": {
+        "baseline": [
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011633219022769481,
+            "pixels_sha256": "8ae54d6fc4d264771dc08b03cce8c719ae2b490410ea901c546dccd39be583d6",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280918,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 228,
+                "Pss": 85,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 26,
+                "Pss_File": 58,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280922,
+                "parent_pid": 280918,
+                "role": "worker",
+                "Rss": 904,
+                "Pss": 611,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 430,
+                "Pss_File": 142,
+                "Pss_Shmem": 38
+              },
+              {
+                "pid": 280920,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 14748,
+                "Pss": 14050,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 13724,
+                "Pss_File": 299,
+                "Pss_Shmem": 26
+              },
+              {
+                "pid": 280925,
+                "parent_pid": 280920,
+                "role": "watcher",
+                "Rss": 1732,
+                "Pss": 1187,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 1128,
+                "Pss_File": 38,
+                "Pss_Shmem": 20
+              }
+            ],
+            "totals_kib": {
+              "Rss": 17612,
+              "Pss": 15933,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 15308,
+              "Pss_File": 537,
+              "Pss_Shmem": 85
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.0928450026549,
+              "idle_sample_end_ms": 751.7863159882836,
+              "post_sample_pixel_readback_ms": 289.370308018988,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011832579999463633,
+            "pixels_sha256": "8ae54d6fc4d264771dc08b03cce8c719ae2b490410ea901c546dccd39be583d6",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280969,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 228,
+                "Pss": 85,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 26,
+                "Pss_File": 58,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280973,
+                "parent_pid": 280969,
+                "role": "worker",
+                "Rss": 904,
+                "Pss": 611,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 430,
+                "Pss_File": 142,
+                "Pss_Shmem": 38
+              },
+              {
+                "pid": 280971,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 14744,
+                "Pss": 14048,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 13722,
+                "Pss_File": 299,
+                "Pss_Shmem": 26
+              },
+              {
+                "pid": 280976,
+                "parent_pid": 280971,
+                "role": "watcher",
+                "Rss": 1728,
+                "Pss": 1185,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 1126,
+                "Pss_File": 38,
+                "Pss_Shmem": 20
+              }
+            ],
+            "totals_kib": {
+              "Rss": 17604,
+              "Pss": 15929,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 15304,
+              "Pss_File": 537,
+              "Pss_Shmem": 85
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.1703329908196,
+              "idle_sample_end_ms": 751.2672820012085,
+              "post_sample_pixel_readback_ms": 288.1229879858438,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.012020191992633045,
+            "pixels_sha256": "8ae54d6fc4d264771dc08b03cce8c719ae2b490410ea901c546dccd39be583d6",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280990,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 228,
+                "Pss": 85,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 26,
+                "Pss_File": 58,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280994,
+                "parent_pid": 280990,
+                "role": "worker",
+                "Rss": 904,
+                "Pss": 611,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 430,
+                "Pss_File": 142,
+                "Pss_Shmem": 38
+              },
+              {
+                "pid": 280992,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 14744,
+                "Pss": 14048,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 13722,
+                "Pss_File": 299,
+                "Pss_Shmem": 26
+              },
+              {
+                "pid": 280997,
+                "parent_pid": 280992,
+                "role": "watcher",
+                "Rss": 1728,
+                "Pss": 1185,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 1126,
+                "Pss_File": 38,
+                "Pss_Shmem": 20
+              }
+            ],
+            "totals_kib": {
+              "Rss": 17604,
+              "Pss": 15929,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 15304,
+              "Pss_File": 537,
+              "Pss_Shmem": 85
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.076424999861,
+              "idle_sample_end_ms": 751.299861993175,
+              "post_sample_pixel_readback_ms": 283.8502619997598,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          }
+        ],
+        "current": [
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011755449988413602,
+            "pixels_sha256": "8ae54d6fc4d264771dc08b03cce8c719ae2b490410ea901c546dccd39be583d6",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280934,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 180,
+                "Pss": 59,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 20,
+                "Pss_File": 38,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280938,
+                "parent_pid": 280934,
+                "role": "worker",
+                "Rss": 356,
+                "Pss": 159,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 52,
+                "Pss_File": 89,
+                "Pss_Shmem": 17
+              },
+              {
+                "pid": 280936,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 816,
+                "Pss": 619,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 252,
+                "Pss_File": 357,
+                "Pss_Shmem": 9
+              },
+              {
+                "pid": 280941,
+                "parent_pid": 280936,
+                "role": "watcher",
+                "Rss": 224,
+                "Pss": 65,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 8,
+                "Pss_File": 53,
+                "Pss_Shmem": 3
+              }
+            ],
+            "totals_kib": {
+              "Rss": 1576,
+              "Pss": 902,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 332,
+              "Pss_File": 537,
+              "Pss_Shmem": 30
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.1780500169843,
+              "idle_sample_end_ms": 751.668671000516,
+              "post_sample_pixel_readback_ms": 330.80223301658407,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011434054002165794,
+            "pixels_sha256": "8ae54d6fc4d264771dc08b03cce8c719ae2b490410ea901c546dccd39be583d6",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 280950,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 180,
+                "Pss": 59,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 20,
+                "Pss_File": 38,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 280954,
+                "parent_pid": 280950,
+                "role": "worker",
+                "Rss": 356,
+                "Pss": 159,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 52,
+                "Pss_File": 89,
+                "Pss_Shmem": 17
+              },
+              {
+                "pid": 280952,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 816,
+                "Pss": 619,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 252,
+                "Pss_File": 357,
+                "Pss_Shmem": 9
+              },
+              {
+                "pid": 280957,
+                "parent_pid": 280952,
+                "role": "watcher",
+                "Rss": 224,
+                "Pss": 65,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 8,
+                "Pss_File": 53,
+                "Pss_Shmem": 3
+              }
+            ],
+            "totals_kib": {
+              "Rss": 1576,
+              "Pss": 902,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 332,
+              "Pss_File": 537,
+              "Pss_Shmem": 30
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.1555779890623,
+              "idle_sample_end_ms": 751.1449159937911,
+              "post_sample_pixel_readback_ms": 338.8723240059335,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          },
+          {
+            "window_pixels": [
+              824,
+              456
+            ],
+            "window_seconds": 0.011555182019947097,
+            "pixels_sha256": "8ae54d6fc4d264771dc08b03cce8c719ae2b490410ea901c546dccd39be583d6",
+            "readiness": "final VT colored-space marker visible before idle interval",
+            "processes": [
+              {
+                "pid": 281010,
+                "parent_pid": null,
+                "role": "broker",
+                "Rss": 176,
+                "Pss": 57,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 18,
+                "Pss_File": 38,
+                "Pss_Shmem": 1
+              },
+              {
+                "pid": 281014,
+                "parent_pid": 281010,
+                "role": "worker",
+                "Rss": 352,
+                "Pss": 157,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 50,
+                "Pss_File": 89,
+                "Pss_Shmem": 17
+              },
+              {
+                "pid": 281012,
+                "parent_pid": null,
+                "role": "view",
+                "Rss": 816,
+                "Pss": 619,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 252,
+                "Pss_File": 357,
+                "Pss_Shmem": 9
+              },
+              {
+                "pid": 281017,
+                "parent_pid": 281012,
+                "role": "watcher",
+                "Rss": 224,
+                "Pss": 65,
+                "Swap": 0,
+                "SwapPss": 0,
+                "Pss_Anon": 8,
+                "Pss_File": 53,
+                "Pss_Shmem": 3
+              }
+            ],
+            "totals_kib": {
+              "Rss": 1568,
+              "Pss": 898,
+              "Swap": 0,
+              "SwapPss": 0,
+              "Pss_Anon": 328,
+              "Pss_File": 537,
+              "Pss_Shmem": 30
+            },
+            "measurement": {
+              "idle_after_marker_ms": 750,
+              "idle_elapsed_ms": 750.0819590059109,
+              "idle_sample_end_ms": 751.4140260173008,
+              "post_sample_pixel_readback_ms": 292.7184709988069,
+              "marker_verified": true,
+              "geometry_cells": [
+                80,
+                24
+              ]
+            }
+          }
+        ]
+      },
+      "summary": {
+        "baseline": {
+          "pss_kib": 15929,
+          "swappss_kib": 0,
+          "swap_kib_sum": 0,
+          "pss_plus_swappss_kib": 15929,
+          "window_seconds": 0.011832579999463633
+        },
+        "current": {
+          "pss_kib": 902,
+          "swappss_kib": 0,
+          "swap_kib_sum": 0,
+          "pss_plus_swappss_kib": 902,
+          "window_seconds": 0.011555182019947097
+        }
+      }
+    }
+  },
+  "vt": {
+    "ascii": {
+      "bytes": 8388576,
+      "input_sha256": "634fa607153b27e298a7f84972b488e68f894e5915c8498afc517af5858320dd",
+      "samples": {
+        "baseline": [
+          {
+            "seconds": 0.029337168001802638,
+            "mib_per_second": 272.690584242157,
+            "cpu_seconds": 0.02806200000000003,
+            "user_cpu_seconds": 0.02508200000000005,
+            "system_cpu_seconds": 0.0029799999999999827,
+            "cpu_mib_per_second": 285.0819429271565,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 8872486936524944171
+            }
+          },
+          {
+            "seconds": 0.02922335799667053,
+            "mib_per_second": 273.7525743391066,
+            "cpu_seconds": 0.027866999999999864,
+            "user_cpu_seconds": 0.022888999999999937,
+            "system_cpu_seconds": 0.004977999999999927,
+            "cpu_mib_per_second": 287.07681065137666,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 8872486936524944171
+            }
+          },
+          {
+            "seconds": 0.029124221997335553,
+            "mib_per_second": 274.6844012916038,
+            "cpu_seconds": 0.02783200000000008,
+            "user_cpu_seconds": 0.020882999999999985,
+            "system_cpu_seconds": 0.006949000000000094,
+            "cpu_mib_per_second": 287.43782273720365,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 8872486936524944171
+            }
+          }
+        ],
+        "current": [
+          {
+            "seconds": 0.029475905001163483,
+            "mib_per_second": 271.40708596075666,
+            "cpu_seconds": 0.024822000000000122,
+            "user_cpu_seconds": 0.019866999999999857,
+            "system_cpu_seconds": 0.004955000000000265,
+            "cpu_mib_per_second": 322.29350908153395,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 8872486936524944171
+            }
+          },
+          {
+            "seconds": 0.026601566991303116,
+            "mib_per_second": 300.73301640603785,
+            "cpu_seconds": 0.025357000000000074,
+            "user_cpu_seconds": 0.020296000000000092,
+            "system_cpu_seconds": 0.005060999999999982,
+            "cpu_mib_per_second": 315.4935316647021,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 8872486936524944171
+            }
+          },
+          {
+            "seconds": 0.02713809598935768,
+            "mib_per_second": 294.78742670668925,
+            "cpu_seconds": 0.02576899999999993,
+            "user_cpu_seconds": 0.020612999999999992,
+            "system_cpu_seconds": 0.005155999999999938,
+            "cpu_mib_per_second": 310.44935707330114,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 8872486936524944171
+            }
+          }
+        ]
+      },
+      "median_mib_per_second": {
+        "baseline": 273.7525743391066,
+        "current": 294.78742670668925
+      },
+      "median_cpu_mib_per_second": {
+        "baseline": 287.07681065137666,
+        "current": 315.4935316647021
+      }
+    },
+    "scroll": {
+      "bytes": 8388606,
+      "input_sha256": "9233ec70c260afb090ff57cd4e2bedff76815b2132e855e778455c8796a2b921",
+      "samples": {
+        "baseline": [
+          {
+            "seconds": 0.040030715987086296,
+            "mib_per_second": 199.84649026093177,
+            "cpu_seconds": 0.03865699999999972,
+            "user_cpu_seconds": 0.030730999999999842,
+            "system_cpu_seconds": 0.007925999999999878,
+            "cpu_mib_per_second": 206.94823945602155,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388606,
+              "checksum": 2887016485658605706
+            }
+          },
+          {
+            "seconds": 0.03930222601047717,
+            "mib_per_second": 203.55076301578265,
+            "cpu_seconds": 0.037805999999999784,
+            "user_cpu_seconds": 0.03071299999999999,
+            "system_cpu_seconds": 0.007092999999999794,
+            "cpu_mib_per_second": 211.60657283635965,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388606,
+              "checksum": 2887016485658605706
+            }
+          },
+          {
+            "seconds": 0.0432559110049624,
+            "mib_per_second": 184.94577750850266,
+            "cpu_seconds": 0.03787100000000021,
+            "user_cpu_seconds": 0.031738000000000044,
+            "system_cpu_seconds": 0.006133000000000166,
+            "cpu_mib_per_second": 211.24338128518716,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388606,
+              "checksum": 2887016485658605706
+            }
+          }
+        ],
+        "current": [
+          {
+            "seconds": 0.03882784099550918,
+            "mib_per_second": 206.03767522321536,
+            "cpu_seconds": 0.03740699999999997,
+            "user_cpu_seconds": 0.03032799999999991,
+            "system_cpu_seconds": 0.0070790000000000575,
+            "cpu_mib_per_second": 213.86366435831192,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388606,
+              "checksum": 2887016485658605706
+            }
+          },
+          {
+            "seconds": 0.03875869099283591,
+            "mib_per_second": 206.4052703464643,
+            "cpu_seconds": 0.037284000000000095,
+            "user_cpu_seconds": 0.031133000000000077,
+            "system_cpu_seconds": 0.0061510000000000176,
+            "cpu_mib_per_second": 214.5692010688592,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388606,
+              "checksum": 2887016485658605706
+            }
+          },
+          {
+            "seconds": 0.03930387398577295,
+            "mib_per_second": 203.54222831945705,
+            "cpu_seconds": 0.037855000000000194,
+            "user_cpu_seconds": 0.03188100000000005,
+            "system_cpu_seconds": 0.005974000000000146,
+            "cpu_mib_per_second": 211.33266656059507,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388606,
+              "checksum": 2887016485658605706
+            }
+          }
+        ]
+      },
+      "median_mib_per_second": {
+        "baseline": 199.84649026093177,
+        "current": 206.03767522321536
+      },
+      "median_cpu_mib_per_second": {
+        "baseline": 211.24338128518716,
+        "current": 213.86366435831192
+      }
+    },
+    "sgr": {
+      "bytes": 8388600,
+      "input_sha256": "1dd324f239ea527c234e804bd7b08f8c0bb2ee144f6aedc06f44944ac40b0606",
+      "samples": {
+        "baseline": [
+          {
+            "seconds": 0.07946182298474014,
+            "mib_per_second": 100.67718144525566,
+            "cpu_seconds": 0.07358999999999982,
+            "user_cpu_seconds": 0.06738,
+            "system_cpu_seconds": 0.006209999999999827,
+            "cpu_mib_per_second": 108.7103189374302,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 5,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 6740656032152737719
+            }
+          },
+          {
+            "seconds": 0.07746160399983637,
+            "mib_per_second": 103.27687470327064,
+            "cpu_seconds": 0.07124699999999984,
+            "user_cpu_seconds": 0.0662259999999999,
+            "system_cpu_seconds": 0.005020999999999942,
+            "cpu_mib_per_second": 112.28532247821644,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 4,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 6740656032152737719
+            }
+          },
+          {
+            "seconds": 0.0730093099991791,
+            "mib_per_second": 109.57496202464343,
+            "cpu_seconds": 0.07091000000000003,
+            "user_cpu_seconds": 0.06393700000000013,
+            "system_cpu_seconds": 0.006972999999999896,
+            "cpu_mib_per_second": 112.81895882957926,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 6740656032152737719
+            }
+          }
+        ],
+        "current": [
+          {
+            "seconds": 0.07501149398740381,
+            "mib_per_second": 106.65022045753221,
+            "cpu_seconds": 0.0699660000000002,
+            "user_cpu_seconds": 0.05697300000000016,
+            "system_cpu_seconds": 0.012993000000000032,
+            "cpu_mib_per_second": 114.34114242068213,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 6740656032152737719
+            }
+          },
+          {
+            "seconds": 0.0714975300070364,
+            "mib_per_second": 111.89187052780917,
+            "cpu_seconds": 0.0701369999999999,
+            "user_cpu_seconds": 0.05998899999999985,
+            "system_cpu_seconds": 0.010148000000000046,
+            "cpu_mib_per_second": 114.06236894371702,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 6740656032152737719
+            }
+          },
+          {
+            "seconds": 0.07174264299101196,
+            "mib_per_second": 111.50958533278069,
+            "cpu_seconds": 0.07033900000000015,
+            "user_cpu_seconds": 0.06389200000000006,
+            "system_cpu_seconds": 0.0064470000000000915,
+            "cpu_mib_per_second": 113.73480388696814,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 6740656032152737719
+            }
+          }
+        ]
+      },
+      "median_mib_per_second": {
+        "baseline": 103.27687470327064,
+        "current": 111.50958533278069
+      },
+      "median_cpu_mib_per_second": {
+        "baseline": 112.28532247821644,
+        "current": 114.06236894371702
+      }
+    },
+    "cursor": {
+      "bytes": 8388576,
+      "input_sha256": "da7767dee0df46db39a8b2d92277503fb099e7381690b2a8a40a62aea64b0af7",
+      "samples": {
+        "baseline": [
+          {
+            "seconds": 0.03685017299721949,
+            "mib_per_second": 217.09448916360606,
+            "cpu_seconds": 0.035506999999999955,
+            "user_cpu_seconds": 0.032483999999999735,
+            "system_cpu_seconds": 0.00302300000000022,
+            "cpu_mib_per_second": 225.30682632781944,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 4,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 3622630264851282539
+            }
+          },
+          {
+            "seconds": 0.04155731000355445,
+            "mib_per_second": 192.50450719109654,
+            "cpu_seconds": 0.0353169999999996,
+            "user_cpu_seconds": 0.033172999999999675,
+            "system_cpu_seconds": 0.0021439999999999237,
+            "cpu_mib_per_second": 226.51894222108237,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 3622630264851282539
+            }
+          },
+          {
+            "seconds": 0.03659014101140201,
+            "mib_per_second": 218.6372957657903,
+            "cpu_seconds": 0.03515399999999991,
+            "user_cpu_seconds": 0.031047000000000047,
+            "system_cpu_seconds": 0.004106999999999861,
+            "cpu_mib_per_second": 227.56925193212425,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 3622630264851282539
+            }
+          }
+        ],
+        "current": [
+          {
+            "seconds": 0.03823214099975303,
+            "mib_per_second": 209.24722689408247,
+            "cpu_seconds": 0.03329300000000002,
+            "user_cpu_seconds": 0.03128500000000001,
+            "system_cpu_seconds": 0.0020080000000000098,
+            "cpu_mib_per_second": 240.28983517321572,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 3622630264851282539
+            }
+          },
+          {
+            "seconds": 0.03445265398477204,
+            "mib_per_second": 232.20183518976026,
+            "cpu_seconds": 0.03313200000000016,
+            "user_cpu_seconds": 0.031134000000000217,
+            "system_cpu_seconds": 0.0019979999999999443,
+            "cpu_mib_per_second": 241.45748769835313,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 3622630264851282539
+            }
+          },
+          {
+            "seconds": 0.03477055300027132,
+            "mib_per_second": 230.07886824116517,
+            "cpu_seconds": 0.03298300000000021,
+            "user_cpu_seconds": 0.029897000000000062,
+            "system_cpu_seconds": 0.003086000000000144,
+            "cpu_mib_per_second": 242.54826675626308,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 3622630264851282539
+            }
+          }
+        ]
+      },
+      "median_mib_per_second": {
+        "baseline": 217.09448916360606,
+        "current": 230.07886824116517
+      },
+      "median_cpu_mib_per_second": {
+        "baseline": 226.51894222108237,
+        "current": 241.45748769835313
+      }
+    },
+    "utf8": {
+      "bytes": 8388600,
+      "input_sha256": "74e4bad1256b3bc35033fdc7b60695ae1c63a0cfa0c7e7fc351c009015ea5b9e",
+      "samples": {
+        "baseline": [
+          {
+            "seconds": 0.14688652000040747,
+            "mib_per_second": 54.46376134844284,
+            "cpu_seconds": 0.1415219999999997,
+            "user_cpu_seconds": 0.13714999999999966,
+            "system_cpu_seconds": 0.0043720000000000425,
+            "cpu_mib_per_second": 56.52825970948323,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 5,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 14729232516251119982
+            }
+          },
+          {
+            "seconds": 0.1434889050142374,
+            "mib_per_second": 55.75338643647525,
+            "cpu_seconds": 0.14170999999999978,
+            "user_cpu_seconds": 0.13173499999999994,
+            "system_cpu_seconds": 0.009974999999999845,
+            "cpu_mib_per_second": 56.453266322810535,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 4,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 14729232516251119982
+            }
+          },
+          {
+            "seconds": 0.1423203669837676,
+            "mib_per_second": 56.211156141256374,
+            "cpu_seconds": 0.14061700000000021,
+            "user_cpu_seconds": 0.13330900000000012,
+            "system_cpu_seconds": 0.007308000000000092,
+            "cpu_mib_per_second": 56.89207116213158,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 5,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 14729232516251119982
+            }
+          }
+        ],
+        "current": [
+          {
+            "seconds": 0.13974711499758996,
+            "mib_per_second": 57.24620769984006,
+            "cpu_seconds": 0.13790199999999997,
+            "user_cpu_seconds": 0.13242500000000001,
+            "system_cpu_seconds": 0.005476999999999954,
+            "cpu_mib_per_second": 58.0121562457794,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 2,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 14729232516251119982
+            }
+          },
+          {
+            "seconds": 0.13987949601141736,
+            "mib_per_second": 57.19203027406166,
+            "cpu_seconds": 0.13743200000000044,
+            "user_cpu_seconds": 0.13040900000000022,
+            "system_cpu_seconds": 0.0070230000000002235,
+            "cpu_mib_per_second": 58.210550458448125,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 14729232516251119982
+            }
+          },
+          {
+            "seconds": 0.14416851100395434,
+            "mib_per_second": 55.490566663243406,
+            "cpu_seconds": 0.1382460000000001,
+            "user_cpu_seconds": 0.1322589999999999,
+            "system_cpu_seconds": 0.005987000000000187,
+            "cpu_mib_per_second": 57.86780355746614,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 7,
+            "result": {
+              "bytes": 8388600,
+              "checksum": 14729232516251119982
+            }
+          }
+        ]
+      },
+      "median_mib_per_second": {
+        "baseline": 55.75338643647525,
+        "current": 57.19203027406166
+      },
+      "median_cpu_mib_per_second": {
+        "baseline": 56.52825970948323,
+        "current": 58.0121562457794
+      }
+    },
+    "region": {
+      "bytes": 8388576,
+      "input_sha256": "ef6c14a34ff1689f664acda413bf24f336aacfa4a3d6e294c06928288210c096",
+      "samples": {
+        "baseline": [
+          {
+            "seconds": 0.12606094899820164,
+            "mib_per_second": 63.46112373417085,
+            "cpu_seconds": 0.124587,
+            "user_cpu_seconds": 0.1205320000000003,
+            "system_cpu_seconds": 0.004054999999999698,
+            "cpu_mib_per_second": 64.2119120166781,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 11408005050853087624
+            }
+          },
+          {
+            "seconds": 0.12745501101016998,
+            "mib_per_second": 62.767006326518896,
+            "cpu_seconds": 0.12546199999999974,
+            "user_cpu_seconds": 0.12044299999999986,
+            "system_cpu_seconds": 0.005018999999999885,
+            "cpu_mib_per_second": 63.764083805629525,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 4,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 11408005050853087624
+            }
+          },
+          {
+            "seconds": 0.13547731001744978,
+            "mib_per_second": 59.05025337004005,
+            "cpu_seconds": 0.1296229999999996,
+            "user_cpu_seconds": 0.12861399999999978,
+            "system_cpu_seconds": 0.0010089999999998156,
+            "cpu_mib_per_second": 61.7172066872538,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 8,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 11408005050853087624
+            }
+          }
+        ],
+        "current": [
+          {
+            "seconds": 0.1256450389919337,
+            "mib_per_second": 63.671192644028444,
+            "cpu_seconds": 0.12407799999999991,
+            "user_cpu_seconds": 0.12108499999999989,
+            "system_cpu_seconds": 0.0029930000000000234,
+            "cpu_mib_per_second": 64.4753258629401,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 5,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 11408005050853087624
+            }
+          },
+          {
+            "seconds": 0.1255660229944624,
+            "mib_per_second": 63.71125955605588,
+            "cpu_seconds": 0.12411800000000062,
+            "user_cpu_seconds": 0.12175600000000042,
+            "system_cpu_seconds": 0.0023620000000001973,
+            "cpu_mib_per_second": 64.45454714402291,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 3,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 11408005050853087624
+            }
+          },
+          {
+            "seconds": 0.1319514420174528,
+            "mib_per_second": 60.62813228948074,
+            "cpu_seconds": 0.12577999999999978,
+            "user_cpu_seconds": 0.12121699999999969,
+            "system_cpu_seconds": 0.004563000000000095,
+            "cpu_mib_per_second": 63.60287392607639,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 5,
+            "result": {
+              "bytes": 8388576,
+              "checksum": 11408005050853087624
+            }
+          }
+        ]
+      },
+      "median_mib_per_second": {
+        "baseline": 62.767006326518896,
+        "current": 63.671192644028444
+      },
+      "median_cpu_mib_per_second": {
+        "baseline": 63.764083805629525,
+        "current": 64.45454714402291
+      }
+    }
+  },
+  "binaries": {
+    "baseline": {
+      "bytes": 690432,
+      "sha256": "b89c32d1e6d16cca2ff0747c4c609d82b9df9b515f33d383907f8e6d0afd3670"
+    },
+    "current": {
+      "bytes": 652320,
+      "sha256": "4a296576b2c3d017c15ce9a69e36c3252c72d5a404b5bbdee4edb96e3886a571"
+    }
+  },
+  "rounds": 3,
+  "cpu_affinity": [
+    2
+  ],
+  "fixed_memory_acceptance": {
+    "schema": 1,
+    "baseline_commit": "13f93690ad06ea4be36c7424243ed8135e29d19e",
+    "variant": "current",
+    "metric": "Pss+SwapPss",
+    "units": "KiB",
+    "aggregation": "median",
+    "geometry_cells": [
+      80,
+      24
+    ],
+    "idle_after_marker_ms": 750,
+    "roles": [
+      "broker",
+      "view",
+      "watcher",
+      "worker"
+    ],
+    "cases": {
+      "ascii": {
+        "original_baseline_kib": 5429,
+        "limit_kib": 542.9,
+        "sample_count": 3,
+        "median_kib": 534,
+        "status": "pass",
+        "errors": []
+      },
+      "cjk": {
+        "original_baseline_kib": 34165,
+        "limit_kib": 3416.5,
+        "sample_count": 3,
+        "median_kib": 1854,
+        "status": "pass",
+        "errors": []
+      },
+      "emoji": {
+        "original_baseline_kib": 15929,
+        "limit_kib": 1592.9,
+        "sample_count": 3,
+        "median_kib": 902,
+        "status": "pass",
+        "errors": []
+      }
+    },
+    "status": "pass"
+  }
+}

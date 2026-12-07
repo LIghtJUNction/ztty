@@ -93,8 +93,9 @@ term_unicode_properties:
     movl $256, %eax
     ret
 .Lunicode_latin1:
-    leaq term_unicode_latin1(%rip), %rax
-    movzwl (%rax,%rdi,2), %eax
+    movl %edi, %eax
+    leaq term_unicode_latin1(%rip), %rdx
+    movzwl (%rdx,%rax,2), %eax
     ret
 .Lunicode_cjk:
     movl $TERM_UNICODE_HAN_VALUE, %eax

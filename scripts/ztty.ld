@@ -48,7 +48,7 @@ SECTIONS
   .text.optional : {
     /* Whole optional functions; retain all original entry points under GC. */
     KEEP(*(.ztty.optional_text .ztty.optional_text.*))
-    KEEP(*libsfnt.a:*(.text.font.cff .text.font.variation .text.font.bitmap))
+    KEEP(*libsfnt.a:*(.text.font.cff .text.font.variation .text.font.bitmap .text.font.hint))
     KEEP(*wayland.o(.text .text.*))
     *mcp_cli.o(.text .text.*)
     *mcp_http.o(.text .text.*)
@@ -109,6 +109,10 @@ SECTIONS
     *(.data .data.*)
     *(.got .got.*)
   } :writable
+  /* Optional watcher ownership boundary: only full pages inside DATA. These
+   * absolute symbols reserve no bytes and leave every output address intact. */
+  PROVIDE_HIDDEN(__watch_data_pages_begin = (ADDR(.data) + 4095) & ~4095);
+  PROVIDE_HIDDEN(__watch_data_pages_end = (ADDR(.data) + SIZEOF(.data)) & ~4095);
   PROVIDE(_edata = .);
   PROVIDE(edata = .);
   .bss (NOLOAD) : {

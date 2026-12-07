@@ -516,6 +516,11 @@ session_client_origin: .quad .Lc_local
 .section .bss
 .Lc_created_id: .skip 8
 .balign 16
+# Native launch has finished reading CLI input before entering the view.  The
+# initial URI may be copied in place; later selector reads own these 4096 bytes.
+# The raw-RPC dispatch path never starts a view.
+.globl session_view_selector
+session_view_selector:
 .Lc_rpc_input: .skip JSON_LIMIT
 # The RPC command and native create path are separate dispatch modes.
 # Native cwd is copied into JSON before exchange returns the URI.

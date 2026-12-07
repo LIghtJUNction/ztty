@@ -14,6 +14,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+DEPS = ROOT / Path(os.environ.get("ZTTY_DEPS_DIR", ".asmr"))
 ISO_FINALS = {1: "A", 2: "B", 3: "C", 4: "D", 5: "L", 6: "G", 7: "F", 8: "H",
               9: "M", 10: "V", 11: "T", 13: "Y", 14: "_", 15: "b", 16: "f"}
 MULTIBYTE = (("gb2312", "gb2312", b""), ("jis0208", "euc_jp", b""),
@@ -33,7 +34,7 @@ class CompoundText(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix="ztty-compound-text-")
         path = Path(cls.temp.name)
-        archive = ROOT / ".asmr/lib/libcompound-text.a"
+        archive = DEPS / "lib/libcompound-text.a"
         subprocess.run(["ld", "-shared", "-Bsymbolic", "--whole-archive", str(archive), "--no-whole-archive",
                         "-o", str(path / "ct.so")], check=True)
         assert not any(" U " in line for line in subprocess.check_output(["nm", "-u", str(archive)], text=True).splitlines())

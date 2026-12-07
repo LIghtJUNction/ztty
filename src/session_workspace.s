@@ -1,3 +1,5 @@
+.weak frontend_rows_prefetch
+.weak frontend_damage_prepare_hook
 # Native panes are separate worker models rendered into clipped sub-surfaces.
 # Per-pane frames are private immutable copies, never aliases of a worker's
 # reusable export memfd. A failed import is never presented as a partial frame.
@@ -666,6 +668,19 @@ session_workspace_paint:
     cmp session_workspace_model+W_FOCUS(%rip),%r13d
     sete %al
     mov %eax,frontend_paint_active(%rip)
+    # Only a successfully reclaimed X11 frame installs this prepare hook.
+    # Preflight finishes before the original prefault, full clear and paint.
+    mov frontend_damage_prepare_hook@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz .Lws_paint_no_prefetch
+    cmpq $0,(%rax)
+    je .Lws_paint_no_prefetch
+    mov frontend_rows_prefetch@GOTPCREL(%rip),%rax
+    test %rax,%rax
+    jz .Lws_paint_no_prefetch
+    lea .Lws_subsurface(%rip),%rdi
+    call *%rax
+.Lws_paint_no_prefetch:
     lea .Lws_subsurface(%rip),%rdi
     call frontend_damage_surface
     test %eax,%eax

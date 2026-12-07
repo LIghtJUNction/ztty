@@ -516,7 +516,7 @@ session_open_proc_fd:
 .Lvf_fd_prefix: .ascii "/fd/"
 .section .bss
 .balign 8
-session_view_selector: .skip 4096
+    .skip 4096 # Selector now owns the consumed CLI input scratch.
     .skip 137 # Complete state span lives in .bss.hot_extra.
 .Lvc_cwd_buffer: .skip 4096
 .Lvf_proc_path: .skip 64

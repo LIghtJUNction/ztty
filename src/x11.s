@@ -136,6 +136,11 @@
     push %r13
     mov %rdi,%r12
     mov %rsi,%r13
+    # This is the only control-queue writer. Revoke the temporary shape loan
+    # before append/compaction; no later consumer may retain a queue pointer.
+    call .Limage_rows_prefetch_cancel
+    mov %r12,%rdi
+    mov %r13,%rsi
     cmp $65536,%esi
     ja 8f
     mov .Lout_used(%rip),%eax
@@ -955,6 +960,7 @@
 # The idle timer is the only caller. A wire transaction, a partially consumed
 # input, or already requested repaint keeps all working pages until later.
 .Lidle_trim_scratch:
+    call .Limage_rows_prefetch_cancel
     cmpl $0,.Llive(%rip)
     je .Lidle_trim_done
     cmpl $0,.Limage_state(%rip)

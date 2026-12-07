@@ -6,12 +6,14 @@ The small checked-in fixture is drawn from the official Unicode17 tests. Pass
 """
 import argparse
 import ctypes as C
+import os
 import pathlib
 import subprocess
 import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+DEPS = ROOT / pathlib.Path(os.environ.get("ZTTY_DEPS_DIR") or ".asmr")
 parser = argparse.ArgumentParser(add_help=False)
 parser.add_argument("--ucd", type=pathlib.Path)
 ARGS, REST = parser.parse_known_args()
@@ -27,7 +29,7 @@ class Bidi(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory(prefix="ztty-bidi-")
         library = pathlib.Path(cls.temp.name) / "bidi.so"
         subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic", "-Wl,--whole-archive",
-                        str(ROOT / ".asmr/lib/libunicode.a"), "-Wl,--no-whole-archive", "-o", str(library)], check=True)
+                        str(DEPS / "lib/libunicode.a"), "-Wl,--no-whole-archive", "-o", str(library)], check=True)
         cls.lib = C.CDLL(str(library))
         cls.function = cls.lib.unicode_bidi
         cls.function.argtypes = [C.POINTER(C.c_uint32), C.c_uint32, C.c_int32,

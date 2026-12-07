@@ -237,6 +237,11 @@ frontend_emoji_resolve:
     jne 2f
     cmpl $62,.Lr_fallback_count(%rip)
     jae 8f
+    testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jz .Lr_emoji_open
+    orl $FR_PREFETCH_STOP,.Lrows_flags(%rip)
+    jmp 8f
+.Lr_emoji_open:
     movl $1,.Lr_emoji_tried(%rip)
     lea .Lr_emoji_paths(%rip),%r12
 1:  mov (%r12),%rdi

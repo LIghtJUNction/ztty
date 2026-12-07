@@ -1,0 +1,675 @@
+{
+  "schema": 2,
+  "binary_sha256": "4a296576b2c3d017c15ce9a69e36c3252c72d5a404b5bbdee4edb96e3886a571",
+  "measurement_head": "38c826a1c7cd0a9779e44758aae98321b7394e5b",
+  "source_identity_note": "The native commit field is the pre-commit HEAD; source_sha256 and binary SHA identify the actual tested source. Those inputs are checked again before and after the delivery commit.",
+  "default_build": {
+    "default_dependencies_only": true,
+    "ZTTY_DEPS_DIR_unset": true,
+    "frozen_binary_identical": true,
+    "binary_sha256": "4a296576b2c3d017c15ce9a69e36c3252c72d5a404b5bbdee4edb96e3886a571",
+    "binary_bytes": 652320,
+    "dependency_roots": {
+      "build": ".asmr",
+      "frontend_tests": ".asmr"
+    },
+    "lock": {
+      "version": "0.1.5",
+      "dl": "https://github.com/asmrsh/sfnt/releases/download/v0.1.5/sfnt-0.1.5.tar.gz",
+      "cksum": "b66528b8c6a9037a45914bf5fc00eb88b355f6a598d99d3c1602286b71cc0b4c",
+      "deps": {
+        "imagecodecs": "0.1.0"
+      }
+    },
+    "archive_hashes": {
+      ".asmr/lib/libimagecodecs.a": "50c4fde40709ee3197839db7166a1f30a3eda4d6525d9011dfd457afdc5077d7",
+      ".asmr/lib/libcompound-text.a": "ffb7fdbd6ca4ffd99cf8cb22f09e7d4cab11df36b9a012976f369a1e3123d5dc",
+      ".asmr/lib/libunicode.a": "d2736e5ec7f7834f82497507b81fcf39b493b01c90d6511c1db68f4faf47f24f",
+      ".asmr/lib/libxkb-lite.a": "d663216dfdcce9c9357d3e97a8cf81cbc0efcb5cddc4f2155ec3f6e0c7bdd5a6",
+      ".asmr/lib/libsfnt.a": "62fb5ec89c2fc750577489ffc68c4c035ebc3e9801dcbf51b8768e0d54021b42"
+    },
+    "official_header_count": 8,
+    "unreferenced_staging_only_headers": {
+      "keysyms_case.inc": "99452ee1c50dfc344195156ce082c7d94f8695b9bdb435b0029333b4f4fc6f4a",
+      "keysyms.inc": "43081f0050c83590d6d3c35d100d275556280f037cb604ec5986c490169cf719"
+    },
+    "native_summary": {
+      "passed": 55,
+      "failed": 0,
+      "timeout": 0,
+      "blocked": 0,
+      "skipped": 1,
+      "unittest_groups": 559,
+      "skipped_checks": 3
+    },
+    "gates": [
+      {
+        "name": "ui-regression",
+        "returncode": 0,
+        "seconds": 0.4125925569969695,
+        "log": "artifacts/asm/integration-review-gates/stage18f-ui-regression.log"
+      },
+      {
+        "name": "owned-pages",
+        "returncode": 0,
+        "seconds": 2.8097701339866035,
+        "log": "artifacts/asm/integration-review-gates/stage18f-owned-pages.log"
+      },
+      {
+        "name": "default-native",
+        "returncode": 0,
+        "seconds": 169.1641235559946,
+        "log": "artifacts/asm/integration-review-gates/stage18f-default-native.log"
+      }
+    ],
+    "upgrade_log": "artifacts/asm/integration-review-gates/stage18d-default-upgrade.log",
+    "source_consistent": true,
+    "binary_consistent": true,
+    "linker_sha256": "d06a13ba9d674b93840477ada71a1dc2767da4152da67f28027a461500033f3a",
+    "note": "stage18f built with official default dependencies; old staging identity proof refers to unchanged dependency payload, not the old stage18d terminal binary."
+  },
+  "published_dependencies": {
+    "sfnt": {
+      "version": "0.1.5",
+      "source_commit": "1224687d60500dfe181e194b3ab7f41dc7c0ba20",
+      "archive_sha256": "b66528b8c6a9037a45914bf5fc00eb88b355f6a598d99d3c1602286b71cc0b4c",
+      "archive_bytes": 63588,
+      "release_url": "https://github.com/asmrsh/sfnt/releases/tag/v0.1.5",
+      "assets": {
+        "sfnt-0.1.5.tar.gz": {
+          "name": "sfnt-0.1.5.tar.gz",
+          "size": 63588,
+          "digest": "sha256:b66528b8c6a9037a45914bf5fc00eb88b355f6a598d99d3c1602286b71cc0b4c",
+          "browser_download_url": "https://github.com/asmrsh/sfnt/releases/download/v0.1.5/sfnt-0.1.5.tar.gz"
+        },
+        "SHA256SUMS": {
+          "name": "SHA256SUMS",
+          "size": 84,
+          "digest": "sha256:e146f58af896d6226ca01afadaa8a7f4b82a4354d1514e0f3704f999d4a56917",
+          "browser_download_url": "https://github.com/asmrsh/sfnt/releases/download/v0.1.5/SHA256SUMS"
+        }
+      }
+    },
+    "index_commit": "45bdfa51b42704c7cdb2bfda9af318772664e7cb",
+    "published": true,
+    "old_assets_unchanged": true
+  },
+  "watcher_data_implementation_step_elf": {
+    "status": "PASS",
+    "before_sha256": "3a68463e95cb60dedea505d9658962a99aca9575a657f5a4e724c3e385a354be",
+    "after_sha256": "b3c8e475443c55072290acbbfc5251500dfadf3181c273ac0339a734d9c1fb4f",
+    "hot_text_pages_before_after": [
+      44,
+      44
+    ],
+    "hot_text_bytes_added": 39,
+    "data_size": 4096,
+    "owned_data_range": [
+      4878336,
+      4882432
+    ],
+    "new_got_or_data_bytes": 0,
+    "all_original_symbol_rows_and_metadata_preserved": 19478,
+    "all_noncode_addresses_sizes_offsets_unchanged": true,
+    "all_alloc_permissions_and_nx_stack_verified": true,
+    "noncode_bytes_equal_except_same_target_code_pointers": [
+      {
+        "section": ".data",
+        "offset": 4016,
+        "before": 4340057,
+        "after": 4340096,
+        "same_target_symbols": [
+          "x11_open"
+        ]
+      },
+      {
+        "section": ".data",
+        "offset": 4024,
+        "before": 4346882,
+        "after": 4346921,
+        "same_target_symbols": [
+          "x11_handle"
+        ]
+      },
+      {
+        "section": ".data",
+        "offset": 4032,
+        "before": 4344175,
+        "after": 4344214,
+        "same_target_symbols": [
+          "x11_render"
+        ]
+      },
+      {
+        "section": ".data",
+        "offset": 4040,
+        "before": 4341962,
+        "after": 4342001,
+        "same_target_symbols": [
+          "x11_close"
+        ]
+      },
+      {
+        "section": ".data",
+        "offset": 4080,
+        "before": 4353360,
+        "after": 4353399,
+        "same_target_symbols": [
+          "x11_request_size"
+        ]
+      },
+      {
+        "section": ".data",
+        "offset": 4088,
+        "before": 4353486,
+        "after": 4353525,
+        "same_target_symbols": [
+          "x11_activate"
+        ]
+      }
+    ],
+    "added_symbols": [
+      {
+        "name": ".Lwatch_data_ready",
+        "binding": 0,
+        "type": 0,
+        "visibility": 0,
+        "index": 1,
+        "value": 4286592,
+        "size": 0,
+        "section": ".text"
+      },
+      {
+        "name": "__watch_data_pages_begin",
+        "binding": 0,
+        "type": 0,
+        "visibility": 0,
+        "index": 65521,
+        "value": 4878336,
+        "size": 0,
+        "section": 65521
+      },
+      {
+        "name": "__watch_data_pages_end",
+        "binding": 0,
+        "type": 0,
+        "visibility": 0,
+        "index": 65521,
+        "value": 4882432,
+        "size": 0,
+        "section": 65521
+      }
+    ]
+  },
+  "final_watcher_data_absolute_symbols": {
+    "__watch_data_pages_begin": {
+      "address": 4878336,
+      "type": "a"
+    },
+    "__watch_data_pages_end": {
+      "address": 4882432,
+      "type": "a"
+    }
+  },
+  "final_ui_layout": {
+    "gates": [
+      {
+        "name": "ui",
+        "returncode": 0,
+        "seconds": 0.3897812560026068,
+        "log": "artifacts/asm/integration-review-gates/stage18f-ui.log"
+      },
+      {
+        "name": "build",
+        "returncode": 0,
+        "seconds": 0.21719632297754288,
+        "log": "artifacts/asm/integration-review-gates/stage18f-build.log"
+      }
+    ],
+    "patch_sha256": "d8e29c3e798424c47eb6293670b62548afc47bf722741e1213eae0d1136c2426",
+    "source_sha256": "f4dbccc910ed353a5afe67a9fa6ed4e1d84c2ff500a6e812102a790a87e6bbfc",
+    "binary_sha256": "4a296576b2c3d017c15ce9a69e36c3252c72d5a404b5bbdee4edb96e3886a571",
+    "binary_bytes": 652320,
+    "hot_text_bytes_added": 31,
+    "hot_text_pages_before_after": [
+      44,
+      44
+    ],
+    "all_other_alloc_section_contracts_unchanged": true,
+    "data": {
+      "type": 1,
+      "flags": 3,
+      "address": 4878336,
+      "offset": 647168,
+      "size": 4096,
+      "align": 16
+    },
+    "purpose": "Avoid redundant stores only when all 64 absent UI header bytes already match; config retirement not applied."
+  },
+  "final_ui_private_page_proof": {
+    "verified_final_alloc_identity": "All allocated sections, bytes, addresses, sizes and flags match",
+    "view_private_page_removed": 131272704,
+    "view_private_page_delta": -1,
+    "other_view_bss_private_pages_unchanged": true,
+    "before_profile_sha256": "d1ca89b7029c5aa7db7d2aac4b5bc484ff9d2cf26cbecd2f89cd95be48f1437f",
+    "after_profile_sha256": "421a581e6babc70bfd54b4ac7e85c47d8206f0dbd0c66f7a4d2645021a15a560"
+  },
+  "gui_derived_per_trial_totals_and_all_sample_tails": {
+    "stage18f-gui-screen.json": {
+      "ascii": {
+        "baseline": {
+          "total_cpu_ms_per_frame_samples": [
+            6.604448383333333,
+            6.485438816666667,
+            6.6713646
+          ],
+          "total_cpu_ms_per_frame_median": 6.604448383333333,
+          "startup_ms_samples": [
+            50.42385600972921,
+            44.34504997334443,
+            44.26902098930441
+          ],
+          "fps_samples": [
+            60.37835261473015,
+            60.965349115053705,
+            58.873927919102314
+          ],
+          "active_samples": 180,
+          "active_max_ms": 59.894702018937096,
+          "active_over_30ms": 1,
+          "idle_samples": 15,
+          "idle_max_ms": 14.711702999193221,
+          "idle_over_30ms": 0
+        },
+        "candidate": {
+          "total_cpu_ms_per_frame_samples": [
+            6.075484483333335,
+            6.026648349999999,
+            6.039628850000001
+          ],
+          "total_cpu_ms_per_frame_median": 6.039628850000001,
+          "startup_ms_samples": [
+            45.1733669906389,
+            43.48553001182154,
+            45.900591008830816
+          ],
+          "fps_samples": [
+            60.984882433995104,
+            60.63814431083065,
+            60.841012001349156
+          ],
+          "active_samples": 180,
+          "active_max_ms": 18.006044992944226,
+          "active_over_30ms": 0,
+          "idle_samples": 15,
+          "idle_max_ms": 50.60568801127374,
+          "idle_over_30ms": 1
+        }
+      },
+      "cjk": {
+        "baseline": {
+          "total_cpu_ms_per_frame_samples": [
+            6.873157583333334,
+            6.7152593000000005,
+            6.897831116666667
+          ],
+          "total_cpu_ms_per_frame_median": 6.873157583333334,
+          "startup_ms_samples": [
+            129.03180401190184,
+            146.18363900808617,
+            141.16724699852057
+          ],
+          "fps_samples": [
+            58.84763438264835,
+            60.251500547706414,
+            58.76904192497306
+          ],
+          "active_samples": 180,
+          "active_max_ms": 59.85430200234987,
+          "active_over_30ms": 2,
+          "idle_samples": 15,
+          "idle_max_ms": 15.576797013636678,
+          "idle_over_30ms": 0
+        },
+        "candidate": {
+          "total_cpu_ms_per_frame_samples": [
+            6.07367545,
+            6.038702333333333,
+            6.098861383333333
+          ],
+          "total_cpu_ms_per_frame_median": 6.07367545,
+          "startup_ms_samples": [
+            98.55042799608782,
+            103.63729801611044,
+            101.99610702693462
+          ],
+          "fps_samples": [
+            60.73095866871066,
+            61.09544598934796,
+            60.91077753791491
+          ],
+          "active_samples": 180,
+          "active_max_ms": 18.697887018788606,
+          "active_over_30ms": 0,
+          "idle_samples": 15,
+          "idle_max_ms": 10.75884501915425,
+          "idle_over_30ms": 0
+        }
+      },
+      "emoji": {
+        "baseline": {
+          "total_cpu_ms_per_frame_samples": [
+            6.640455133333333,
+            6.54515515,
+            6.560439816666667
+          ],
+          "total_cpu_ms_per_frame_median": 6.560439816666667,
+          "startup_ms_samples": [
+            55.17706501996145,
+            57.47476598480716,
+            53.79498499678448
+          ],
+          "fps_samples": [
+            58.79842219827767,
+            60.70447912186861,
+            60.511423063316066
+          ],
+          "active_samples": 180,
+          "active_max_ms": 56.436360988300294,
+          "active_over_30ms": 1,
+          "idle_samples": 15,
+          "idle_max_ms": 14.087504998315126,
+          "idle_over_30ms": 0
+        },
+        "candidate": {
+          "total_cpu_ms_per_frame_samples": [
+            6.078434816666667,
+            6.106317966666667,
+            6.0050282500000005
+          ],
+          "total_cpu_ms_per_frame_median": 6.078434816666667,
+          "startup_ms_samples": [
+            47.367766994284466,
+            47.92677299701609,
+            49.10820600343868
+          ],
+          "fps_samples": [
+            59.275901297131135,
+            59.10000502971361,
+            60.67779315722383
+          ],
+          "active_samples": 180,
+          "active_max_ms": 58.37849000818096,
+          "active_over_30ms": 2,
+          "idle_samples": 15,
+          "idle_max_ms": 13.31447999109514,
+          "idle_over_30ms": 0
+        }
+      }
+    },
+    "stage18f-gui-ascii-idle-startup.json": {
+      "ascii": {
+        "baseline": {
+          "total_cpu_ms_per_frame_samples": [
+            6.585916833333332,
+            6.77916495,
+            6.651420641666666,
+            6.65206615,
+            6.776584358333333
+          ],
+          "total_cpu_ms_per_frame_median": 6.65206615,
+          "startup_ms_samples": [
+            43.786197988083586,
+            45.30751102720387,
+            48.26905400841497,
+            41.22286199708469,
+            45.08225098834373
+          ],
+          "fps_samples": [
+            60.41584647070646,
+            59.67811148461161,
+            59.87741745384468,
+            59.45110215300287,
+            59.40783861647525
+          ],
+          "active_samples": 600,
+          "active_max_ms": 59.38374699326232,
+          "active_over_30ms": 5,
+          "idle_samples": 60,
+          "idle_max_ms": 19.749464991036803,
+          "idle_over_30ms": 0
+        },
+        "candidate": {
+          "total_cpu_ms_per_frame_samples": [
+            6.094496591666667,
+            5.999468833333333,
+            6.025141708333334,
+            6.0733074,
+            6.113401400000001
+          ],
+          "total_cpu_ms_per_frame_median": 6.0733074,
+          "startup_ms_samples": [
+            43.78685701522045,
+            43.74457101221196,
+            44.8691270139534,
+            43.14124400843866,
+            42.78371299733408
+          ],
+          "fps_samples": [
+            59.74416479230157,
+            60.763171303671854,
+            60.79514791654814,
+            60.57578015047077,
+            59.78633422323846
+          ],
+          "active_samples": 600,
+          "active_max_ms": 59.924544009845704,
+          "active_over_30ms": 2,
+          "idle_samples": 60,
+          "idle_max_ms": 47.40524501539767,
+          "idle_over_30ms": 1
+        }
+      }
+    },
+    "stage18f-gui-emoji-active.json": {
+      "emoji": {
+        "baseline": {
+          "total_cpu_ms_per_frame_samples": [
+            6.517761866666667,
+            6.450783816666668,
+            6.514718812499999,
+            6.599785545833333,
+            6.5860145375000005
+          ],
+          "total_cpu_ms_per_frame_median": 6.517761866666667,
+          "startup_ms_samples": [
+            55.00522197689861,
+            57.242470007622615,
+            57.262415008153766,
+            57.21323698526248,
+            53.93079400528222
+          ],
+          "fps_samples": [
+            60.21567366535713,
+            60.40769940085352,
+            60.11689827053575,
+            60.052968610293306,
+            59.94198627255832
+          ],
+          "active_samples": 1200,
+          "active_max_ms": 59.647915011737496,
+          "active_over_30ms": 3,
+          "idle_samples": 0,
+          "idle_max_ms": null,
+          "idle_over_30ms": 0
+        },
+        "candidate": {
+          "total_cpu_ms_per_frame_samples": [
+            6.021347583333334,
+            5.981044079166667,
+            6.009278504166668,
+            6.030179120833334,
+            6.069320491666668
+          ],
+          "total_cpu_ms_per_frame_median": 6.021347583333334,
+          "startup_ms_samples": [
+            50.7515289937146,
+            47.589526016963646,
+            49.17531099636108,
+            47.803327994188294,
+            49.14178000763059
+          ],
+          "fps_samples": [
+            60.470848201574604,
+            60.60702363000002,
+            60.435811992648496,
+            60.05667300496186,
+            60.098462902459204
+          ],
+          "active_samples": 1200,
+          "active_max_ms": 59.95801501558162,
+          "active_over_30ms": 2,
+          "idle_samples": 0,
+          "idle_max_ms": null,
+          "idle_over_30ms": 0
+        }
+      }
+    }
+  },
+  "targeted_gui_plan": {
+    "reason": "Resolve one ASCII known-idle tail and the small emoji FPS difference in the retained original 3-trial report. No source changes, no excluded samples, no additional full-suite repetitions.",
+    "original_report": "artifacts/asm/stage18f-gui-screen.json",
+    "cases": [
+      {
+        "name": "ascii-idle-startup",
+        "command": [
+          "python3",
+          "tools/benchmark_asm_gui.py",
+          "--baseline",
+          "$WORKSPACE/artifacts/asm/ztty-memory-baseline",
+          "--candidate",
+          "$WORKSPACE/artifacts/asm/ztty-integrated-stage18f",
+          "--output",
+          "$WORKSPACE/artifacts/asm/stage18f-gui-ascii-idle-startup.json",
+          "--cpu",
+          "2",
+          "--trials",
+          "5",
+          "--frames",
+          "120",
+          "--warmup",
+          "4",
+          "--idle-trials",
+          "12",
+          "--scenarios",
+          "ascii"
+        ],
+        "report": "artifacts/asm/stage18f-gui-ascii-idle-startup.json",
+        "returncode": 0,
+        "seconds": 122.09900957500213
+      },
+      {
+        "name": "emoji-active",
+        "command": [
+          "python3",
+          "tools/benchmark_asm_gui.py",
+          "--baseline",
+          "$WORKSPACE/artifacts/asm/ztty-memory-baseline",
+          "--candidate",
+          "$WORKSPACE/artifacts/asm/ztty-integrated-stage18f",
+          "--output",
+          "$WORKSPACE/artifacts/asm/stage18f-gui-emoji-active.json",
+          "--cpu",
+          "2",
+          "--trials",
+          "5",
+          "--frames",
+          "240",
+          "--warmup",
+          "4",
+          "--idle-trials",
+          "0",
+          "--scenarios",
+          "emoji"
+        ],
+        "report": "artifacts/asm/stage18f-gui-emoji-active.json",
+        "returncode": 0,
+        "seconds": 48.00364441997954
+      }
+    ]
+  },
+  "reverse_dependency_impact": {
+    "method": "Existing non-generated asmr.toml manifests; transitive reverse dependencies; no repositories or submodules initialized.",
+    "manifest_count": 40,
+    "changed_libraries": [
+      "sfnt",
+      "unicode",
+      "xkb-lite"
+    ],
+    "reverse_dependents": [
+      {
+        "name": "ztty",
+        "path": "$WORKSPACE",
+        "manifest_sha256": "db075effbd3d416d05ba06e9159e955b03ded662a3c057f27ac45dfb762bf69d",
+        "dependencies": {
+          "imagecodecs": "0.1.0",
+          "compound-text": "0.1.0",
+          "xkb-lite": "0.1.4",
+          "sfnt": "0.1.5",
+          "unicode": "0.1.1"
+        }
+      }
+    ],
+    "previous_primary_tool_blocker": "project-z: zi18n: initialize the submodule first",
+    "parse_errors": []
+  },
+  "raw_reports": {
+    "memory-stage18.json": {
+      "source_artifact": "stage18f-memory-screen.json",
+      "original_sha256": "53cbbc900a58db24289f2266e393c718113be7b49e12549d464b644e30c6478d",
+      "published_sha256": "53cbbc900a58db24289f2266e393c718113be7b49e12549d464b644e30c6478d",
+      "path_prefixes_normalized": true
+    },
+    "gui-stage18.json": {
+      "source_artifact": "stage18f-gui-screen.json",
+      "original_sha256": "64af9951289617ba1b0020e5d47a33b0f15bf05e68e9eb794dde9effc89884fb",
+      "published_sha256": "20fb0244402104e0af965e42f1d13ebaabfb3369c1f006d7ed74d9ab5bf89b43",
+      "path_prefixes_normalized": true
+    },
+    "native-stage18.json": {
+      "source_artifact": "stage18f-default-native/results.json",
+      "original_sha256": "9ef8d6af292c85fe07d4ebbcd435f4514aabf871c9111c9e701d5a30512a26c7",
+      "published_sha256": "9ef8d6af292c85fe07d4ebbcd435f4514aabf871c9111c9e701d5a30512a26c7",
+      "path_prefixes_normalized": true
+    },
+    "gui-ascii-review-stage18.json": {
+      "source_artifact": "stage18f-gui-ascii-idle-startup.json",
+      "original_sha256": "6365353256081aace14634061cbdfe426ded1d08c61154eee5290572bb16eb2b",
+      "published_sha256": "f6e81eda9212276574789c7e0262f52f1b91c0a6a674b794c9e38a6f9ac2f4b3",
+      "path_prefixes_normalized": true
+    },
+    "gui-emoji-review-stage18.json": {
+      "source_artifact": "stage18f-gui-emoji-active.json",
+      "original_sha256": "b407584fd99b0bf4e2cacd7da82411358a20fbe5c622516b8d439e0a3bcdd9ae",
+      "published_sha256": "9aced823a0267b20a00631cfef022ed6a3b6b26259121064f3f179281dfe8607",
+      "path_prefixes_normalized": true
+    },
+    "memory-stage18d-history.json": {
+      "source_artifact": "stage18d-memory-screen.json",
+      "original_sha256": "4dcab68a28955fe56ba641458c14e16396d1f0c6650f4c06d519755bfe5027ad",
+      "published_sha256": "4dcab68a28955fe56ba641458c14e16396d1f0c6650f4c06d519755bfe5027ad",
+      "path_prefixes_normalized": true
+    },
+    "memory-stage18e-history.json": {
+      "source_artifact": "stage18e-memory-screen.json",
+      "original_sha256": "c05e2c44ef5b12876a57410635e92bed45617e911dcd2594d06f2f00fe378c5b",
+      "published_sha256": "c05e2c44ef5b12876a57410635e92bed45617e911dcd2594d06f2f00fe378c5b",
+      "path_prefixes_normalized": true
+    }
+  },
+  "history_notes": {
+    "memory-stage18d-history.json": "Historical numerically passing report sampled after pixel readback around 929-940ms; not accepted as proof of 750ms timing.",
+    "memory-stage18e-history.json": "Corrected sampling order; ASCII median546KiB fails the fixed542.9KiB limit."
+  },
+  "source_hashes_match_final_default_native_after_document_preparation": true
+}

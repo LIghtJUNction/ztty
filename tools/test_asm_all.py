@@ -77,18 +77,38 @@ def artifact(path):
     return {"path": relative(path), "bytes": path.stat().st_size, "sha256": digest(path)} if path.is_file() else None
 
 
+def dependency_roots():
+    selected = os.environ.get("ZTTY_DEPS_DIR")
+    # The shell build treats an empty value as unset. The Python shared-test
+    # helper uses dict.get and therefore selects ROOT for an explicit empty
+    # value. Record both actual inputs in that case; do not rewrite either.
+    return {"build": ROOT / Path(selected or ".asmr"),
+            "frontend_tests": ROOT / Path(".asmr" if selected is None else selected)}
+
+
+def source_name(path):
+    # Keep historical repository-relative keys. Explicit dependency roots may
+    # be outside ROOT, where a basename alone would conflate different files.
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
 def source_hashes():
     paths = set((ROOT/"src").rglob("*.s")) | set((ROOT/"include").glob("*.inc"))
     paths |= set((ROOT / "tests/core").glob("*.py")) | set((ROOT / "tools").glob("test_asm*.py"))
     paths |= set((ROOT / "tools").glob("asm_*.py")) | set((ROOT / "tools").glob("generate_asm*.py"))
     paths |= set((ROOT / "shell").glob("ztty.*"))
-    paths |= {ROOT / name for name in ("scripts/build.sh", "asmr.toml", "asmr.lock",
+    paths |= {ROOT / name for name in ("scripts/build.sh", "scripts/ztty.ld", "asmr.toml", "asmr.lock",
               "src/plugin/worker.s", "tests/fixtures/text-plugin.c", "Makefile", "install.sh", "tests/install_test.py",
               "tests/run_test.sh", "tests/plugin_cli.py", "tests/build_text_plugins.py",
               "tests/ssh_mux.py", "tools/asm_frontend_test_support.py", "tests/core/grapheme_break.txt")}
     paths |= set((ROOT / "tests").glob("mcp_*.py"))
-    paths |= set((ROOT / ".asmr/lib").glob("*.a"))
-    return {str(p.relative_to(ROOT)): digest(p) for p in sorted(paths) if p.is_file()}
+    for deps in set(dependency_roots().values()):
+        paths |= set((deps / "lib").glob("*.a"))
+        paths |= {p for p in (deps / "include").rglob("*") if p.is_file()}
+    return {source_name(p): digest(p) for p in sorted(paths) if p.is_file()}
 
 
 def library_oracle(name, version_symbol, selected=None):
@@ -166,6 +186,7 @@ def suites(args, output):
         Suite("native-ui-logic", "tools/test_asm_native_ui.py", ["-v"]),
         Suite("x11-image-wire", "tools/test_asm_x11_image.py", ["-v"]),
         Suite("x11-row-bands", "tools/test_asm_x11_rows.py", ["-v"]),
+        Suite("glyph-prefetch", "tools/test_asm_glyph_prefetch.py", ["-v"]),
         Suite("frontend-damage", "tools/test_asm_frontend_damage.py", ["-v"]),
         Suite("wayland-wire", "tools/test_asm_wayland.py", ["-v"]),
         Suite("configuration", "tools/test_asm_config.py", ["-v"]),
@@ -173,6 +194,7 @@ def suites(args, output):
         Suite("terminal-io", "tools/test_asm_terminal_io.py", ["-v"]),
         Suite("workspace-tree", "tools/test_asm_workspace.py", ["-v"]),
         Suite("workspace-snapshot", "tools/test_asm_workspace_snapshot.py", ["-v"]),
+        Suite("watcher-data", "tools/test_asm_watcher_data.py", ["-v"]),
         Suite("plugin-loader", "tools/test_asm_plugin_loader.py", ["--binary", binary, "-v"]),
         Suite("ssh-command", "tools/test_asm_ssh.py", ["--binary", binary]),
     ]
@@ -542,6 +564,7 @@ def main():
     caps = capabilities()
     report = {"schema": 1, "started": utc(), "ok": False, "capabilities": caps,
               "binary": artifact(args.binary), "source_sha256": source_hashes(),
+              "dependency_roots": {kind: source_name(path) for kind, path in dependency_roots().items()},
               "unregistered_test_files": unregistered, "suites": [], "preflight_errors": []}
     try:
         report["commit"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=5).strip()

@@ -139,7 +139,7 @@ ck_frame_zero:
 
 .section .bss
 .balign 16
-    .skip 496 # Complete state span lives in .bss.hot_extra.
+    .skip 496 # Complete state span lives in .data.hot_zero.
 ck_cluster_map: .skip 65536
 ck_link_map: .skip 4096
 
@@ -1804,6 +1804,15 @@ ck_cleanup:
 .section .bss.hot_extra,"aw",@nobits
 .balign 16
 .Lhot_extra_checkpoint_begin:
+.skip 496 # Preserve the original hot BSS reservation.
+.Lhot_extra_checkpoint_end:
+.if .Lhot_extra_checkpoint_end-.Lhot_extra_checkpoint_begin != 496
+.error "hot checkpoint span changed"
+.endif
+
+# This complete work span shares the already writable data page.
+.pushsection .data.hot_zero,"aw",@progbits
+.balign 16
 ck_header: .skip CK_HEADER
 ck_work_start:
 ck_fd: .skip 4
@@ -1824,10 +1833,7 @@ ck_alloc_screen_size: .skip 8
 ck_pool_count: .skip 4
 ck_link_count: .skip 4
 ck_work_end:
-.Lhot_extra_checkpoint_end:
-.if .Lhot_extra_checkpoint_end-.Lhot_extra_checkpoint_begin != 496
-.error "hot checkpoint span changed"
-.endif
+.popsection
 
 .section .text
 # Keep the validated import's original instruction layout. The only staging

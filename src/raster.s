@@ -452,6 +452,8 @@ frontend_resolve_text:
     ja 1002f
 1001: mov %r12d,%edi
     call frontend_emoji_resolve
+    testl $FR_PREFETCH_STOP,.Lrows_flags(%rip)
+    jnz 9f
     test %rax,%rax
     jnz 9f
 1002: mov %r12d,%eax
@@ -514,7 +516,9 @@ frontend_resolve_text:
 212:
     inc %ebx
     jmp 21b
-3:  # Prefer the common CJK collection before walking every installed family.
+3:  testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jnz .Lr_prefetch_unavailable
+    # Prefer the common CJK collection before walking every installed family.
     cmpl $0,.Lr_cjk_tried(%rip)
     jne 4f
     movl $1,.Lr_cjk_tried(%rip)
@@ -576,9 +580,12 @@ frontend_resolve_text:
     jmp 7f
 6:  xor %eax,%eax
     mov frontend_font_face(%rip),%r14
-7:  mov %r12d,(%r13)
+7:  testl $FR_PREFETCH_ACTIVE,.Lrows_flags(%rip)
+    jnz .Lr_prefetch_selected
+    mov %r12d,(%r13)
     mov %eax,4(%r13)
     mov %r14,8(%r13)
+.Lr_prefetch_selected:
     mov %eax,%edx
     mov %r14,%rax
 9:  pop %r14
@@ -586,6 +593,12 @@ frontend_resolve_text:
     pop %r12
     pop %rbx
     ret
+
+.Lr_prefetch_unavailable:
+    orl $FR_PREFETCH_STOP,.Lrows_flags(%rip)
+    xor %eax,%eax
+    xor %edx,%edx
+    jmp 9b
 
 # Fill clipped rectangle: edi=x,esi=y,edx=w,ecx=h,r8d=0xRRGGBB.
 .Lr_rect:
@@ -1414,3 +1427,4 @@ frontend_trim_scratch:
     ret
 
 FRONTEND_ROWS_IMPLEMENTATION
+.include "frontend_prefetch.inc"

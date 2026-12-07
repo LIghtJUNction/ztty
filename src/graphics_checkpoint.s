@@ -1107,7 +1107,7 @@ gck_discard:
 .balign 16
 .Lhot_graphics_checkpoint_begin:
 gfx_content_revision: .skip 2048
-gck_header: .skip 64
+.skip 64 # gck_header shares the existing writable data page.
 gck_record: .skip 112
 gck_frame_header: .skip 24
 gck_frame_meta: .skip 8
@@ -1124,3 +1124,8 @@ gck_frames_read: .skip 4
 .endif
 .popsection
 .section .note.GNU-stack,"",@progbits
+
+.pushsection .data.hot_zero,"aw",@progbits
+.balign 8
+gck_header: .skip 64
+.popsection

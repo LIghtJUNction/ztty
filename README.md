@@ -65,6 +65,12 @@ These are pinned build-time static dependencies, not dynamically linked
 runtime requirements. Tests use independent reference libraries and C/Python
 fixtures; the production terminal does not.
 
+## Measured memory and performance
+
+The measured main-branch build uses **534 / 1854 / 902 KiB** in the fixed 80×24 X11 idle tests for ASCII, CJK and emoji: **9.84% / 5.43% / 5.66%** of the original baseline. These are three-round medians of the four terminal roles using PSS + SwapPSS, sampled before pixel readback.
+
+The [measurement report](docs/benchmarks/assembly-memory-20261207/stage18.zh-CN.md) records complete samples, CPU and visible latency, retained slow responses, functional checks, and reproduction commands.
+
 ## Compatibility
 
 Version 0.7.0 replaces the Rust implementation. The old source and build

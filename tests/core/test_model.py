@@ -11,6 +11,7 @@ import os
 import pathlib
 import random
 import struct
+import sys
 import subprocess
 import tempfile
 import unittest
@@ -20,6 +21,12 @@ ADAPTER = r"""
 #include <stddef.h>
 #include <stdint.h>
 #include <unistd.h>
+// A 64-bit test-only entry preserves upper argument bits before calling the
+// public 32-bit scalar ABI, whose upper register bits are unspecified.
+__asm__(".text\n"
+        ".globl test_unicode_properties_upper\n"
+        "test_unicode_properties_upper:\n"
+        "jmp term_unicode_properties\n");
 unsigned char replies[65536], graphics_bytes[65536];
 size_t reply_len, graphics_len;
 unsigned present_count, graphics_kind, graphics_commits, graphics_cancels;
@@ -178,6 +185,27 @@ class Model(unittest.TestCase):
                 elif width == 0:
                     self.assertGreater(x, 0)
                     self.assertEqual(self.cell(x - 1, y)[6], 2)
+
+    def test_unicode_properties_ignore_upper_argument_bits(self):
+        # Isolate the old invalid-index fault so it reports as a regression,
+        # rather than terminating every model test or creating a core dump.
+        script = r"""
+import ctypes as C, resource, sys
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+lib = C.CDLL(sys.argv[1])
+lib.term_unicode_properties.argtypes = [C.c_uint32]
+lib.term_unicode_properties.restype = C.c_uint32
+lib.test_unicode_properties_upper.argtypes = [C.c_uint64]
+lib.test_unicode_properties_upper.restype = C.c_uint32
+for scalar in [*range(256), 0x300, 0x329a, 0xac00, 0x1f600, 0x10ffff, 0x110000, 0xffffffff]:
+    expected = lib.term_unicode_properties(scalar)
+    for upper in (1, 0x80000000, 0xffffffff):
+        actual = lib.test_unicode_properties_upper(scalar | upper << 32)
+        assert actual == expected, (scalar, upper, expected, actual)
+"""
+        result = subprocess.run([sys.executable, "-c", script, self.lib._name],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_kitty_keyboard_per_screen_stack(self):
         self.feed(b"\33[>7u\33[=8;2u\33[?u\33[?1049h\33[?u\33[>31u\33[?1049l\33[?u\33[<u\33[?u")

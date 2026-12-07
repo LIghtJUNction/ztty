@@ -73,6 +73,9 @@ session_start_server:
 
 .Lsb_daemon:
     mov %ebx,session_listener(%rip)
+    # The launcher keeps its request in its private address space. This daemon
+    # only accepts future requests; responses are produced by per-client peers.
+    call json_discard_output_scratch
     # Unix stream peer credentials are captured by listen(). The long-lived
     # broker must call it after fork so SO_PEERCRED names R_PID, not a launcher
     # that may already have exited. bind() still reserves the address first.

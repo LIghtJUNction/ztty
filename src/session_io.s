@@ -446,6 +446,23 @@ session_request:
     pop %rbx
     ret
 
+# Only after every parsed response borrower has copied its values.  Numeric JSON
+# nodes may still reference this input until then.  Keep both partial boundary
+# pages: they can share storage with state owned by another module.
+.globl session_reply_discard_scratch
+session_reply_discard_scratch:
+    lea session_reply_buffer+4095(%rip),%rdi
+    and $-4096,%rdi
+    lea session_reply_buffer+JSON_LIMIT(%rip),%rsi
+    and $-4096,%rsi
+    sub %rdi,%rsi
+    jbe 1f
+    mov $4,%edx                         # MADV_DONTNEED; private zero-fill pages.
+    mov $28,%eax
+    syscall
+1:  xor %eax,%eax                       # Advice is best effort and repeatable.
+    ret
+
 .section .rodata
 .Lsa_socket_env: .asciz "ZTTY_SOCKET"
 .Lsa_tcp_env: .asciz "ZTTY_SESSION_TCP"

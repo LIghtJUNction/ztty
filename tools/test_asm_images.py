@@ -13,6 +13,7 @@ import unittest
 import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
+DEPS = ROOT / Path(os.environ.get("ZTTY_DEPS_DIR", ".asmr"))
 BUILD = ROOT / "artifacts/asm/image-tests"
 HARNESS = r'''
 .global _start
@@ -123,7 +124,7 @@ def build():
     (BUILD / "harness.s").write_text(HARNESS)
     subprocess.run(["as", "--64", "--fatal-warnings", "-o", str(BUILD / "harness.o"), str(BUILD / "harness.s")], check=True)
     subprocess.run(["ld", "-nostdlib", "-static", "-z", "noexecstack", "-o", str(BUILD / "decode"),
-                    str(BUILD / "harness.o"), str(ROOT / ".asmr/lib/libimagecodecs.a")], check=True)
+                    str(BUILD / "harness.o"), str(DEPS / "lib/libimagecodecs.a")], check=True)
 
 
 def decode(data, mode="inflate", success=True):

@@ -9,9 +9,12 @@ term_primary_rows: .skip 256
 # invalidated by reset/import; individual writes need no per-row accounting.
 .global term_primary_dense
 term_primary_dense: .skip 4
-.balign 4096
+# Share the already-written control page at ordinary widths. Keep the full
+# template capacity and move the old alignment padding to its trailing edge.
+.balign 16
 .global term_primary_blank
 term_primary_blank: .skip 512*24
+.balign 4096
 
 .section .text
 .global term_row_read, term_primary_row_read, term_primary_blank_refresh

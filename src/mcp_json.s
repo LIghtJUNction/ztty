@@ -24,7 +24,12 @@ json_discard_scratch:
     mov $4,%edx                         # MADV_DONTNEED, private zero-fill BSS.
     mov $28,%eax
     syscall
-1:  lea json_output+4095(%rip),%rdi
+1:
+# A forked daemon can drop an inherited outgoing document without invalidating
+# the independent parser arenas or any input/decoded-string borrowers.
+.globl json_discard_output_scratch
+json_discard_output_scratch:
+    lea json_output+4095(%rip),%rdi
     and $-4096,%rdi
     lea json_output+JSON_OUTPUT_LIMIT(%rip),%rsi
     and $-4096,%rsi

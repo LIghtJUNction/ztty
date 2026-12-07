@@ -175,10 +175,14 @@ def memory_sample(binary, name, text, *, verify_fixed=False):
         fixture.driver.wait(content_ready)
         ready_at = time.perf_counter()
         time.sleep(.75)
-        width, height, pixels = fixture.driver.pixels(window)
-        assert pixels.count(READY_PIXEL) >= 64, "painted workload completion marker disappeared"
+        # Read memory at the idle deadline. A full X11 pixel readback can take
+        # hundreds of milliseconds; validate it after collecting the tree.
         sampled_at = time.perf_counter()
         rows = process_tree({view.pid: "view", fixture.broker: "broker"}, binary)
+        sampled_until = time.perf_counter()
+        width, height, pixels = fixture.driver.pixels(window)
+        assert pixels.count(READY_PIXEL) >= 64, "painted workload completion marker disappeared"
+        pixels_verified_at = time.perf_counter()
         totals = {key: sum(row[key] for row in rows) for key in
                   ("Rss", "Pss", "Swap", "SwapPss", "Pss_Anon", "Pss_File", "Pss_Shmem")}
         sample = {"window_pixels": [width, height], "window_seconds": window_seconds,
@@ -188,6 +192,8 @@ def memory_sample(binary, name, text, *, verify_fixed=False):
         if verify_fixed:
             sample["measurement"] = {"idle_after_marker_ms": 750,
                                      "idle_elapsed_ms": (sampled_at - ready_at) * 1000,
+                                     "idle_sample_end_ms": (sampled_until - ready_at) * 1000,
+                                     "post_sample_pixel_readback_ms": (pixels_verified_at - sampled_until) * 1000,
                                      "marker_verified": True}
             try:
                 sample["measurement"]["geometry_cells"] = terminal_geometry(rows)

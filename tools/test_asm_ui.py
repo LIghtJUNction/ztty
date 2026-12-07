@@ -9,7 +9,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
-from test_asm_graphics import ROOT, ADAPTER, Image
+from test_asm_graphics import ROOT, DEPS, ADAPTER, Image
 
 HEADER=64; NODE=96; SIZE=58944
 class UI(unittest.TestCase):
@@ -21,7 +21,7 @@ class UI(unittest.TestCase):
                'mcp_json','ui')
         sources=[ROOT/"src"/(n+'.s')for n in names]+sorted((ROOT/"src").glob('graphics*.s'))
         subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wl,-z,notext',
-            '-Wa,-I'+str(ROOT / "include"),*map(str,sources),str(ROOT/".asmr/lib/libimagecodecs.a"),str(p/'adapter.c'),'-o',str(p/'ui.so')],
+            '-Wa,-I'+str(ROOT / "include"),*map(str,sources),str(DEPS/"lib/libimagecodecs.a"),str(p/'adapter.c'),'-o',str(p/'ui.so')],
             check=True,capture_output=True)
         cls.l=C.CDLL(str(p/'ui.so'));cls.l.setup()
         cls.l.term_feed.argtypes=[C.c_void_p,C.c_size_t]
@@ -139,6 +139,44 @@ class UI(unittest.TestCase):
         self.assertEqual(self.replies(),b'')
         C.c_uint64.from_address(self.base+48).value=2**64-1
         self.assertIsNone(self.event(rev=7))
+    def test_host_optin_leaves_the_retained_zero_bss_page_untouched(self):
+        # A fresh text-only worker must enable host support without making the
+        # former flag's otherwise unused hot-BSS page private. Protect that
+        # old page in a child so an accidental store is a real fault.
+        import resource
+        symbols={}
+        shared=Path(self.folder.name)/'ui.so'
+        for line in subprocess.check_output(['nm','-an',str(shared)],text=True).splitlines():
+            fields=line.split()
+            if len(fields)==3 and fields[2] in ('term_ui_host_enabled','ui_operation'):
+                symbols[fields[2]]=int(fields[0],16)
+        self.assertEqual(set(symbols),{'term_ui_host_enabled','ui_operation'})
+        host=C.c_uint32.in_dll(self.l,'term_ui_host_enabled')
+        load_base=C.addressof(host)-symbols['term_ui_host_enabled']
+        retained=load_base+symbols['ui_operation']-4
+        old_page=retained&-4096
+        libc=C.CDLL(None,use_errno=True)
+        libc.mprotect.argtypes=[C.c_void_p,C.c_size_t,C.c_int]
+        libc.mprotect.restype=C.c_int
+        child=os.fork()
+        if child==0:
+            try:
+                resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+                host.value=0
+                if libc.mprotect(old_page,4096,1)!=0:os._exit(10)
+                self.l.term_ui_set_host(1)
+                if host.value!=1:os._exit(11)
+                self.l.term_ui_set_host(3)  # mask and identical-value path
+                if host.value!=1 or C.c_uint32.from_address(retained).value!=0:os._exit(12)
+                if libc.mprotect(old_page,4096,3)!=0:os._exit(13)
+                os._exit(0)
+            except BaseException:
+                os._exit(14)
+        waited,status=os.waitpid(child,0)
+        self.assertEqual(waited,child)
+        self.assertTrue(os.WIFEXITED(status),f'host opt-in wrote the protected BSS page: {status}')
+        self.assertEqual(os.WEXITSTATUS(status),0)
+
     def test_committed_scene_owns_text_after_json_scratch_release(self):
         scene=self.scene()
         scene['nodes'][1]['text']='borrowed-'*450
@@ -251,6 +289,56 @@ class UI(unittest.TestCase):
         self.assertEqual(self.state(),live)
         self.assertEqual(self.node(2)['text'],'中\t🙂\n标题')
         self.assertEqual(self.event(rev=3)['event_id'],2)
+
+    def test_equal_absent_header_commit_does_not_write_live_pages(self):
+        import resource
+        commit = self.l.ui_checkpoint_commit
+        commit.argtypes = []
+        commit.restype = None
+        libc = C.CDLL(None, use_errno=True)
+        protect = libc.mprotect
+        protect.argtypes = [C.c_void_p, C.c_size_t, C.c_int]
+        protect.restype = C.c_int
+        page_size = os.sysconf('SC_PAGE_SIZE')
+        page = self.base // page_size * page_size
+        span = ((self.base + HEADER + page_size - 1) // page_size * page_size) - page
+        for floors in ((0, 0, 0), (7, 9, (1 << 64) - 1)):
+            with self.subTest(floors=floors):
+                header = bytearray(HEADER)
+                struct.pack_into('<QQQ', header, 32, *floors)
+                expected = bytes(header)
+                record = b'ZUIST001' + struct.pack('<II', HEADER, 0) + expected
+                with tempfile.TemporaryFile() as stream:
+                    stream.write(record)
+                    stream.seek(0)
+                    self.assertEqual(self.l.ui_checkpoint_prepare(stream.fileno()), 0)
+                commit()
+                self.assertEqual(self.state()[:HEADER], expected)
+                # Prepare has finished. Only the real leaf commit runs while
+                # its equal destination is read-only; no callback is invoked.
+                child = os.fork()
+                if child == 0:
+                    code = 0
+                    try:
+                        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+                        if protect(page, span, 1) != 0:
+                            os._exit(10)
+                        try:
+                            commit()
+                            if C.string_at(self.base, HEADER) != expected:
+                                code = 11
+                        finally:
+                            if protect(page, span, 3) != 0:
+                                code = 12
+                    except BaseException:
+                        code = 13
+                    os._exit(code)
+                waited, status = os.waitpid(child, 0)
+                self.assertEqual(waited, child)
+                self.assertTrue(os.WIFEXITED(status),
+                                f'equal UI header commit wrote protected pages: {status}')
+                self.assertEqual(os.WEXITSTATUS(status), 0)
+                self.assertEqual(self.state()[:HEADER], expected)
 
     def test_bad_and_partial_absent_headers_do_not_publish_scratch(self):
         def prepare(data):

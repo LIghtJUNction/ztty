@@ -576,6 +576,52 @@ class Snapshots(unittest.TestCase):
             self.assertEqual(source.raw, raw + b"\0")
 
 
+    def test_14_output_only_fork_discard_keeps_parent_and_parser_borrowers(self):
+        raw = b'{"numbers":[18446744073709551616,-12.5e+2],"text":"' + b"T" * 16384 + b'"}'
+        source = C.create_string_buffer(raw)
+        tree = self.lib.json_parse(source, len(raw))
+        self.assertTrue(tree)
+        encoded_request = b'{"request":"' + b"parent-owned-" * 2048 + b'"}'
+        self.lib.json_begin()
+        self.lib.json_put(encoded_request, len(encoded_request))
+        output = C.addressof(self.output)
+        controls = (self.output_length.value, self.output_error.value)
+        child = os.fork()
+        if child == 0:
+            import signal
+            signal.alarm(5)
+            try:
+                if self.lib.json_discard_output_scratch() != 0:
+                    os._exit(10)
+                libc = C.CDLL(None, use_errno=True)
+                libc.mincore.argtypes = [C.c_void_p, C.c_size_t, C.c_void_p]
+                present = (C.c_ubyte * (len(self.output) // 4096))()
+                if libc.mincore(output, len(self.output), present) or any(x & 1 for x in present):
+                    os._exit(11)
+                if (self.output_length.value, self.output_error.value) != controls:
+                    os._exit(12)
+                # Tree/text and raw numeric input remain valid in this child.
+                self.lib.json_begin()
+                self.lib.json_emit.argtypes = [C.c_void_p]
+                self.lib.json_emit(tree)
+                if bytes(self.output[:self.output_length.value]) != raw:
+                    os._exit(13)
+                if self.lib.json_discard_output_scratch() != 0:
+                    os._exit(14)
+                os._exit(0)
+            except BaseException:
+                os._exit(15)
+        _, status = os.waitpid(child, 0)
+        self.assertEqual(status, 0)
+        self.assertEqual((self.output_length.value, self.output_error.value), controls)
+        self.assertEqual(bytes(self.output[:self.output_length.value]), encoded_request)
+        self.lib.json_begin()
+        self.lib.json_emit.argtypes = [C.c_void_p]
+        self.lib.json_emit(tree)
+        self.assertEqual(bytes(self.output[:self.output_length.value]), raw)
+        self.assertEqual(source.raw, raw + b"\0")
+
+
 
 # Keep the real handoff reader, forest, context copy and close loop together.
 # Only process-start lookup and unrelated frontend/session hooks are adapters.
@@ -935,6 +981,505 @@ class SparsePaneOwnership(unittest.TestCase):
                     os._exit(11)
             _, status = os.waitpid(child, 0)
             self.assertEqual(status, 0, (owned_zero, status))
+
+
+
+VIEW_STARTUP_ADAPTER = r"""
+#include <stdint.h>
+#include <unistd.h>
+int test_channels[8], test_channel_count, test_channel_next;
+int test_registry_fd = -1, test_acquire_status, test_probe_status;
+int run_mode, session_observe, frontend_read_only;
+unsigned initial_cols = 80, initial_rows = 24, term_cols = 80, term_rows = 24;
+char *session_name, *session_target, *display_name, *authority_name, *window_title;
+char *session_view_command;
+static char *args[] = {"/bin/true", 0};
+static char *environment[] = {"PATH=/usr/bin:/bin", 0};
+char **child_argv = args, **process_env = environment;
+static long open_backend(void) { return 0; }
+static long close_backend(void) { return 0; }
+void *test_backend[] = {open_backend, 0, 0, close_backend, 0};
+void *active_backend = test_backend;
+long session_connect_start(void) {
+    if (test_channel_next >= test_channel_count) return -111;
+    int result = dup(test_channels[test_channel_next++]);
+    return result < 0 ? -9 : result;
+}
+long session_address_init(void) { return 0; }
+long session_workspace_target_prepare(void) { return 0; }
+long session_workspace_target_join(void) { return -38; }
+long session_workspace_restore_cli(void) { return -38; }
+long session_native_view_cli(void) { return -38; }
+long mcp_cli(void) { return -38; }
+long session_ssh_cli(void) { return -38; }
+long session_attach_cli(void) { return -38; }
+long session_reload_cli(void) { return -38; }
+void session_theme_json(void) {}
+void session_ssh_json(void) {}
+uint64_t session_process_start(unsigned pid) { (void)pid; return 900123; }
+long session_open_proc_fd(unsigned pid, unsigned fd, unsigned flags) {
+    (void)pid; (void)fd; (void)flags;
+    int result = dup(test_registry_fd);
+    return result < 0 ? -9 : result;
+}
+long session_view_lock(void) { return 0; }
+void session_view_unlock(void) {}
+long session_view_acquire(void) { return test_acquire_status; }
+long session_view_tty_probe(void) { return test_probe_status; }
+"""
+
+
+class ViewStartupScratch(unittest.TestCase):
+    """Real launch/connect/exchange code through the successful ownership boundary.
+
+    The assembly view entry stops immediately before session_theme_update;
+    drawing, leases and registry discovery are outside this fixture. Socket I/O,
+    response parsing, URI copies, retries and the two discard helpers are real.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        cls.temp = tempfile.TemporaryDirectory(prefix="ztty-view-startup-")
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.directory = Path(cls.temp.name)
+        sources = {name: (ROOT / ("src/" + name + ".s")).read_text()
+                   for name in ("session_cli", "session_io", "session_view",
+                                "session_view_connect")}
+
+        def between(text, first, last):
+            start = text.index(first)
+            return text[start:text.index(last, start)]
+
+        io = sources["session_io"]
+        io_text = ('.include "session.inc"\n.include "mcp_json.inc"\n.text\n'
+                   '.globl session_copy_z,session_send_all,session_read_line,session_exchange\n'
+                   '.globl session_registry,session_registry_fd,session_token,session_reply_buffer\n'
+                   + between(io, "session_copy_z:\n", "session_sleep_ms:\n")
+                   + between(io, "session_send_all:\n", "# Shared mutex stores")
+                   + between(io, "session_reply_discard_scratch:\n", ".section .rodata")
+                   + io[io.index(".section .rodata"):]
+                   + '\n.globl session_reply_discard_scratch\n'
+                     '.pushsection .bss\n.globl test_reply_after\n'
+                     'test_reply_after: .skip 16\n.popsection\n')
+        cli_text = sources["session_cli"] + '''
+.text
+.globl test_cli_input_address,test_cli_id_address
+test_cli_input_address: lea .Lc_rpc_input(%rip),%rax; ret
+test_cli_id_address: lea .Lc_created_id(%rip),%rax; ret
+'''
+        connect = sources["session_view_connect"]
+        connect_text = (connect[:connect.index("session_view_lock:\n")]
+                        + connect[connect.index(".section .rodata"):])
+        view = sources["session_view"]
+        entry = between(view, "session_view_run:\n", "    call session_theme_update\n")
+        view_text = ('.include "session_view.inc"\n.text\n.globl session_view_run\n'
+                     + entry + '''
+    xor %eax,%eax
+    jmp test_view_return
+.Lv_tty_error:
+.Lv_setup_error:
+    # The production branch must reach this without running either discard.
+    mov $-22,%eax
+test_view_return:
+    pop %r13
+    pop %r12
+    pop %rbx
+    ret
+''' + view[view.index(".section .bss\n"):]
+                     + '\n.globl session_view_state,session_view_preopened\n'
+                       '.globl session_view_initial_history,session_view_initial_anchor\n')
+        paths = []
+        for name, content in (("cli", cli_text), ("io", io_text),
+                              ("connect", connect_text), ("view", view_text)):
+            path = cls.directory / (name + ".s")
+            path.write_text(content)
+            paths.append(str(path))
+        adapter = cls.directory / "adapter.c"
+        adapter.write_text(VIEW_STARTUP_ADAPTER)
+        cls.shared = cls.directory / "startup.so"
+        subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-Werror",
+                        "-Wl,-Bsymbolic,-z,noexecstack,-z,defs",
+                        "-Wa,--fatal-warnings,-I" + str(ROOT / "include"),
+                        *paths, str(ROOT / "src/mcp_json.s"),
+                        str(ROOT / "src/common.s"), str(adapter),
+                        "-o", str(cls.shared)], check=True)
+
+    def setUp(self):
+        import shutil
+        path = self.directory / (self._testMethodName + ".so")
+        shutil.copyfile(self.shared, path)
+        self.lib = C.CDLL(str(path))
+        self.lib.session_exchange.argtypes = [C.c_void_p, C.c_size_t]
+        self.lib.session_exchange.restype = C.c_void_p
+        self.lib.session_view_run.argtypes = [C.c_void_p, C.c_uint]
+        self.lib.session_view_run.restype = C.c_int
+        self.lib.session_launch.restype = C.c_int
+        self.lib.session_reply_discard_scratch.restype = C.c_int
+        self.lib.json_emit.argtypes = [C.c_void_p]
+        for name in ("test_cli_input_address", "test_cli_id_address"):
+            getattr(self.lib, name).restype = C.c_void_p
+        self.reply = C.addressof((C.c_ubyte * 1048576).in_dll(self.lib, "session_reply_buffer"))
+        self.selector = C.addressof((C.c_ubyte * 4096).in_dll(self.lib, "session_view_selector"))
+        self.view = C.addressof((C.c_ubyte * 240).in_dll(self.lib, "session_view_state"))
+        self.first, self.last = (self.reply + 4095) & -4096, (self.reply + 1048576) & -4096
+        self.assertLess(self.first, self.last)
+        self.libc = C.CDLL(None, use_errno=True)
+        for name in ("mincore", "mlock", "munlock", "munmap"):
+            getattr(self.libc, name).argtypes = [C.c_void_p, C.c_size_t] + (
+                [C.c_void_p] if name == "mincore" else [])
+        self.fds, self.channels, self.threads, self.errors, self.requests = [], [], [], [], []
+        self.addCleanup(self.release)
+
+    def release(self):
+        for channel in self.channels:
+            channel.close()
+        for thread in self.threads:
+            thread.join(3)
+        self.close_view_mapping()
+        for fd in self.fds:
+            os.close(fd)
+
+    def close_view_mapping(self):
+        registry = C.c_void_p.in_dll(self.lib, "session_registry").value
+        if registry:
+            self.libc.munmap(registry, 4096 + 64 * SLOT)
+            C.c_void_p.in_dll(self.lib, "session_registry").value = None
+        attached = C.c_int.from_address(self.view + 32).value
+        if attached >= 0 and C.c_uint.from_address(self.view + 156).value:
+            os.close(attached)
+        C.c_int.from_address(self.view + 32).value = -1
+        C.c_uint.from_address(self.view + 156).value = 0
+
+    def scalar(self, name, value):
+        C.c_int.in_dll(self.lib, name).value = value
+
+    def exchange_fixture(self, replies):
+        import socket
+        import threading
+        descriptors = (C.c_int * 8).in_dll(self.lib, "test_channels")
+        self.scalar("test_channel_count", len(replies))
+        self.scalar("test_channel_next", 0)
+        for index, reply in enumerate(replies):
+            client, server = socket.socketpair()
+            client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVTIMEO, struct.pack("ll", 2, 0))
+            server.settimeout(2)
+            self.channels.extend((client, server))
+            descriptors[index] = client.fileno()
+            def serve(server=server, reply=reply, index=index):
+                try:
+                    request = bytearray()
+                    while b"\n" not in request:
+                        block = server.recv(65536)
+                        if not block:
+                            raise AssertionError("exchange closed before complete request")
+                        request.extend(block)
+                    self.requests.append((index, json.loads(request.split(b"\n", 1)[0])))
+                    server.sendall(reply + b"\n")
+                except BaseException as exc:
+                    self.errors.append(exc)
+            thread = threading.Thread(target=serve, daemon=True)
+            self.threads.append(thread)
+            thread.start()
+
+    def finish_exchange(self):
+        for thread in self.threads:
+            thread.join(3)
+            self.assertFalse(thread.is_alive(), "bounded transport fixture timed out")
+        self.assertEqual(self.errors, [])
+
+    def registry(self, uri=b"ztty://local/owned-view"):
+        fd = os.memfd_create("view-startup-registry", 0)
+        self.fds.append(fd)
+        os.ftruncate(fd, 4096 + 64 * SLOT)
+        os.pwrite(fd, struct.pack("<QII", 0x315353455954545A, 1, os.getpid()), 0)
+        os.pwrite(fd, struct.pack("<II", 80, 24), 4096 + 44)
+        os.pwrite(fd, uri + b"\0", 4096 + 496)
+        self.scalar("test_registry_fd", fd)
+        return json.dumps(dict(ok=True, result=dict(broker_pid=os.getpid(),
+            shared_fd=fd, id=0x123456789, offset=4096)), separators=(",", ":")).encode()
+
+    def resident(self):
+        present = (C.c_ubyte * ((self.last - self.first) // 4096))()
+        self.assertEqual(self.libc.mincore(self.first, self.last - self.first, present), 0)
+        return sum(bool(value & 1) for value in present)
+
+    def test_01_discard_preserves_both_partial_pages_and_neighbor_canaries(self):
+        C.memset(self.reply - 16, 0x39, 16)
+        C.memset(self.reply, 0xA5, 1048576)
+        C.memset(self.reply + 1048576, 0x71, 16)
+        self.assertGreater(self.resident(), 0)
+        for _ in range(2):
+            self.assertEqual(self.lib.session_reply_discard_scratch(), 0)
+            self.assertEqual(self.resident(), 0)
+            self.assertEqual(C.string_at(self.reply - 16, 16), b"\x39" * 16)
+            self.assertEqual(C.string_at(self.reply, self.first - self.reply),
+                             b"\xa5" * (self.first - self.reply))
+            self.assertEqual(C.string_at(self.last, self.reply + 1048576 - self.last),
+                             b"\xa5" * (self.reply + 1048576 - self.last))
+            self.assertEqual(C.string_at(self.reply + 1048576, 16), b"\x71" * 16)
+
+    def test_02_exchange_keeps_borrowed_numbers_until_explicit_release_and_reuses(self):
+        raw = (b'{"padding":"' + b"p" * 8192
+               + b'","numbers":[18446744073709551616,-12.5e+2]}')
+        for _ in range(2):
+            self.exchange_fixture([raw])
+            tree = self.lib.session_exchange(b"{}", 2)
+            self.assertTrue(tree)
+            self.finish_exchange()
+            self.assertGreater(self.resident(), 0)
+            self.lib.json_begin()
+            self.lib.json_emit(tree)
+            size = C.c_uint64.in_dll(self.lib, "json_output_length").value
+            output = C.addressof(C.c_ubyte.in_dll(self.lib, "json_output"))
+            self.assertEqual(C.string_at(output, size), raw)
+            self.assertEqual(self.lib.json_discard_scratch(), 0)
+            self.assertEqual(self.lib.session_reply_discard_scratch(), 0)
+            self.assertEqual(self.resident(), 0)
+
+    def test_03_native_launch_uri_alias_and_successful_connect_discard(self):
+        self.assertEqual(self.selector, self.lib.test_cli_input_address())
+        self.assertNotEqual(self.selector, self.reply)
+        uri = "ztty://local/created-session"
+        self.exchange_fixture([json.dumps(dict(ok=True, result=dict(id=37, uri=uri))).encode(),
+                               self.registry()])
+        C.memset(self.first, 0x7C, 8192)
+        self.assertEqual(self.lib.session_launch(), 0)
+        self.finish_exchange()
+        self.assertEqual(sorted(self.requests)[1][1]["session"], uri)
+        self.assertEqual(C.string_at(self.selector), b"ztty://local/owned-view")
+        self.assertEqual(C.c_uint64.from_address(self.lib.test_cli_id_address()).value, 37)
+        self.assertEqual(self.resident(), 0)
+
+    def test_04_selector_full_capacity_and_failed_copy_does_not_discard(self):
+        canary = b"capacity-guard!!"
+        C.memmove(self.selector + 4096, canary, len(canary))
+        self.exchange_fixture([self.registry()])
+        valid = C.create_string_buffer(b"s" * 4095)
+        self.assertEqual(self.lib.session_view_run(valid, 0), 0)
+        self.finish_exchange()
+        self.assertEqual(self.requests[0][1]["session"], "s" * 4095)
+        self.assertEqual(C.string_at(self.selector + 4096, len(canary)), canary)
+        self.close_view_mapping()
+        C.memset(self.first, 0x3D, 4096)
+        invalid = C.create_string_buffer(b"x" * 4096)
+        self.assertLess(self.lib.session_view_run(invalid, 0), 0)
+        self.assertEqual(C.string_at(self.first, 4096), b"\x3d" * 4096)
+        self.assertEqual(C.string_at(self.selector + 4096, len(canary)), canary)
+
+    def test_05_retry_preserves_selector_until_create_and_second_lookup(self):
+        self.exchange_fixture([b'{"ok":false,"error":"missing"}',
+                               b'{"ok":true,"result":{"created":true}}', self.registry()])
+        self.assertEqual(self.lib.session_view_run(b"retry-name", 8), 0)
+        self.finish_exchange()
+        requests = [request for _, request in sorted(self.requests)]
+        self.assertEqual([request["op"] for request in requests], ["__view", "create", "__view"])
+        self.assertEqual([requests[0]["session"], requests[1]["name"], requests[2]["session"]],
+                         ["retry-name"] * 3)
+        self.assertEqual(self.resident(), 0)
+
+    def test_06_connect_failure_and_advice_failure_preserve_live_values(self):
+        C.memset(self.first, 0x5E, 4096)
+        self.scalar("test_channel_count", 0)
+        # Transport failure reports the existing generic error; it must not trim.
+        saved = os.dup(2)
+        null = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(null, 2)
+            self.assertLess(self.lib.session_view_run(b"missing", 0), 0)
+        finally:
+            os.dup2(saved, 2)
+            os.close(saved)
+            os.close(null)
+        self.assertEqual(C.string_at(self.first, 4096), b"\x5e" * 4096)
+        self.exchange_fixture([self.registry()])
+        self.scalar("test_acquire_status", -13)
+        self.assertLess(self.lib.session_view_run(b"denied", 0), 0)
+        self.finish_exchange()
+        self.assertGreater(self.resident(), 0)
+        C.memset(self.first, 0x6D, 4096)
+        if self.libc.mlock(self.first, 4096):
+            self.skipTest(f"mlock unavailable: errno {C.get_errno()}")
+        try:
+            self.assertEqual(self.lib.session_reply_discard_scratch(), 0)
+            self.assertEqual(C.string_at(self.first, 4096), b"\x6d" * 4096)
+        finally:
+            self.assertEqual(self.libc.munlock(self.first, 4096), 0)
+
+
+
+BROKER_OUTPUT_ADAPTER = r"""
+#define _GNU_SOURCE
+#include <errno.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <netinet/in.h>
+#include <sys/random.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char **environ;
+char **process_env;
+int session_view_is_mux, test_daemon_pid;
+void session_wake(void) { _exit(90); }
+extern unsigned char json_output[4194304];
+extern uint64_t json_output_length;
+extern long session_start_server(void);
+extern void *session_registry;
+extern void json_begin(void), json_z(const char *), json_u64(uint64_t), json_emit(void *);
+extern void json_put(const char *, size_t);
+static pid_t owned_daemon;
+static void deadline(int unused) {
+    (void)unused;
+    if (owned_daemon > 0) kill(owned_daemon, SIGKILL);
+    _exit(124);
+}
+void session_reload_broker_tick(void) {}
+void session_broker_dispatch(void *tree) {
+    unsigned char pages[4] = {0};
+    unsigned resident = mincore(json_output, 4 * 4096, pages) ? 99 : 0;
+    for (unsigned i=0; i<4; i++) resident += !!(pages[i] & 1);
+    json_begin();
+    json_z("{\"broker_pid\":");
+    json_u64(*(uint32_t *)((unsigned char *)session_registry + 12));
+    json_z(",\"inherited_output_resident\":"); json_u64(resident);
+    json_z(",\"request\":"); json_emit(tree); json_z("}");
+}
+int main(void) {
+    int result = 1;
+    char address_name[80], environment[96];
+    snprintf(address_name, sizeof(address_name), "ztty-output-fork-test-%ld", (long)getpid());
+    snprintf(environment, sizeof(environment), "@%s", address_name);
+    unsetenv("ZTTY_SESSION_TCP"); unsetenv("ZTTY_SESSION_TOKEN");
+    if (setenv("ZTTY_SOCKET", environment, 1)) return 2;
+    struct sockaddr_storage target = {0};
+    struct sockaddr_un *local = (struct sockaddr_un *)&target;
+    local->sun_family=AF_UNIX;
+    size_t name_length=strlen(address_name);
+    memcpy(local->sun_path+1,address_name,name_length);
+    socklen_t target_length=(socklen_t)(sizeof(local->sun_family)+1+name_length);
+    int family=AF_UNIX;
+    int probe=socket(family,SOCK_STREAM|SOCK_CLOEXEC,0);
+    if (probe<0 || bind(probe,(struct sockaddr *)&target,target_length)) {
+        int problem=errno;
+        if (probe>=0) close(probe);
+        if (problem!=EPERM && problem!=EAFNOSUPPORT) return 2;
+        // Match the existing suite's explicit private loopback transport on
+        // sandboxes that allow TCP but do not permit abstract Unix listeners.
+        memset(&target,0,sizeof(target)); family=AF_INET;
+        struct sockaddr_in *inet=(struct sockaddr_in *)&target;
+        inet->sin_family=AF_INET; inet->sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+        target_length=sizeof(*inet);
+        probe=socket(family,SOCK_STREAM|SOCK_CLOEXEC,0);
+        if (probe<0 || bind(probe,(struct sockaddr *)&target,target_length) ||
+            getsockname(probe,(struct sockaddr *)&target,&target_length)) return 2;
+        char port[16],token[65]; unsigned char random[32];
+        if (getrandom(random,sizeof(random),0)!=(ssize_t)sizeof(random)) return 2;
+        for (unsigned i=0;i<sizeof(random);i++) snprintf(token+i*2,3,"%02x",random[i]);
+        snprintf(port,sizeof(port),"%u",ntohs(inet->sin_port));
+        if (setenv("ZTTY_SESSION_TCP",port,1) || setenv("ZTTY_SESSION_TOKEN",token,1)) return 2;
+    }
+    close(probe);
+    process_env = environ;
+    signal(SIGALRM, deadline); alarm(8);
+    char original[16384]; memset(original, 'P', sizeof(original));
+    memcpy(original, "{\"request\":\"", 12);
+    original[sizeof(original)-2]='\"'; original[sizeof(original)-1]='}';
+    json_begin(); json_put(original, sizeof(original));
+    long started = session_start_server();
+    if (started != 0) { fprintf(stderr, "session_start_server: %ld\n", started); goto done; }
+    owned_daemon=test_daemon_pid;
+    if (owned_daemon<=0) { result=3; goto done; }
+    if (json_output_length != sizeof(original) || memcmp(json_output, original, sizeof(original))) {
+        result = 4; goto done;
+    }
+    for (unsigned iteration=0; iteration<3; iteration++) {
+        int channel = -1;
+        for (unsigned attempt=0; attempt<200; attempt++) {
+            channel = socket(family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            if (channel < 0) break;
+            if (!connect(channel, (struct sockaddr *)&target, target_length)) break;
+            close(channel); channel=-1; usleep(1000);
+        }
+        if (channel < 0) { result=5; goto done; }
+        struct timeval timeout = {.tv_sec=2};
+        setsockopt(channel, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+        if (iteration==1) {
+            // A peer with incomplete JSON/closed output must not hurt the listener.
+            (void)send(channel, "{broken", 7, MSG_NOSIGNAL);
+            close(channel);
+            continue;
+        }
+        char request[160];
+        int count=snprintf(request,sizeof(request),
+            "{\"seq\":%u,\"number\":18446744073709551616}\n",iteration);
+        if (send(channel,request,(size_t)count,MSG_NOSIGNAL)!=count) {
+            close(channel); result=6; goto done;
+        }
+        char response[1024]; size_t used=0;
+        while (used<sizeof(response)-1) {
+            ssize_t n=read(channel,response+used,sizeof(response)-1-used);
+            if (n<0 && errno==EINTR) continue;
+            if (n<=0) break;
+            used+=(size_t)n;
+            if (memchr(response,'\n',used)) break;
+        }
+        close(channel); response[used]=0;
+        char expected[256];
+        snprintf(expected,sizeof(expected),
+            "{\"broker_pid\":%ld,\"inherited_output_resident\":0,\"request\":{\"seq\":%u,\"number\":18446744073709551616}}\n",
+            (long)owned_daemon,iteration);
+        if (strcmp(response,expected)) { result=7; goto done; }
+        if (json_output_length!=sizeof(original) || memcmp(json_output,original,sizeof(original))) {
+            result=8; goto done;
+        }
+    }
+    result=0;
+done:
+    if (owned_daemon>0) {
+        kill(owned_daemon, result ? SIGKILL : SIGTERM);
+        int status;
+        while (waitpid(owned_daemon,&status,0)<0 && errno==EINTR) {}
+        owned_daemon=0;
+    }
+    alarm(0);
+    return result;
+}
+"""
+
+
+class BrokerStartupOutput(unittest.TestCase):
+    def test_daemon_fork_releases_inherited_output_and_keeps_accepting(self):
+        # Keep the complete production daemon startup, accept/fork loop and peer
+        # read/send/exit path. Only semantic dispatch and reload are adapters.
+        source = (ROOT / "src/session_broker.s").read_text()
+        prefix = source[:source.index("# Request tree -> json_output envelope.")]
+        # Record only the real first fork's return PID for bounded cleanup. This
+        # test-only MOV preserves flags/registers and every production branch.
+        fork = "    mov $57,%eax\n    syscall\n"
+        self.assertEqual(prefix.count(fork), 2)
+        prefix = prefix.replace(fork, fork + "    mov %eax,test_daemon_pid(%rip)\n", 1)
+        suffix = source[source.index(".section .rodata"):]
+        with tempfile.TemporaryDirectory(prefix="ztty-broker-output-") as temp:
+            folder = Path(temp)
+            assembly = folder / "broker.s"
+            assembly.write_text(prefix + suffix)
+            adapter = folder / "adapter.c"
+            adapter.write_text(BROKER_OUTPUT_ADAPTER)
+            binary = folder / "broker-output"
+            subprocess.run(["cc", "-no-pie", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-Wl,-z,noexecstack", "-Wa,--fatal-warnings,-I" + str(ROOT / "include"),
+                            str(assembly), str(ROOT / "src/session_io.s"),
+                            str(ROOT / "src/mcp_json.s"), str(ROOT / "src/common.s"),
+                            str(adapter), "-o", str(binary)], check=True)
+            completed = subprocess.run([str(binary)], capture_output=True, timeout=10)
+            self.assertEqual(completed.returncode, 0, completed.stderr.decode(errors="replace"))
 
 
 if __name__ == "__main__":

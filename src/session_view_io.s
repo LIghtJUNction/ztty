@@ -12,6 +12,8 @@
 .weak frontend_fork_discard,x11_fork_discard,wayland_fork_discard
 .weak term_graphics_event,gfx_release_control
 .hidden __bss_start,_end
+.weak __watch_data_pages_begin,__watch_data_pages_end
+.hidden __watch_data_pages_begin,__watch_data_pages_end
 
 # Probe both ends before taking a mux input lease. A pipe is not an outer TTY.
 session_view_tty_probe:
@@ -301,7 +303,21 @@ session_view_watch_open:
     mov $4,%edx # MADV_DONTNEED: discard this child's private anonymous pages.
     mov $28,%eax
     syscall
-1:  test %r15,%r15
+1:  # Every owner has been released. The remaining leaf uses only registers,
+    # shared registry state and rodata, including its raw-syscall exit paths.
+    # Read both optional endpoints before discarding any DATA/GOT storage.
+    mov __watch_data_pages_begin@GOTPCREL(%rip),%rdi
+    mov __watch_data_pages_end@GOTPCREL(%rip),%rsi
+    test %rdi,%rdi
+    jz .Lwatch_data_ready
+    cmp %rdi,%rsi
+    jbe .Lwatch_data_ready
+    sub %rdi,%rsi
+    mov $4,%edx # MADV_DONTNEED drops this child's private file-mapping copies.
+    mov $28,%eax
+    syscall
+.Lwatch_data_ready:
+    test %r15,%r15
     jne .Lwatch_workspace
 1:  mov S_CHANGE(%rbx),%r14d
     mov $1,%eax

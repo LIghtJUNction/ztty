@@ -933,6 +933,7 @@ int session_workspace_refresh(void) {
     return test_paint_failure==1 && loaded()==1 ? -5 : 0;
 }
 int session_workspace_import(void) {return test_paint_failure==3 ? -5 : 0;}
+int frontend_rows_prefetch(void *surface) {(void)surface;return 0;}
 int frontend_paint_model(void *surface) {
     (void)surface;
     unsigned pane=loaded();

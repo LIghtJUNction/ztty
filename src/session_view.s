@@ -110,6 +110,7 @@ session_view_run:
     js .Lv_setup_error
     # Connect has copied the response's identity, URI and actor into owned state.
     call json_discard_scratch
+    call session_reply_discard_scratch
     call session_theme_update
     call session_view_signals_open
     test %eax,%eax
@@ -1187,8 +1188,12 @@ session_view_resize:
     .skip 336 # Complete state span lives in .bss.hot_extra.
 .Lv_read_buffer: .skip 65536
 .balign 8
-.Lv_close_deadline: .skip 8
-.Lv_wait_close: .skip 4
+    .skip 12 # Keep the ordinary BSS offsets after the relocated close controls.
+.pushsection .data,"aw",@progbits
+.balign 8
+.Lv_close_deadline: .quad 0
+.Lv_wait_close: .long 0
+.popsection
 .section .note.GNU-stack,"",@progbits
 
 .section .bss.hot_extra,"aw",@nobits

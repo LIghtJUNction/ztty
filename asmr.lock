@@ -17,9 +17,9 @@ dl = "https://github.com/asmrsh/xkb-lite/releases/download/v0.1.4/xkb-lite-0.1.4
 cksum = "e661f0fed132d567a55a58c72948f7a3f6d352947ce6eebbddce928ad20efdb3"
 
 [pkg.sfnt]
-version = "0.1.4"
-dl = "https://github.com/asmrsh/sfnt/releases/download/v0.1.4/sfnt-0.1.4.tar.gz"
-cksum = "0c621865042c1c668cfb51b5df9f1daec4009d3d8ac2bc70cbc23e2209bbb20b"
+version = "0.1.5"
+dl = "https://github.com/asmrsh/sfnt/releases/download/v0.1.5/sfnt-0.1.5.tar.gz"
+cksum = "b66528b8c6a9037a45914bf5fc00eb88b355f6a598d99d3c1602286b71cc0b4c"
 
 [pkg.sfnt.deps]
 imagecodecs = "0.1.0"

@@ -8,6 +8,7 @@ Synthetic fonts are generated in a temporary directory, never committed.
 
 import ctypes as C
 import ctypes.util
+import os
 import pathlib
 import random
 import subprocess
@@ -16,6 +17,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+DEPS = ROOT / pathlib.Path(os.environ.get("ZTTY_DEPS_DIR") or ".asmr")
 sys.path.insert(0, str(ROOT / "tools"))
 from asm_font_fixtures import resolve_font
 
@@ -155,9 +157,9 @@ test_shape_build_masks:
 """)
         output = cls.directory / "layout.so"
         subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic",
-                        "-Wa,-I" + str(ROOT / "include"), "-Wa,-I" + str(ROOT / ".asmr/include"), "-x", "assembler", str(bridge),
+                        "-Wa,-I" + str(ROOT / "include"), "-Wa,-I" + str(DEPS / "include"), "-x", "assembler", str(bridge),
                         *(str(ROOT/"src" / (name + ".s")) for name in names),
-                        "-x", "none", str(ROOT / ".asmr/lib/libsfnt.a"), str(ROOT / ".asmr/lib/libunicode.a"), str(ROOT / ".asmr/lib/libimagecodecs.a"), "-x", "c", str(cls.directory / "adapter.c"), "-o", str(output)],
+                        "-x", "none", str(DEPS / "lib/libsfnt.a"), str(DEPS / "lib/libunicode.a"), str(DEPS / "lib/libimagecodecs.a"), "-x", "c", str(cls.directory / "adapter.c"), "-o", str(output)],
                        cwd=ROOT, check=True)
         cls.lib = C.CDLL(str(output))
         cls.lib.font_open.argtypes = [C.c_char_p, C.c_uint]
