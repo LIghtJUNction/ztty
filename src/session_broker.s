@@ -1221,3 +1221,22 @@ session_held_lock: .skip 8
 .Lsb_peers: .skip 192*4
 .Lsb_request_bytes: .skip JSON_LIMIT
 .section .note.GNU-stack,"",@progbits
+
+.section .text
+.globl session_broker_discard_request
+.hidden session_broker_discard_request
+# Worker parent only, after create arguments are consumed and the child has
+# forked. The broker retains its own private request copy. Preserve both
+# partial boundary pages, which may contain independent control state.
+session_broker_discard_request:
+    lea .Lsb_request_bytes+4095(%rip),%rdi
+    and $-4096,%rdi
+    lea .Lsb_request_bytes+JSON_LIMIT(%rip),%rsi
+    and $-4096,%rsi
+    sub %rdi,%rsi
+    jbe 1f
+    mov $4,%edx # MADV_DONTNEED; failure only misses a memory saving.
+    mov $28,%eax
+    syscall
+1:  xor %eax,%eax
+    ret

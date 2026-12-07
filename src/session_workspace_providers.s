@@ -21,6 +21,7 @@ session_workspace_providers:
     ret
 
 # records128 {id:u64,name[96]@8,flags:u32@104}; flags attached1/read-only2/live4.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 session_workspace_session_list:
     push %rbx
     push %r12
@@ -193,6 +194,7 @@ session_workspace_search_scroll:
     xor %eax,%eax
 2:  pop %rbx
     ret
+.popsection # remaining optional function placement
 .section .rodata
 .Lwp_focus_request: .asciz "{\"op\":\"__workspace-focus\",\"session\":"
 .section .note.GNU-stack,"",@progbits

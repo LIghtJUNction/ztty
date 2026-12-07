@@ -865,7 +865,7 @@ window_title: .quad default_title
 .globl process_env,process_argc,process_argv,child_argv,display_name,authority_name,read_buffer
     .skip 104 # Complete state span lives in .bss.hot_extra.
 authority_buffer: .skip 4096
-read_buffer: .skip 65536
+    .skip 65536 # read_buffer shares the post-fork child_env reservation.
 .section .note.GNU-stack,"",@progbits
 
 .section .bss.hot_extra,"aw",@nobits

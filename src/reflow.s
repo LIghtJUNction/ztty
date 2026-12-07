@@ -27,9 +27,35 @@ term_screen_wraps: .skip 1024
 
 term_reflow_reset:
     leaq term_screen_wraps(%rip), %rdi
+    # The table is 16-byte aligned. Four independent reductions inspect its
+    # complete 1024 bytes without privately writing an already empty page.
+    pxor %xmm0, %xmm0
+    pxor %xmm1, %xmm1
+    pxor %xmm2, %xmm2
+    pxor %xmm3, %xmm3
+    movl $16, %ecx
+.Lreflow_reset_scan:
+    por 0(%rdi), %xmm0
+    por 16(%rdi), %xmm1
+    por 32(%rdi), %xmm2
+    por 48(%rdi), %xmm3
+    addq $64, %rdi
+    decl %ecx
+    jnz .Lreflow_reset_scan
+    por %xmm1, %xmm0
+    por %xmm3, %xmm2
+    por %xmm2, %xmm0
+    pxor %xmm1, %xmm1
+    pcmpeqb %xmm1, %xmm0
+    pmovmskb %xmm0, %eax
+    cmpl $65535, %eax
+    je .Lreflow_reset_done
+    leaq term_screen_wraps(%rip), %rdi
     movl $128, %ecx
     xorl %eax, %eax
     rep stosq
+.Lreflow_reset_done:
+    xorl %eax, %eax
     ret
 
 term_row_wrap_pointer:
@@ -110,6 +136,8 @@ term_set_row_wrap:
     jbe .Lset_wrap_store
     xorl %ebx, %ebx
 .Lset_wrap_store:
+    cmpw %bx, (%rax)
+    je .Lset_wrap_done
     movw %bx, (%rax)
 .Lset_wrap_done:
     popq %rbx
@@ -1904,6 +1932,7 @@ term_command_buffer: .skip 256
 .section .text
 # id,kind(0input/1output),buffer,capacity,flags[truncated u32,complete u32].
 # Returns bytes or-ENOENT; text is read from retained cells, never a VT replay.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 term_command_text:
     testq %r8, %r8
     jz .Lcommand_invalid
@@ -2124,3 +2153,4 @@ term_command_text:
 .Lcommand_invalid:
     movq $-22, %rax
     ret
+.popsection # remaining optional function placement

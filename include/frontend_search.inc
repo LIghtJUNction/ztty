@@ -5,6 +5,7 @@
 
 # Normalize UTF-8 by Unicode character lowercase, retaining exact mode. The
 # maximum expansion of this pinned table fits 3x the input byte count.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lu_normalize: # ptr,len,out,capacity -> length or negative
     push %rbx
     push %r12
@@ -370,6 +371,7 @@ frontend_search_set: # ptr,len,case0fold/1exact; testable UI action API
     jmp 1b
 9:  ret
 
+.popsection # remaining optional function placement
 frontend_search_prepare:
     push %rbx
     # Inactive search has no valid bitmap. Leave its unused capacity untouched.

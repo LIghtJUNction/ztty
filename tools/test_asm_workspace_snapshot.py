@@ -485,18 +485,17 @@ class Snapshots(unittest.TestCase):
         libc.mincore.argtypes = [C.c_void_p, C.c_size_t, C.c_void_p]
         page = os.sysconf("SC_PAGE_SIZE")
         self.assertEqual(page, 4096)
-        ranges, guards = [], []
-        for begin, end in self.json_scratch_ranges():
+        ranges = []
+        arenas = self.json_scratch_ranges()
+        self.assertEqual(arenas[0][1], arenas[1][0],
+                         "tree/text and output are adjacent complete arenas")
+        for begin, end in arenas:
             first, last = (begin + page - 1) & -page, end & -page
+            self.assertEqual(first, begin, "the first scratch page must be wholly owned")
+            self.assertEqual(last, end, "the final scratch page must be wholly owned")
             self.assertLess(first, last)
             C.memset(first, 0xA5, last - first)
             ranges.append((first, last))
-            for at, size in ((begin, min(16, first - begin)),
-                             (last, min(16, end - last))):
-                if size:
-                    value = bytes(range(0x61, 0x61 + size))
-                    C.memmove(at, value, size)
-                    guards.append((at, value))
         self.output_length.value, self.output_error.value = 123, -75
         for _ in range(2):
             self.assertEqual(self.lib.json_discard_scratch(), 0)
@@ -504,8 +503,6 @@ class Snapshots(unittest.TestCase):
                 present = (C.c_ubyte * ((last - first) // page))()
                 self.assertEqual(libc.mincore(first, last - first, present), 0)
                 self.assertFalse(any(bit & 1 for bit in present))
-            for at, value in guards:
-                self.assertEqual(C.string_at(at, len(value)), value)
             self.assertEqual((self.output_length.value, self.output_error.value),
                              (123, -75))
             self.assertEqual(bytes(self.staged), stage)
@@ -526,8 +523,11 @@ class Snapshots(unittest.TestCase):
         page = 4096
         for locked_index in (0, 1):
             with self.subTest(locked_range=locked_index):
-                starts = [((begin + page - 1) & -page)
-                          for begin, _ in self.json_scratch_ranges()]
+                ranges = self.json_scratch_ranges()
+                for begin, end in ranges:
+                    self.assertEqual(begin % page, 0)
+                    self.assertEqual(end % page, 0)
+                starts = [begin for begin, _ in ranges]
                 for start in starts:
                     C.memset(start, 0x6D, page)
                 locked = starts[locked_index]
@@ -544,6 +544,37 @@ class Snapshots(unittest.TestCase):
                     self.assertEqual(libc.munlock(locked, page), 0)
                 self.assertEqual(self.validate(expected), 0)
                 self.assert_stage(expected)
+
+
+    def test_13_json_number_borrow_and_source_survive_explicit_release(self):
+        raw = b"[18446744073709551616,-12.5e+2]"
+        source = C.create_string_buffer(raw)
+        source_begin = C.addressof(source)
+        emit = self.lib.json_emit
+        emit.argtypes, emit.restype = [C.c_void_p], None
+        for _ in range(2):
+            tree = self.lib.json_parse(source, len(raw))
+            self.assertTrue(tree)
+            node = C.c_void_p.from_address(tree + 24).value
+            for number in (b"18446744073709551616", b"-12.5e+2"):
+                self.assertTrue(node)
+                data = C.c_void_p.from_address(node + 8).value
+                length = C.c_uint32.from_address(node + 4).value
+                self.assertEqual(length, len(number))
+                self.assertGreaterEqual(data, source_begin)
+                self.assertLessEqual(data + length, source_begin + len(raw))
+                self.assertEqual(C.string_at(data, length), number)
+                node = C.c_void_p.from_address(node + 32).value
+            self.assertFalse(node)
+            self.lib.json_begin()
+            emit(tree)
+            self.assertEqual(self.output_error.value, 0)
+            self.assertEqual(bytes(self.output[:self.output_length.value]), raw)
+            # Every tree/output borrower above is finished. The caller's input
+            # remains independent; using old nodes after release is forbidden.
+            self.assertEqual(self.lib.json_discard_scratch(), 0)
+            self.assertEqual(source.raw, raw + b"\0")
+
 
 
 # Keep the real handoff reader, forest, context copy and close loop together.

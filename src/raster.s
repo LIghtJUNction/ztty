@@ -1,6 +1,7 @@
 # Shared font selection, cluster painting, and framebuffer composition.
 .include "sfnt/font.inc"
 .include "raster.inc"
+.include "frontend_rows.inc"
 .section .text
 .globl frontend_font_config,frontend_init,frontend_paint,frontend_paint_model,frontend_resolve
 .globl frontend_resolve_text
@@ -474,7 +475,8 @@ frontend_resolve_text:
 1003:
     mov 4(%r13),%edx
     jmp 9f
-1:  mov frontend_font_face(%rip),%rdi
+1:  FRONTEND_ROWS_MISS
+    mov frontend_font_face(%rip),%rdi
     cmpl $0,.Lr_plain(%rip)
     je 101f
     cmpq $0,F_CBDT(%rdi)
@@ -529,6 +531,7 @@ frontend_resolve_text:
     lea .Lr_fallbacks(%rip),%rdi
     mov %r14,(%rdi,%rdx,8)
     incl .Lr_fallback_count(%rip)
+    FRONTEND_ROWS_FONT_CHANGED
     test %eax,%eax
     jnz 7f
 4:  cmpl $62,.Lr_fallback_count(%rip)
@@ -569,6 +572,7 @@ frontend_resolve_text:
     lea .Lr_fallbacks(%rip),%rdi
     mov %r14,(%rdi,%rdx,8)
     incl .Lr_fallback_count(%rip)
+    FRONTEND_ROWS_FONT_CHANGED
     jmp 7f
 6:  xor %eax,%eax
     mov frontend_font_face(%rip),%r14
@@ -630,6 +634,7 @@ frontend_resolve_text:
     jle 9f
     test %ecx,%ecx
     jle 9f
+    FRONTEND_ROWS_RECT
     mov R_STRIDE(%r9),%r10d
     imul %r10d,%esi
     lea (%rsi,%rdi,4),%rdi
@@ -744,6 +749,7 @@ frontend_resolve_text:
     mov %esi,4(%rsp)
     mov %edx,8(%rsp)
     movl $0,12(%rsp)
+    FRONTEND_ROWS_BITMAP %esi,%edx,8(%rbx),12(%rbx),%r12
     mov (%rbx),%r13
     xor %r14d,%r14d
 1:  cmp 12(%rbx),%r14d
@@ -933,7 +939,10 @@ frontend_resolve_text:
     mov .Lr_draw_fg(%rip),%r8d
     call frontend_raster_color
     test %rax,%rax
-    js 1b
+    jns .Lrows_fallback_raster_ok
+    FRONTEND_ROWS_ERROR
+    jmp 1b
+.Lrows_fallback_raster_ok:
     mov %rax,%rdi
     mov 28(%rax),%eax
     imul frontend_font_pixels(%rip),%eax
@@ -1002,6 +1011,8 @@ frontend_paint_model:
     push %r15
     mov %rdi,.Lr_surface(%rip)
     mov %rdi,%r15
+    call frontend_rows_begin
+    mov %r15,%rdi
     mov frontend_search_prepare@GOTPCREL(%rip),%rax
     test %rax,%rax
     jz 100f
@@ -1139,9 +1150,11 @@ frontend_paint_model:
     call gfx_paint
     movl $1,.Lr_phase(%rip)
     jmp .Lr_rows
-7:  mov %r15,%rdi
+7:  call frontend_rows_end
+    mov %r15,%rdi
     xor %esi,%esi
     call gfx_paint
+    call frontend_rows_cursor
     cmpl $0,frontend_paint_active(%rip)
     je 91f
     cmpl $0,frontend_blink_visible(%rip)
@@ -1203,7 +1216,8 @@ frontend_paint_model:
     and $0x1ff,%eax
     mov %eax,.Lr_draw_attr(%rip)
     call .Lr_cluster
-9:  mov frontend_ui_mode@GOTPCREL(%rip),%rax
+9:  call frontend_rows_end
+    mov frontend_ui_mode@GOTPCREL(%rip),%rax
     test %rax,%rax
     jz 90f
     cmpl $0,(%rax)
@@ -1297,7 +1311,11 @@ frontend_paint_active: .long 1
 # Configuration parsing retains only family/pixel values before returning.
 # It cannot overlap shaping; keep the old reservation to preserve other offsets.
 .set .Lr_config_copy,.Lrs_uncached
-.skip 4112
+.pushsection .data.hot_zero,"aw",@progbits
+.balign 16
+FRONTEND_ROWS_STORAGE
+.popsection
+.skip 4112 # Preserve the entire old, now unreferenced reservation.
 .Lr_family: .skip 256
 .Lr_points: .skip 4
 .Lr_catalog_ready: .skip 4
@@ -1394,3 +1412,5 @@ frontend_trim_scratch:
     syscall
 1:  xor %eax,%eax
     ret
+
+FRONTEND_ROWS_IMPLEMENTATION

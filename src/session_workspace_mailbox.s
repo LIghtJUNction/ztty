@@ -94,6 +94,7 @@ session_workspace_mailbox_close:
 2:  ret
 
 # Canonical URI, numeric ID or unambiguous short name -> slot/NULL.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 session_workspace_resolve:
     push %rbx
     push %r12
@@ -414,6 +415,7 @@ session_workspace_broker_request:
 
 # Frontend consumes one bounded request at a time. It never acquires WM_LOCK,
 # which belongs to the waiting client; all worker mutations use their own lock.
+.popsection # remaining optional function placement
 session_workspace_mailbox_poll:
     push %rbx
     push %r12
@@ -643,6 +645,7 @@ session_workspace_mailbox_poll:
     pop %rbx
     ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 session_workspace_layout_mode:
     push %rbx
     mov %rdi,%rbx
@@ -669,6 +672,7 @@ session_workspace_layout_mode:
 3:  mov $3,%eax
 4:  pop %rbx
     ret
+.popsection # remaining optional function placement
 .section .rodata
 .Lwm_name: .asciz "ztty-workspace-v1"
 .Lwm_wait_time: .quad 0,100000000

@@ -7,6 +7,7 @@
 .global clipboard_response,clipboard_validate_utf8
 .weak term_clipboard_request
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 clipboard_osc_begin:
     lea cp_state(%rip),%rdi
     mov $cp_state_end-cp_state,%ecx
@@ -281,6 +282,7 @@ clipboard_osc_end:
     ret
 
 # A complete UTF8 string with no NUL. Empty is valid. No other policy implied.
+.popsection # remaining optional function placement
 clipboard_validate_utf8:
     push %rbx
     push %r12
@@ -309,6 +311,7 @@ clipboard_validate_utf8:
 
 # edi=ASCII selector,rsi=raw UTF8,rdx=length,ecx=BEL. One bounded queue write
 # keeps the encoded response atomic with respect to ordinary user input.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 clipboard_response:
     push %rbx
     push %r12
@@ -399,6 +402,7 @@ cp_encode24: # eax 24 bits, r14 alphabet, r15 destination
     add $4,%r15
     ret
 
+.popsection # remaining optional function placement
 .section .rodata
 cp_prefix_text: .ascii "52;"
 cp_alphabet: .ascii "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"

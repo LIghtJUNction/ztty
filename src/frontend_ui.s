@@ -97,6 +97,7 @@ frontend_ui_status: # bounded NUL message; copied, never kept as external ptr
     pop %rbx
     ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lu_reset_query:
     movl $0,.Lu_query_len(%rip)
     movb $0,.Lu_query(%rip)
@@ -105,6 +106,7 @@ frontend_ui_status: # bounded NUL message; copied, never kept as external ptr
     call frontend_input_reset
     ret
 
+.popsection # remaining optional function placement
 frontend_ui_close:
     push %rbx
     movl $0,frontend_ui_mode(%rip)
@@ -209,6 +211,7 @@ frontend_local_action:
 
 # Every query word must occur in the item label (ASCII-insensitive). UTF-8
 # bytes above ASCII compare exactly; history search uses Unicode lowercase.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lu_matches: # rdi NUL label -> bool
     push %rbx
     push %r12
@@ -410,6 +413,7 @@ frontend_local_action:
     call .Lu_items_build
     jmp .Lu_dirty
 
+.popsection # remaining optional function placement
 frontend_ui_text: # UTF-8 commit -> bool consumed; no child input when active
     push %rbx
     push %r12
@@ -638,6 +642,7 @@ frontend_ui_key:
     xor %eax,%eax
     ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lu_move:
     cmpl $1,frontend_ui_mode(%rip)
     jne 2f
@@ -764,6 +769,7 @@ frontend_ui_key:
     pop %rbx
     ret
 
+.popsection # remaining optional function placement
 .include "frontend_search.inc"
 .include "frontend_ui_services.inc"
 .include "frontend_ui_menu.inc"
@@ -854,3 +860,16 @@ frontend_ui_ime_rect:
     ret
 9:  xor %eax,%eax
     ret
+
+.section .text
+.globl frontend_ui_rows_clear
+.hidden frontend_ui_rows_clear
+# A status notification is drawable even while no modal UI is active.
+frontend_ui_rows_clear:
+    xor %eax,%eax
+    cmpl $0,frontend_ui_mode(%rip)
+    jne 1f
+    cmpl $0,.Lu_status_len(%rip)
+    jne 1f
+    inc %eax
+1:  ret

@@ -5,6 +5,7 @@
 # Move one complete glyph record from edi to esi without losing any metadata.
 # Moved ranges share their minimum source cluster, keeping caret/copy mapping
 # coherent when a displayed vowel precedes its logically earlier base.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 sh_move_record:
     cmpl %esi,%edi
     je .Lsmove_done
@@ -60,6 +61,7 @@ sh_move_record:
 
 # Thai/Lao SARA AM is a display decomposition: NIKHAHIT, then SARA AA.
 # The new above-base component precedes intervening above vowels/tone marks.
+.popsection # remaining optional function placement
 sh_thai_preprocess:
     pushq %rbx
     pushq %rbp

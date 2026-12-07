@@ -5,6 +5,7 @@
 .include "session_view.inc"
 .include "session_workspace.inc"
 .include "actions.inc"
+.include "ui.inc"
 .section .text
 .globl session_workspace_init,session_workspace_save,session_workspace_load
 .globl session_workspace_switch,session_workspace_import,session_workspace_store_frame
@@ -1203,3 +1204,64 @@ session_workspace_action_result: .quad 0
 # The preserved internal alignment is checked in the assembled layout proof.
 .popsection
 .section .note.GNU-stack,"",@progbits
+
+.section .text
+.globl session_workspace_rows_context
+.hidden session_workspace_rows_context
+.weak frontend_ui_rows_clear
+# rdi=128-byte private certificate, rsi=actual model surface -> 1 if a single
+# plain full-root pane owns it. No mutation, allocation or cache-FD identity.
+session_workspace_rows_context:
+    cmpl $1,session_workspace_model+W_ENABLED(%rip)
+    jne .Lws_rows_no
+    cmpl $1,session_workspace_model+W_COUNT(%rip)
+    jne .Lws_rows_no
+    cmpl $1,session_workspace_model+W_TABCOUNT(%rip)
+    jne .Lws_rows_no
+    cmpl $1,session_view_state+V_VALID(%rip)
+    jne .Lws_rows_no
+    mov session_workspace_model+W_LOADED(%rip),%eax
+    cmp session_workspace_model+W_FOCUS(%rip),%eax
+    jne .Lws_rows_no
+    cmp $WORKSPACE_PANES,%eax
+    jae .Lws_rows_no
+    mov %eax,28(%rdi)
+    imul $P_SIZE,%eax,%eax
+    lea session_workspace_panes(%rip),%rdx
+    add %rax,%rdx
+    cmpl $1,P_USED(%rdx)
+    jne .Lws_rows_no
+    cmpl $1,P_VISIBLE(%rdx)
+    jne .Lws_rows_no
+    cmpq $0,P_X(%rdx)
+    jne .Lws_rows_no
+    mov P_WIDTH(%rdx),%rax
+    cmp 8(%rsi),%rax
+    jne .Lws_rows_no
+    mov session_view_state+V_ID(%rip),%rax
+    mov %rax,0(%rdi)
+    mov session_view_state+V_ATTACHMENT(%rip),%rax
+    mov %rax,8(%rdi)
+    mov P_OWNER_EPOCH(%rdx),%rax
+    mov %rax,16(%rdi)
+    # Both scenes must be empty, including pending transfers/virtual images.
+    mov gfx_scenes+0(%rip),%rax
+    or gfx_scenes+8(%rip),%rax
+    or gfx_scenes+16(%rip),%rax
+    or gfx_scenes+24(%rip),%rax
+    or gfx_scenes+544+0(%rip),%rax
+    or gfx_scenes+544+8(%rip),%rax
+    or gfx_scenes+544+16(%rip),%rax
+    or gfx_scenes+544+24(%rip),%rax
+    or graphics_next_deadline(%rip),%rax
+    jnz .Lws_rows_no
+    cmpl $0,gfx_virtual_seen(%rip)
+    jne .Lws_rows_no
+    # ZUI state is an independent overlay even when modal UI is inactive.
+    cmpl $0,term_ui_state+UI_PRESENT(%rip)
+    jne .Lws_rows_no
+    mov $1,%eax
+    ret
+.Lws_rows_no:
+    xor %eax,%eax
+    ret

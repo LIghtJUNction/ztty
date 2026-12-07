@@ -1645,5 +1645,142 @@ class Model(unittest.TestCase):
         self.assertEqual((self.primary_storage_state(), self.screen_residency(),
                           self.val("term_lazy_screen"), self.val("term_lazy_colors", C.c_ulonglong)), before)
 
+    def test_wrap_reset_and_clamped_word_updates_cover_both_planes(self):
+        wraps = (C.c_uint16 * 512).in_dll(self.lib, "term_screen_wraps")
+        self.lib.term_set_row_wrap.argtypes = [C.c_uint, C.c_uint]
+        for cols in (1, 80, 512):
+            self.assertEqual(self.lib.term_init(cols, 256), 0)
+            for i in range(512):
+                wraps[i] = (i * 129 + 1) & 65535
+            # Only the complete 1024-byte table belongs to reset. Preserve the
+            # immediately following reflow scratch while checking the boundary.
+            end = C.addressof(wraps) + 1024
+            outside = C.string_at(end, 16)
+            canary = bytes(range(201, 217))
+            try:
+                C.memmove(end, canary, len(canary))
+                self.lib.term_reflow_reset()
+                self.assertEqual(bytes(wraps), bytes(1024))
+                self.assertEqual(C.string_at(end, len(canary)), canary)
+            finally:
+                C.memmove(end, outside, len(outside))
+            for side in (0, 1):
+                self.feed("\33[?47h" if side else "\33[?47l")
+                for row in (0, 255):
+                    for width in (0, cols, cols, 0, cols + 1, 0xffffffff):
+                        expected = list(wraps)
+                        expected[side * 256 + row] = width if width <= cols else 0
+                        self.lib.term_set_row_wrap(row, width)
+                        self.assertEqual(list(wraps), expected)
+                before = bytes(wraps)
+                for row in (256, 0xffffffff):
+                    self.lib.term_set_row_wrap(row, cols)
+                    self.assertEqual(bytes(wraps), before)
+
+    def test_wrap_import_full_range_zero_transition_and_failed_atomicity(self):
+        self.assertEqual(self.lib.term_init(80, 24), 0)
+        self.feed("retained model\r\nsecond line")
+        wraps = (C.c_uint16 * 512).in_dll(self.lib, "term_screen_wraps")
+        expected = struct.pack("<512H", *(random.Random(8191 + i).randrange(81)
+                                          for i in range(512)))
+        C.memmove(C.addressof(wraps), expected, len(expected))
+        snapshot = self.export_snapshot()
+        self.assertEqual(snapshot.count(expected), 1)
+        position = snapshot.index(expected)
+        self.lib.term_reflow_reset()
+        self.assertEqual(self.import_snapshot(snapshot), 0)
+        self.assertEqual(bytes(wraps), expected)
+        self.assertEqual(self.export_snapshot(), snapshot)
+        bad = bytearray(snapshot)
+        struct.pack_into("<H", bad, position, 81)
+        self.assertLess(self.import_snapshot(self.snapshot_rehash(bad)), 0)
+        self.assertEqual(self.export_snapshot(), snapshot)
+        self.setval("checkpoint_import_fail", 1)
+        try:
+            self.assertLess(self.import_snapshot(snapshot), 0)
+        finally:
+            self.setval("checkpoint_import_fail", 0)
+        self.assertEqual(self.export_snapshot(), snapshot)
+        frame = self.export_snapshot(True)
+        self.lib.term_reflow_reset()
+        self.assertEqual(self.import_snapshot(frame, True), 0)
+        self.assertTrue(any(wraps))
+        self.lib.term_reflow_reset()
+        zero = self.export_snapshot(True)
+        wraps[0] = wraps[511] = 80
+        self.assertEqual(self.import_snapshot(zero, True), 0)
+        self.assertEqual(bytes(wraps), bytes(1024))
+        before = self.export_snapshot()
+        self.assertLess(self.import_snapshot(zero[:-1], True), 0)
+        self.assertEqual(self.export_snapshot(), before)
+
+    def test_plain_wrap_lifecycle_does_not_privately_write_zero_page(self):
+        page = os.sysconf("SC_PAGE_SIZE")
+        if page != 4096:
+            self.skipTest("page ownership fixture uses Linux x86-64 4 KiB pages")
+        try:
+            pagemap = open("/proc/self/pagemap", "rb", buffering=0)
+        except (FileNotFoundError, PermissionError) as error:
+            self.skipTest(f"page ownership counters unavailable: {error}")
+        self.addCleanup(pagemap.close)
+        with tempfile.TemporaryDirectory(prefix="ztty-wrap-owned-") as temporary:
+            work = pathlib.Path(temporary)
+            adapter = work / "adapter.c"
+            adapter.write_text(ADAPTER)
+            objects = []
+            for name in ("terminal", "text_protocol", "grapheme", "reflow", "checkpoint"):
+                obj = work / (name + ".o")
+                subprocess.run(["as", "--fatal-warnings", "-I" + str(ROOT / "include"),
+                                str(ROOT / "src" / (name + ".s")), "-o", str(obj)], check=True)
+                objects.append(str(obj))
+            # Isolate the unchanged real reflow BSS input only in this test.
+            # Production placement and capacities are deliberately untouched.
+            linker = work / "wrap-page.ld"
+            linker.write_text("SECTIONS { .wrap_probe ALIGN(4096) (NOLOAD) : { "
+                              "*reflow.o(.bss) . = ALIGN(4096); } } INSERT BEFORE .bss;\n")
+            library = work / "model.so"
+            subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic", "-Wl,-z,noexecstack",
+                            "-Wl,-T," + str(linker), *objects, str(adapter),
+                            "-o", str(library)], check=True)
+            fresh = C.CDLL(str(library))
+            wraps = (C.c_uint16 * 512).in_dll(fresh, "term_screen_wraps")
+            address = C.addressof(wraps)
+            self.assertEqual(address % page, 0)
+            fresh.term_feed.argtypes = [C.c_void_p, C.c_size_t]
+            fresh.term_frame_import.argtypes = [C.c_int]
+            fresh.term_frame_import.restype = C.c_long
+
+            def exclusive():
+                raw = os.pread(pagemap.fileno(), 8, address // page * 8)
+                self.assertEqual(len(raw), 8)
+                return bool(struct.unpack("<Q", raw)[0] & (1 << 56))
+
+            self.assertFalse(exclusive())
+            self.assertEqual(fresh.term_init(80, 24), 0)
+            self.assertFalse(exclusive())
+            payload = b"\33[2J\33[Hplain line\r\nsecond line\r\n"
+            for _ in range(3):
+                fresh.term_feed(payload, len(payload))
+                self.assertEqual(bytes(wraps), bytes(1024))
+                self.assertFalse(exclusive())
+            self.assertEqual(self.lib.term_init(80, 24), 0)
+            self.feed(payload)
+            frame = self.export_snapshot(True)
+            for _ in range(3):
+                with tempfile.TemporaryFile() as file:
+                    file.write(frame); file.flush(); file.seek(0)
+                    self.assertEqual(fresh.term_frame_import(file.fileno()), 0)
+                self.assertEqual(bytes(wraps), bytes(1024))
+                self.assertFalse(exclusive())
+            fresh.term_reset()
+            self.assertFalse(exclusive())
+            fresh.term_feed(b"X" * 81, 81)
+            self.assertTrue(any(wraps))
+            self.assertTrue(exclusive())
+            fresh.term_reflow_reset()
+            self.assertEqual(bytes(wraps), bytes(1024))
+            # This is store avoidance, never runtime reclamation of a used page.
+            self.assertTrue(exclusive())
+
 if __name__ == "__main__":
     unittest.main()

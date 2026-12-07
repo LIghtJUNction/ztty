@@ -22,6 +22,7 @@ frontend_scene_invalidate:
     movl $0,.Lz_valid(%rip)
     jmp frontend_scene_blur
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lz_index: # node -> index
     mov %rdi,%rax
     sub .Lz_scene(%rip),%rax
@@ -284,6 +285,7 @@ frontend_scene_invalidate:
     pop %rbx
     ret
 
+.popsection # remaining optional function placement
 frontend_scene_paint:
     push %rbx
     push %r12
@@ -548,6 +550,7 @@ frontend_scene_paint:
     pop %r12
     pop %rbx
     ret
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lz_node_text_call:
     lea .Lz_sub(%rip),%rdi
     mov UI_NODE_TEXT(%r13),%rsi
@@ -643,6 +646,7 @@ frontend_scene_paint:
     pop %rbx
     ret
 
+.popsection # remaining optional function placement
 .Lz_current: # bool; no stale hit can activate after update, control or resize
     cmpl $0,.Lz_valid(%rip)
     je 8f
@@ -674,6 +678,7 @@ frontend_scene_paint:
 7:  pop %rbx
 8:  xor %eax,%eax
     ret
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lz_contains: # rect,rsi x,edx y ->bool; positive pixel sizes
     cmp (%rdi),%esi
     jl 8f
@@ -739,6 +744,7 @@ frontend_scene_paint:
 .Lz_dirty:
     jmp frontend_ui_invalidate
 
+.popsection # remaining optional function placement
 frontend_scene_pointer:
     push %rbx
     push %r12

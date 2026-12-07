@@ -1475,6 +1475,7 @@ term_cap_tn: .ascii "787465726d2d323536636f6c6f72"
 term_cap_co: .ascii "323536"
 
 .section .text
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 term_string_begin:
     movl %edi, term_string_kind(%rip)
     movl $0, term_string_len(%rip)
@@ -1682,6 +1683,7 @@ term_xtgettcap:
     ret
 
 # Chronological shell record accessor; IDs are never inferred from output.
+.popsection # remaining optional function placement
 term_shell_record:
     cmpl term_shell_count(%rip), %edi
     jae .Lshell_record_none
@@ -1896,6 +1898,7 @@ term_shell_position:
 # kind0 Kitty,kind1 Sixel. Decoder bounds geometry; this path is independently
 # capped at65536 rows to bound work even if called by a malformed host request.
 .global term_image_advance
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 term_image_advance:
     pushq %rbx
     pushq %r12
@@ -1980,3 +1983,4 @@ term_image_advance:
     popq %r12
     popq %rbx
     ret
+.popsection # remaining optional function placement

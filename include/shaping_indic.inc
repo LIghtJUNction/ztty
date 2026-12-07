@@ -102,6 +102,7 @@ sh_indic_bound_run:
     cmpl $12,%ecx
     jbe .Lsi_config
     ret
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lsi_config_found:
     movl %ecx,sh_indic_active(%rip)
     movl 8(%rdx),%eax
@@ -165,6 +166,7 @@ sh_indic_bound_run:
     ret
 
 # Return a preferred modern OpenType tag in big-endian comparison order.
+.popsection # remaining optional function placement
 sh_modern_script:
     movl sh_run_script(%rip),%eax
     leaq sh_indic_configs(%rip),%rdx
@@ -184,6 +186,7 @@ sh_modern_script:
     bswap %eax
     ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 sh_indic_feature_mask:
     cmpl $11,sh_indic_active(%rip)
     jae sh_seasia_feature_mask
@@ -227,6 +230,7 @@ sh_indic_feature_mask:
     je .Lsh_feature_all
     jmp .Lsh_feature_no
 
+.popsection # remaining optional function placement
 sh_indic_stage_hook:
     cmpl $0,sh_indic_active(%rip)
     je .Lsi_hook_done
@@ -242,6 +246,7 @@ sh_indic_stage_hook:
     ret
 
 # Locate one feature in the selected script's default language.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 sh_indic_find_feature:
     pushq %rbx
     pushq %rbp
@@ -765,6 +770,7 @@ sh_indic_final:
     ret
 
 # Tag actual substitutions for reph/pref final reordering.
+.popsection # remaining optional function placement
 sh_indic_note:
     orl $SH_CHANGED,60(%rdi)
     cmpl $0,sh_indic_active(%rip)

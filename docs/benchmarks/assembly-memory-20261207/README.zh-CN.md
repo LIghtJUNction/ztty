@@ -86,3 +86,5 @@ python3 tools/benchmark_asm_gui.py \
 ```
 
 本目录只保存文本报告；ELF、字体、截图、第三方工具与临时实验产物不进入 Git。没有修改系统安装的 `/usr/bin/ztty`。
+
+后续经过完整原生门禁的 [stage16 布局与生命周期检查点](stage16.zh-CN.md) 将三场景中位数降至 565 / 1881 / 933 KiB。ASCII 与首次新字形延迟仍有未完成项，详见该报告。

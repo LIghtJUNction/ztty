@@ -58,6 +58,7 @@ session_workspace_display_key:
 
 # Add a live session as tab/right/down without starting or replaying its child.
 # rdi=slot,esi=view flags,edx=layout. The current focus is the target leaf.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 session_workspace_add_slot:
     push %rbx
     push %r12
@@ -320,6 +321,7 @@ session_workspace_add_slot:
     ret
 
 # mode0 explicit close,1 detach,2 retired/transferred,3 transfer,4 child EOF.
+.popsection # remaining optional function placement
 session_workspace_drop:
     push %rbx
     push %r12
@@ -426,6 +428,7 @@ session_workspace_drop:
 
 # Create a related local/SSH shell, using literal argv and the current source
 # working directory. The original command is never replayed into a new pane.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 session_workspace_spawn:
     push %rbx
     push %r12
@@ -836,6 +839,7 @@ session_workspace_popout:
     pop %r12
     pop %rbx
     ret
+.popsection # remaining optional function placement
 .section .rodata
 .Lwl_local: .asciz "local"
 .Lwl_release: .asciz "{\"op\":\"__workspace-release\",\"session\":"

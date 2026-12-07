@@ -9,6 +9,10 @@
     push %r15
     mov %rdi,%rbx
     mov %esi,%r12d
+    testl $FR_PAINT,.Lrows_flags(%rip)
+    jz .Lrows_row_unobserved
+    mov %esi,.Lrows_current(%rip)
+.Lrows_row_unobserved:
     movl $0,.Lrs_run_len(%rip)
     movl $0,.Lrs_cell_count(%rip)
     mov .Lr_surface(%rip),%rax
@@ -31,6 +35,13 @@
     jnz 6f
     mov %eax,.Lrs_one_fg(%rip)
     mov %ecx,.Lrs_one_attr(%rip)
+    test $0x110,%ecx # Text blink is visual damage even without a new model.
+    jz .Lrows_no_text_blink
+    testl $FR_PAINT,.Lrows_flags(%rip)
+    jz .Lrows_no_text_blink
+    mov .Lrows_scratch(%rip),%rax
+    bts %r12,FR_RENDER_MASK(%rax)
+.Lrows_no_text_blink:
     mov %rbx,%rdi
     call term_cell_link_id
     test %eax,%eax
@@ -132,7 +143,10 @@
     mov .Lrs_run_len(%rip),%edx
     call .Lrs_shape
     test %rax,%rax
-    js .Lrs_flush_done
+    jns .Lrows_shape_ok
+    FRONTEND_ROWS_ERROR
+    jmp .Lrs_flush_done
+.Lrows_shape_ok:
     mov %rax,%r12
     mov %edx,%r13d
     lea .Lrs_boundaries(%rip),%rdi
@@ -224,7 +238,10 @@
     mov .Lrs_run_fg(%rip),%r8d
     call frontend_raster_color
     test %rax,%rax
-    js 8f
+    jns .Lrows_group_raster_ok
+    FRONTEND_ROWS_ERROR
+    jmp 8f
+.Lrows_group_raster_ok:
     mov %rax,%rdi
     movslq 16(%r12),%rax
     add .Lrs_pen(%rip),%rax
@@ -428,7 +445,10 @@
     mov .Lrs_run_len(%rip),%edx
     call .Lrs_shape
     test %rax,%rax
-    js 8f
+    jns .Lrows_cluster_shape_ok
+    FRONTEND_ROWS_ERROR
+    jmp 8f
+.Lrows_cluster_shape_ok:
     mov %rax,%rbx
     mov %edx,%r12d
     xor %r13d,%r13d
@@ -443,7 +463,10 @@
     mov .Lrs_run_fg(%rip),%r8d
     call frontend_raster_color
     test %rax,%rax
-    js 2f
+    jns .Lrows_cluster_raster_ok
+    FRONTEND_ROWS_ERROR
+    jmp 2f
+.Lrows_cluster_raster_ok:
     mov %rax,%rdi
     movslq 16(%rbx),%rax
     add .Lrs_ui_pen(%rip),%rax

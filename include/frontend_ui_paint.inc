@@ -299,6 +299,7 @@ frontend_ui_paint:
     pop %rbx
     ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lup_decimal: # rax u64,rdi destination -> advancing rdi
     lea .Lup_digits+24(%rip),%rsi
     xor %ecx,%ecx
@@ -313,6 +314,7 @@ frontend_ui_paint:
     jnz 1b
     rep movsb
     ret
+.popsection # remaining optional function placement
 .section .bss
 .balign 8
 .Lu_panel_surface: .skip 40

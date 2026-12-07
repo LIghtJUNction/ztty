@@ -4,6 +4,7 @@
 .global cfg_binding,cfg_plugin
 
 # Mutable CHORD = ACTION; return0 or -EINVAL. Repeated chords replace in place.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 cfg_binding:
     push %rbx
     push %r12
@@ -295,6 +296,7 @@ cfg_plugin:
     pop %rbx
     ret
 
+.popsection # remaining optional function placement
 .section .rodata
 cb_mod_table:
     .long cb_ctrl-cb_mod_table,4,cb_shift-cb_mod_table,1

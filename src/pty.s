@@ -123,6 +123,7 @@ pty_run:
     # The child already owns its argv copy; the worker's environment is S_ENV.
     # Reload resumes this PTY and does not reuse the create request's JSON.
     call json_discard_scratch
+    call session_broker_discard_request
     jmp .Lloop_setup
 9:
     # Save and restore termios only when stdin is a terminal.
@@ -1500,6 +1501,11 @@ eof_termios: .skip 64
 eof_bytes: .skip 2
 input_scratch: .skip 4096
 executable_path: .skip 4096
+# Environment pointers are prepared before fork and consumed only by the child.
+# The parent begins PTY reads afterward; fork keeps the child copy independent.
+# Dump mode uses this same byte buffer without preparing a child environment.
+.globl read_buffer
+read_buffer:
 child_env: .skip 65536
 input_buffer: .skip INPUT_CAPACITY
 output_buffer: .skip OUTPUT_CAPACITY

@@ -40,7 +40,7 @@ SECTIONS
       *session_launch_wait.o *session_metadata.o *session_read.o
       *session_terminal_frame.o *session_watch.o *session_write.o
       *libcompound-text.a:* *libimagecodecs.a:*
-    ) *(.text .text.*)
+    ) *(.text EXCLUDE_FILE (*libsfnt.a:*) .text.*)
     *(.init) *(.fini)
   } :code
 
@@ -48,6 +48,7 @@ SECTIONS
   .text.optional : {
     /* Whole optional functions; retain all original entry points under GC. */
     KEEP(*(.ztty.optional_text .ztty.optional_text.*))
+    KEEP(*libsfnt.a:*(.text.font.cff .text.font.variation .text.font.bitmap))
     KEEP(*wayland.o(.text .text.*))
     *mcp_cli.o(.text .text.*)
     *mcp_http.o(.text .text.*)
@@ -95,8 +96,11 @@ SECTIONS
   . = ALIGN(0x1000) + 0x1000;
   .rodata.mcp : { *mcp_schema.o(.rodata .rodata.*) } :mcp_ro
   . = ALIGN(0x1000) + 0x1000;
-  .rodata : {
+  .rodata (READONLY) : {
     *(.rodata .rodata.*)
+    /* Static address tables are fully relocated at link time. Shared tests
+     * retain their default .data.rel.ro output and runtime RELRO handling. */
+    *(.data.rel.ro.checkpoint_ranges)
     *(.eh_frame .eh_frame.*)
   } :hot_ro
 

@@ -7,7 +7,7 @@
 .equ CK_MAX_PAYLOAD, 33554432
 .equ CK_POOL_ALLOCATION, 4456448
 .equ CK_LINK_ALLOCATION, 2375680
-.section .data.rel.ro
+.section .data.rel.ro.checkpoint_ranges,"aw",@progbits
 .balign 8
 ck_ranges:
     .quad term_core_data_start, term_core_data_size
@@ -115,6 +115,10 @@ ck_scalar_ranges:
     CK_RANGE term_history_budget,0,8388608
     CK_RANGE term_scroll_history,0,1
     .quad 0,0
+# Default shared test links keep relocatable tables in writable RELRO.
+# The static executable collects only the preceding immutable range tables.
+.section .data.rel.ro
+.balign 8
 ck_x_fields:
     .quad term_cursor_x,term_saved_x,term_main_x,term_alt_x,0
 ck_y_fields:
@@ -140,6 +144,7 @@ ck_cluster_map: .skip 65536
 ck_link_map: .skip 4096
 
 .weak graphics_checkpoint_write, graphics_checkpoint_read
+.weak frontend_rows_prepare,frontend_rows_commit
 .section .text
 .global term_checkpoint_export, term_checkpoint_import, term_frame_export, term_frame_import
 
@@ -658,7 +663,7 @@ ck_import:
     pushq %r13
     pushq %r14
     pushq %r15
-    subq $8,%rsp
+    subq $72,%rsp
     call ck_initialize
     movl ck_fd(%rip),%edi
     leaq ck_header(%rip),%rsi
@@ -702,7 +707,7 @@ ck_import:
     testq %rax,%rax
     jnz .Lck_import_error
 .Lck_import_commit:
-    call ck_commit
+    call ck_rows_commit
     xorl %eax,%eax
     jmp .Lck_import_error
 .Lck_import_invalid:
@@ -711,7 +716,7 @@ ck_import:
     movq %rax,%r15
     call ck_cleanup
     movq %r15,%rax
-    addq $8,%rsp
+    addq $72,%rsp
     popq %r15
     popq %r14
     popq %r13
@@ -1628,6 +1633,11 @@ ck_commit:
     leaq term_protocol_bss_start(%rip),%rax
     cmpq %rax,%rdi
     je .Lck_commit_protocol
+    # This independent 1024-byte range often stays zero across frames. Reuse
+    # the exact compare/copy loop; nonzero-to-zero imports must still write.
+    leaq term_screen_wraps(%rip),%rax
+    cmpq %rax,%rdi
+    je .Lck_commit_tail_vector
     rep movsb
 .Lck_commit_fixed_next:
     addq $16,%rbx
@@ -1818,3 +1828,39 @@ ck_work_end:
 .if .Lhot_extra_checkpoint_end-.Lhot_extra_checkpoint_begin != 496
 .error "hot checkpoint span changed"
 .endif
+
+.section .text
+# Keep the validated import's original instruction layout. The only staging
+# lives in its caller-owned 48-byte stack area, not checkpoint wire/BSS state.
+ck_rows_commit:
+    pushq %rbx
+    leaq 16(%rsp),%rbx
+    movl $0,40(%rbx)
+    # Optional frontend observation is staged on this import stack. Workers and
+    # non-X11 users keep the observer disabled; it owns no serialized state.
+    xorl %r9d,%r9d
+    cmpl $1,ck_kind(%rip)
+    jne .Lck_rows_kind_ready
+    leaq term_alt_active(%rip),%rdi
+    call ck_pointer
+    movl (%rax),%r9d
+.Lck_rows_kind_ready:
+    movq frontend_rows_prepare@GOTPCREL(%rip),%rax
+    testq %rax,%rax
+    jz .Lck_rows_prepared
+    movq %rbx,%rdi
+    movl ck_kind(%rip),%esi
+    movq ck_screen(%rip),%rdx
+    movl ck_header+24(%rip),%ecx
+    movl ck_header+28(%rip),%r8d
+    call *%rax
+.Lck_rows_prepared:
+    call ck_commit
+    movq frontend_rows_commit@GOTPCREL(%rip),%rax
+    testq %rax,%rax
+    jz .Lck_rows_published
+    movq %rbx,%rdi
+    call *%rax
+.Lck_rows_published:
+    popq %rbx
+    ret

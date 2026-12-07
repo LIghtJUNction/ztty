@@ -20,6 +20,7 @@ frontend_ui_shutdown:
     pop %rbx
     ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 frontend_visible_text: # out,capacity -> byte length/-ENOSPC
     mov %rdi,.Luc_out(%rip)
     mov %rsi,.Luc_capacity(%rip)
@@ -199,6 +200,7 @@ frontend_visible_text: # out,capacity -> byte length/-ENOSPC
     pop %rbx
     ret
 
+.popsection # remaining optional function placement
 .Lu_plugin_tick:
     cmpl $0,.Lu_plugin_active(%rip)
     je 9f
@@ -258,6 +260,7 @@ frontend_visible_text: # out,capacity -> byte length/-ENOSPC
 10: pop %rbx
 9:  ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lu_shell:
     push %rbx
     push %r12
@@ -393,6 +396,7 @@ frontend_visible_text: # out,capacity -> byte length/-ENOSPC
     ret
 
 # Active overlays capture pointer events before workspace hit testing.
+.popsection # remaining optional function placement
 frontend_ui_pointer:
     cmpl $4,frontend_ui_mode(%rip)
     je .Lum_pointer
@@ -595,6 +599,7 @@ frontend_ui_model_pointer:
 
 # A manually clicked, bounded http(s)/mailto URI is passed as one argv element.
 # The desktop opener never receives a shell program or terminal-owned fds.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 frontend_open_link:
     push %rbx
     push %r12
@@ -752,6 +757,7 @@ frontend_open_link:
     syscall
     ud2
 
+.popsection # remaining optional function placement
 .Lu_openers_reap:
     lea .Lu_openers(%rip),%r8
     mov $32,%r9d

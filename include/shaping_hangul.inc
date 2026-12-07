@@ -1,5 +1,6 @@
 .section .text
 # Return L=1,V=2,T=3,precomposed syllable=4,other=0.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 sh_hangul_class:
     leal -0x1100(%rdi),%eax
     cmpl $0x5f,%eax
@@ -40,6 +41,7 @@ sh_hangul_class:
 # Modern syllables are composed by canonical normalization. An LV followed
 # by an archaic trailing consonant must instead use the font's jamo forms.
 # Spacing Hangul tones precede their completed syllable in display order.
+.popsection # remaining optional function placement
 sh_hangul_prepare:
     pushq %rbx
     pushq %rbp

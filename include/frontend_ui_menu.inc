@@ -8,6 +8,7 @@
 .section .text
 
 # Add four short built-ins; the caller appends the existing plugin items.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lum_build:
     push %rbx
     push %r12
@@ -437,6 +438,7 @@
     pop %rbx
     ret
 
+.popsection # remaining optional function placement
 .section .rodata
 .Lum_corners: .byte 5,3,2,1,1,0,0,0
 .balign 4

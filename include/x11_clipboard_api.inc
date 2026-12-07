@@ -2,6 +2,7 @@
 .globl x11_clipboard_get,x11_clipboard_set,x11_clipboard_cancel
 .extern frontend_clipboard_complete,frontend_read_only
 # get(kind,request_id), set(kind,data,len); kinds0CLIPBOARD,1PRIMARY.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 x11_clipboard_get:
     cmpl $0,frontend_read_only(%rip)
     jne 7f
@@ -86,6 +87,7 @@ x11_clipboard_set:
     xor %eax,%eax
     ret
 
+.popsection # remaining optional function placement
 .Lclip_api_tick:
     cmpl $0,.Lclip_api_active(%rip)
     je 9f
@@ -105,6 +107,7 @@ x11_clipboard_set:
 9:  ret
 
 # Cancel only the matching program query; manual paste and other IDs survive.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 x11_clipboard_cancel:
     cmpl $0,.Lclip_api_active(%rip)
     je 9f
@@ -119,6 +122,7 @@ x11_clipboard_cancel:
     call .Ldelete_paste_property
 9:  xor %eax,%eax
     ret
+.popsection # remaining optional function placement
 .section .bss
 .Lclip_api_active: .skip 4
 .Lclip_api_kind: .skip 4

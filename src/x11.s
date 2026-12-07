@@ -1367,6 +1367,7 @@ x11_close:
     movl $0,.Lpaste_state(%rip)
     call .Lclip_api_tick
     call .Limage_release
+    call .Limage_rows_disable
     movl $0,.Llive(%rip)
     movl $0,.Lout_pos(%rip)
     movl $1,x11_wanted_events(%rip)
@@ -1454,7 +1455,8 @@ x11_close:
     call .Lemit
     test %rax,%rax
     js 3f
-1:  movl $0x00040035,.Lrequest(%rip)
+1:  call .Limage_rows_abort # Same XID may name a newly empty server pixmap.
+    movl $0x00040035,.Lrequest(%rip)
     mov .Ldepth(%rip),%eax
     mov %al,.Lrequest+1(%rip)
     mov .Lpixmap(%rip),%eax
@@ -3067,6 +3069,7 @@ x11_input: .skip 4096
 
 .section .text
 # UTF-8 scalar encoder for clipboard extraction. eax -> bytes at rdi; advances rdi.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lencode_scalar:
     cmp $0x10ffff,%eax
     jbe 1f
@@ -3150,6 +3153,7 @@ x11_input: .skip 4096
     add %r8d,%eax
     ret
 
+.popsection # remaining optional function placement
 .Lselection_mouse:
     push %rbx
     push %r12
@@ -3216,6 +3220,7 @@ x11_input: .skip 4096
 
 # Cluster-aware extraction with an explicit 4MiB bound; oversized selections
 # fail atomically rather than exposing a partial grapheme or truncating silently.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lextract_selection:
     push %rbx
     push %r12
@@ -3618,6 +3623,7 @@ x11_input: .skip 4096
     mov %ax,.Lpaste_sequence(%rip)
     ret
 
+.popsection # remaining optional function placement
 .Lclipboard_property_event:
     push %rbx
     mov %rdi,%rbx
@@ -3667,6 +3673,7 @@ x11_input: .skip 4096
 
 # Decode a bounded GetProperty reply. INCR and ordinary multi-page properties
 # share the same accumulator. Unrequested/image property types are rejected.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lpaste_reply:
     push %rbx
     push %r12
@@ -3832,6 +3839,7 @@ x11_input: .skip 4096
     ret
 
 # One budgeted paste chunk per event-loop turn leaves room for keyboard events.
+.popsection # remaining optional function placement
 .Lpaste_drain:
     push %rbx
     push %r12
@@ -3966,6 +3974,7 @@ x11_input: .skip 4096
     ret
 1:  xor %eax,%eax
     ret
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Ltouch_paste:
     call .Lclipboard_clock
     add $5000,%rax
@@ -3976,6 +3985,7 @@ x11_input: .skip 4096
     add $5000,%rax
     mov %rax,.Lsend_deadline(%rip)
     ret
+.popsection # remaining optional function placement
 .Lclipboard_tick:
     push %rbx
     call .Lclipboard_clock

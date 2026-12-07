@@ -81,6 +81,7 @@ frontend_font_reload:
     ret
 frontend_config_changed:
     incl frontend_generation(%rip)
+    FRONTEND_ROWS_FONT_CHANGED
     lea term_dirty(%rip),%rdi
     mov $256,%ecx
     mov $1,%al
@@ -253,6 +254,7 @@ frontend_emoji_resolve:
     lea .Lr_fallbacks(%rip),%rdi
     mov %rax,(%rdi,%rdx,8)
     incl .Lr_fallback_count(%rip)
+    FRONTEND_ROWS_FONT_CHANGED
 2:  mov .Lr_emoji_face(%rip),%rdi
     test %rdi,%rdi
     jz 8f

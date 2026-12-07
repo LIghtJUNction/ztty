@@ -193,6 +193,7 @@
     ret
 
 # edi destination,esi atom,edx format,r8 payload20 -> SendEvent.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lxim_client_message:
     movl $0x000b0019,.Lxim_wire(%rip)
     mov %edi,.Lxim_wire+4(%rip)
@@ -377,6 +378,7 @@
     movl $5,.Lxim_state(%rip)
     jmp .Lxim_deadline
 
+.popsection # remaining optional function placement
 .Lxim_snapshot_context:
     mov frontend_context_id(%rip),%rax
     mov %rax,.Lxim_context(%rip)
@@ -410,6 +412,7 @@
 8:  xor %eax,%eax
     ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lxim_create_ic:
     call .Lxim_snapshot_context
     movl $0x00070032,.Lxim_out(%rip)
@@ -434,6 +437,7 @@
     movl $6,.Lxim_state(%rip)
     jmp .Lxim_deadline
 
+.popsection # remaining optional function placement
 .Lxim_abort:
     movl $0,.Lxim_state(%rip)
     movl $0,.Lxim_query_kind(%rip)
@@ -458,6 +462,7 @@
     ret
 
 # One queued transport record:kind(8,32,28),atom,expected length,data20.
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lxim_enqueue: # rdi event, eax kind
     mov .Lxim_transport_count(%rip),%ecx
     cmp $256,%ecx
@@ -490,6 +495,7 @@
 9:  ret
 
 # Event dispatch owns only this private communication window/server resource.
+.popsection # remaining optional function placement
 .Lxim_event: # event -> bool consumed
     push %rbx
     mov %rdi,%rbx
@@ -831,6 +837,7 @@
     pop %rbx
     ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 .Lxim_packets:
     push %rbx
     push %r12
@@ -1249,6 +1256,7 @@
     pop %rbx
     ret
 
+.popsection # remaining optional function placement
 .Lxim_drain_input:
     cmpl $0,frontend_read_only(%rip)
     jne 7f

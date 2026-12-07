@@ -10,6 +10,7 @@
 .extern monotonic_ms
 
 .Lnative_init:
+    call .Limage_rows_disable
     movl $0,.Lnative_raster(%rip)
     mov x11_font_name(%rip),%rdi
     test %rdi,%rdi
@@ -44,6 +45,7 @@
     add %eax,%eax
     mov %eax,.Lpadding_twice(%rip)
     movl $1,.Lnative_raster(%rip)
+    call .Limage_rows_enable
     xor %eax,%eax
     ret
 8:  mov $-95,%rax
@@ -53,7 +55,30 @@
 .globl x11_fork_discard
 .hidden x11_fork_discard
 .set x11_fork_discard,.Limage_release
+    .extern frontend_rows_enable,frontend_rows_disable,frontend_rows_open,frontend_rows_finish
+    .extern frontend_rows_ack,frontend_rows_abort
+# Legacy X11 private helpers have both stack parities. Keep these new SysV
+# frontend boundaries aligned without changing any private caller's stack.
+.macro X11_ROWS_WRAPPER name
+.Limage_rows_\name:
+    push %rbp
+    mov %rsp,%rbp
+    and $-16,%rsp
+    call frontend_rows_\name
+    mov %rbp,%rsp
+    pop %rbp
+    ret
+.endm
+X11_ROWS_WRAPPER enable
+X11_ROWS_WRAPPER disable
+X11_ROWS_WRAPPER open
+X11_ROWS_WRAPPER finish
+X11_ROWS_WRAPPER ack
+X11_ROWS_WRAPPER abort
+.purgem X11_ROWS_WRAPPER
+
 .Limage_release:
+    call .Limage_rows_abort
     movq $0,frontend_damage_prepare_hook(%rip)
     movl $0,.Limage_discarded(%rip)
     movq $0,.Limage_reclaim_deadline(%rip)
@@ -133,6 +158,10 @@
     mov .Lselection_hi(%rip),%eax
     mov %eax,frontend_selection_hi(%rip)
     lea .Limage_surface(%rip),%rdi
+    lea .Limage_iov(%rip),%rsi
+    mov .Ldepth(%rip),%edx
+    call .Limage_rows_open
+    lea .Limage_surface(%rip),%rdi
     call frontend_damage_begin
     call .Limage_prepare_begin
     lea .Limage_surface(%rip),%rdi
@@ -152,6 +181,7 @@
     movslq frontend_damage_error(%rip),%rax
     test %rax,%rax
     js 9f
+    call .Limage_rows_finish
     movl $0,.Limage_rect(%rip)
     movl $0,.Limage_x(%rip)
     movl $0,.Limage_y(%rip)
@@ -161,7 +191,13 @@
     call .Limage_progress
     jmp 9f
 8:  mov $-7,%rax
-9:  movq $0,frontend_damage_prepare_hook(%rip)
+9:  test %rax,%rax
+    jns .Lrows_frame_return
+    push %rax
+    call .Limage_rows_abort
+    pop %rax
+.Lrows_frame_return:
+    movq $0,frontend_damage_prepare_hook(%rip)
     pop %r12
     pop %rbx
     ret
@@ -334,6 +370,7 @@
     jne 71f
     # Keep recently drawn pages hot. Reclaim once, after 100ms without a new
     # paint, through the existing backend timer rather than on every frame.
+    call .Limage_rows_ack
     movl $0,.Limage_state(%rip)
     call .Limage_reclaim_arm
     cmpl $0,.Limage_again(%rip)
@@ -344,7 +381,13 @@
     jmp 9f
 71: orl $4,x11_wanted_events(%rip)
     xor %eax,%eax
-9:  pop %r15
+9:  test %rax,%rax
+    jns .Lrows_progress_return
+    push %rax
+    call .Limage_rows_abort
+    pop %rax
+.Lrows_progress_return:
+    pop %r15
     pop %r14
     pop %r13
     pop %r12

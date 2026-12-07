@@ -11,7 +11,7 @@
 # One-shot startup release after every borrowed tree/string/output is consumed.
 # A worker calls only after forking its PTY child, which owns a separate private
 # copy of argv strings. Do not call from json_parse/session_exchange themselves.
-# Keep the partial boundary pages, parser controls and output length/error page.
+# Controls live separately from the page-aligned, private zero-fill arenas.
 # Advice is best effort; a second call and a failed advice need no special state.
 .globl json_discard_scratch
 json_discard_scratch:
@@ -958,18 +958,25 @@ json_base64:
 .Lhex: .ascii "0123456789abcdef"
 .Lreplacement: .byte 0xef,0xbf,0xbd
 .Lbase64: .ascii "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+# Controls remain valid across the explicit scratch-release boundary. Initial
+# values are zero just as in BSS; every parse/begin resets its own live state.
+.section .data
+.balign 8
+.Ljp_pos: .quad 0
+.Ljp_end: .quad 0
+.Ljp_nodes: .long 0
+.Ljp_strings: .long 0
+.Ljp_depth: .long 0
+.balign 8
+json_output_length: .quad 0
+json_output_error: .long 0
+.balign 8
+
+# All three fixed capacities are complete pages. No control field shares
+# their first or last page, including in shared-library test links.
 .section .bss
-.balign 16
-.Ljp_pos: .skip 8
-.Ljp_end: .skip 8
-.Ljp_nodes: .skip 4
-.Ljp_strings: .skip 4
-.Ljp_depth: .skip 4
-.balign 16
+.balign 4096
 .Ljp_tree: .skip 8192*J_SIZE
 .Ljp_text: .skip JSON_LIMIT
-json_output_length: .skip 8
-json_output_error: .skip 4
-.balign 16
 json_output: .skip JSON_OUTPUT_LIMIT
 .section .note.GNU-stack,"",@progbits

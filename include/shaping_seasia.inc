@@ -57,6 +57,7 @@ sh_khmer_preprocess:
     popq %rbx
     ret
 
+.pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
 sh_seasia_feature_mask:
     cmpl $11,sh_indic_active(%rip)
     je .Lskh_features
@@ -376,3 +377,4 @@ sh_myanmar_initial:
     popq %rbp
     popq %rbx
     ret
+.popsection # remaining optional function placement

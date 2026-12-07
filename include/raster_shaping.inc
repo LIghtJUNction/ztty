@@ -105,6 +105,7 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     jne .Lrs_resolve_general
     ret
 .Lrs_resolve_ascii_miss:
+    FRONTEND_ROWS_MISS
     push %rdi
     mov %ecx,%edi
     call frontend_resolve
@@ -164,6 +165,7 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     mov 8(%r15),%rax
     jmp .Lrs_resolve_return
 .Lrs_resolve_miss:
+    FRONTEND_ROWS_MISS
     mov %r14,.Lrs_resolve_hash(%rip)
 1:  mov .Lrs_resolve_text(%rip),%rdi
     call term_utf8_decode
@@ -255,6 +257,7 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     lea .Lr_fallbacks(%rip),%rax
     mov %r12,(%rax,%rdx,8)
     incl .Lr_fallback_count(%rip)
+    FRONTEND_ROWS_FONT_CHANGED
     mov %r12,%r15
     jmp 7f
 64: mov %r12,%rdi
@@ -286,8 +289,9 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     pop %rbx
     ret
 
-# Direct-mapped cache entries40 plus a 512KiB arena. Hash matches always verify
-# face, pixels, generation, byte length and every original UTF-8 byte.
+# Direct-mapped buckets use dense 32-byte records and the same 512 KiB arena.
+# Each u16 bucket holds a qword offset; zero selects an immutable empty tag.
+# Hash matches verify face, pixels, generation, length and every UTF-8 byte.
 .Lrs_shape: # face,bytes,len -> rax glyphs,edx count,negative on failure
     push %rbx
     push %r12
@@ -305,22 +309,23 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     mov %rax,.Lrs_cache_hash(%rip)
     mov %eax,%edx
     and $511,%edx
-    imul $40,%rdx,%rdx
-    lea .Lrs_cache(%rip),%r15
-    add %rdx,%r15
+    lea .Lrs_shape_slots(%rip),%r15
+    movzwl (%r15,%rdx,2),%edx
+    lea .Lrs_cache_records(%rip),%r15
+    lea (%r15,%rdx,8),%r15
     cmp (%r15),%r12
     jne 2f
     cmp 8(%r15),%rax
     jne 2f
-    cmp 20(%r15),%r14d
+    cmp 20(%r15),%r14w # Input and output counts are bounded by 16384.
     jne 2f
     mov frontend_generation(%rip),%eax
-    cmp 32(%r15),%eax
+    cmp 28(%r15),%eax
     jne 2f
     mov frontend_font_pixels(%rip),%eax
     cmp 16(%r15),%eax
     jne 2f
-    mov 28(%r15),%eax
+    mov 24(%r15),%eax
     lea .Lrs_arena(%rip),%rbx
     add %rax,%rbx
     mov %rbx,%rdi
@@ -332,7 +337,7 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     lea 7(%r14),%eax
     and $-8,%eax
     add %rbx,%rax
-    mov 24(%r15),%edx
+    movzwl 22(%r15),%edx
     jmp 9f
 2:  incq frontend_shape_cache_misses(%rip)
     mov %r12,%rdi
@@ -354,13 +359,30 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     add .Lrs_arena_used(%rip),%eax
     cmp $524288,%eax
     jbe 3f
-    lea .Lrs_cache(%rip),%rdi
+    # Old records are unreachable once their bucket map is empty. Clearing
+    # only the map preserves laziness of unused descriptor pages.
+    lea .Lrs_shape_slots(%rip),%rdi
     xor %eax,%eax
-    mov $2560,%ecx
+    mov $512*2/8,%ecx
     rep stosq
+    movl $0,.Lrs_shape_units(%rip)
     movl $0,.Lrs_arena_used(%rip)
-3:  mov .Lrs_arena_used(%rip),%eax
-    mov %eax,28(%r15)
+3:  # Allocate only after shaping succeeded. Re-read after an arena reset;
+    # a hash collision always reuses its existing record and replacement slot.
+    mov .Lrs_cache_hash(%rip),%edx
+    and $511,%edx
+    lea .Lrs_shape_slots(%rip),%r15
+    movzwl (%r15,%rdx,2),%ecx
+    test %ecx,%ecx
+    jnz 31f
+    mov .Lrs_shape_units(%rip),%ecx
+    add $32/8,%ecx
+    mov %ecx,.Lrs_shape_units(%rip)
+    mov %cx,(%r15,%rdx,2)
+31: lea .Lrs_cache_records(%rip),%r15
+    lea (%r15,%rcx,8),%r15
+    mov .Lrs_arena_used(%rip),%eax
+    mov %eax,24(%r15)
     lea .Lrs_arena(%rip),%rdi
     add %rax,%rdi
     mov %r13,%rsi
@@ -379,10 +401,10 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
     mov %rax,8(%r15)
     mov frontend_font_pixels(%rip),%eax
     mov %eax,16(%r15)
-    mov %r14d,20(%r15)
-    mov %ebx,24(%r15)
+    mov %r14w,20(%r15)
+    mov %bx,22(%r15)
     mov frontend_generation(%rip),%eax
-    mov %eax,32(%r15)
+    mov %eax,28(%r15)
     mov .Lrs_cache_size(%rip),%eax
     add %eax,.Lrs_arena_used(%rip)
     mov %r13,%rax
@@ -480,6 +502,7 @@ frontend_resolve_cluster: # valid UTF8 complete grapheme, len -> face
 2:  mov 4(%rsp),%eax
     sub 24(%rbx),%eax
     mov %eax,4(%rsp)
+    FRONTEND_ROWS_BITMAP 16(%rsp),4(%rsp),20(%rsp),12(%rbx),%r12
     movl $0,24(%rsp)
 .Lrs_blit_row:
     mov 24(%rsp),%r14d
@@ -614,16 +637,36 @@ frontend_shape_cache_misses: .quad 0
 .Lrs_resolve_len: .skip 4
 .Lrs_base_cp: .skip 4
 .Lrs_presentation: .skip 4
-.Lrs_cache: .skip 40*512
+# Keep the full legacy cache reservation and every following BSS address.
+# Align the compact metadata relative to the existing resolver block without
+# increasing the input section alignment. All 512 buckets and records remain.
+.Lrs_cache:
+.skip (-(. - .Lrs_resolve_cache)) & 63
+.Lrs_shape_slots: .skip 512*2
+.Lrs_shape_units: .skip 4
+.balign 8
+.Lrs_cache_records: .skip 32*(1+512) # The first record is never written.
+.skip 40*512-(. - .Lrs_cache)
 .Lrs_arena: .skip 524288
 # These phases do not overlap: config parsing; shape output until its arena
 # copy completes; boundary construction until .Lrs_next is complete; and each
 # glyph's horizontal map. The largest phase determines the unchanged capacity.
 .Lrs_uncached: .skip 16384*24
+# Preserve the complete old capacity and every following BSS address.
+.skip 12
+.balign 8
+.skip 8
+.set .Lrs_xmap,.Lrs_uncached
+.skip 8192*4
+
+# Independent scalar controls outlive the aliased per-call workspace above.
+# Preserve their relative offsets; only the initial four bytes are padding.
+.pushsection .bss.hot_extra,"aw",@nobits
+.balign 8
+.skip 4
 .Lrs_arena_used: .skip 4
 .Lrs_cache_size: .skip 4
 .Lrs_text_aligned: .skip 4
 .balign 8
 .Lrs_cache_hash: .skip 8
-.set .Lrs_xmap,.Lrs_uncached
-.skip 8192*4
+.popsection
