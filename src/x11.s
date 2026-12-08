@@ -1608,6 +1608,7 @@ x11_close:
     inc %r14d
     jmp 1b
 2:  mov %rbx,%rdi
+    mov %r14d,%esi
     call .Lcell_colors
     mov %ecx,.Ldraw_attr(%rip)
     mov %eax,.Ldraw_fg(%rip)
@@ -3158,7 +3159,8 @@ x11_input: .skip 4096
     dec %eax
 4:  imul term_cols(%rip),%eax
     add %r8d,%eax
-    ret
+    mov %eax,%edi
+    jmp term_view_cell_start
 
 .popsection # remaining optional function placement
 .Lselection_mouse:

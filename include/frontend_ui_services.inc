@@ -551,16 +551,9 @@ frontend_ui_model_pointer:
     divl frontend_cell_height(%rip)
     cmp term_rows(%rip),%eax
     jae 9f
-    mov %eax,%edi
-    call term_view_row
-    imul $24,%r12,%rdx
-    lea (%rax,%rdx),%rdi
-    cmpb $0,22(%rdi)
-    jne 31f
-    test %r12d,%r12d
-    jz 9f
-    sub $24,%rdi
-31: call term_cell_link
+    mov %eax,%esi
+    mov %r12d,%edi
+    call frontend_link_at
     test %rax,%rax
     jz 9f
     mov %rax,%rdi

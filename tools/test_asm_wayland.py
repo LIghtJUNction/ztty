@@ -340,7 +340,7 @@ class WaylandTests(unittest.TestCase):
         image,w,h,stride=server.images[server.attached]
         pixels=image[:]
         self.assertEqual((w,h,stride),(824,456,3296))
-        self.assertEqual(pixels[-4:-1],bytes.fromhex('231a16'))
+        self.assertEqual(pixels[-4:-1],bytes.fromhex('121416'))
         self.assertGreater(len(set(pixels[:100*stride])),16)
         from PIL import Image
         path=ROOT/'artifacts/asm/wayland.png';path.parent.mkdir(parents=True,exist_ok=True)

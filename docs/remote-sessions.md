@@ -76,7 +76,7 @@ from subsequent requests. The caller's terminal dimensions are passed to the
 initial resolve before a new child starts.
 
 Remote resolve and attach explicitly use terminal mode and the mux namespace.
-Without `ZTTY_SOCKET`, that namespace uses `@ztty-asm-UID-mux`; ordinary local
+Without `ZTTY_SOCKET`, that namespace uses `@ztty-asm-UID-mux-v1`; ordinary local
 sessions use `@ztty-asm-UID`. A configured `ZTTY_SOCKET` overrides that choice.
 For scripts that need an identity without a live attachment:
 

@@ -1065,15 +1065,16 @@ frontend_paint_model:
     jne 3f
     # Only a provenance-tagged default background remains transparent. An
     # explicit RGB matching the theme still paints an opaque rectangle.
+    # SGR7 uses the foreground as its background. Its default source code is
+    # also 1, but it must paint the exchanged foreground color opaquely.
+    testl $32,.Lr_draw_attr(%rip)
+    jnz 212f
     mov %rbx,%rdi
     call term_cell_color_sources
     xor %edx,%edx
     mov $18,%ecx
     div %ecx
-    testl $32,.Lr_draw_attr(%rip)
-    jz 211f
-    mov %eax,%edx
-211: cmp $1,%edx
+    cmp $1,%edx
     jne 212f
     cmpl $0,frontend_paint_active(%rip)
     je 4f
@@ -1141,7 +1142,8 @@ frontend_paint_model:
     call gfx_paint
     movl $1,.Lr_phase(%rip)
     jmp .Lr_rows
-7:  call frontend_rows_end
+7:  call .Lrl_paint
+    call frontend_rows_end
     mov %r15,%rdi
     xor %esi,%esi
     call gfx_paint
@@ -1305,7 +1307,10 @@ frontend_paint_active: .long 1
 .balign 16
 FRONTEND_ROWS_STORAGE
 .popsection
-.skip 4112 # Preserve the entire old, now unreferenced reservation.
+# URL ownership is frontend-only. Reuse the old configuration reservation
+# instead of growing the broker/worker hot BSS across a page boundary.
+.Lrl_rows: .skip 32
+.skip 4080 # Keep every following raster offset unchanged.
 .Lr_family: .skip 256
 .Lr_points: .skip 4
 .Lr_catalog_ready: .skip 4
@@ -1407,3 +1412,5 @@ frontend_trim_scratch:
 
 FRONTEND_ROWS_IMPLEMENTATION
 .include "frontend_prefetch.inc"
+
+.include "frontend_links.inc"

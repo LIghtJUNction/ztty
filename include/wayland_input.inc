@@ -362,6 +362,8 @@
     cmpl $0,.Lw_select_drag(%rip)
     je 21f
     call .Lw_pointer_cell
+    mov %eax,%edi
+    call term_view_cell_start
     mov .Lw_select_anchor(%rip),%edx
     cmp %edx,%eax
     jae 201f
@@ -425,6 +427,8 @@
 32: cmpl $0,.Lw_mouse_button(%rip)
     jne 9f
     call .Lw_pointer_cell
+    mov %eax,%edi
+    call term_view_cell_start
     cmpl $0,.Lw_mouse_down(%rip)
     je 34f
     mov %eax,.Lw_select_anchor(%rip)

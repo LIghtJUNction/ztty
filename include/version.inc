@@ -2,6 +2,6 @@
 .ifndef ZTTY_VERSION_INCLUDED
 .set ZTTY_VERSION_INCLUDED,1
 .macro ZTTY_VERSION
-    .ascii "0.8.0"
+    .ascii "0.8.1"
 .endm
 .endif

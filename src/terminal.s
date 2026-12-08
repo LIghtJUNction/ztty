@@ -211,6 +211,45 @@ term_view_row:
     movl %eax, %edi
     jmp term_row_read
 
+# Native mouse selection owns complete cells. A hit on a wide-cell continuation
+# snaps to its lead without changing application mouse-report coordinates.
+# edi=linear visible index -> eax=lead index; invalid/orphan indices unchanged.
+.pushsection .ztty.optional_text.selection,"ax",@progbits
+.global term_view_cell_start
+term_view_cell_start:
+    push %rbx
+    push %r12
+    sub $8,%rsp
+    mov %edi,%ebx
+    mov term_cols(%rip),%ecx
+    test %ecx,%ecx
+    jz .Lview_cell_done
+    mov %edi,%eax
+    xor %edx,%edx
+    div %ecx
+    test %edx,%edx
+    jz .Lview_cell_done
+    cmp term_rows(%rip),%eax
+    jae .Lview_cell_done
+    mov %edx,%r12d
+    mov %eax,%edi
+    call term_view_row
+    test %rax,%rax
+    jz .Lview_cell_done
+    imul $TERM_CELL_SIZE,%r12,%r12
+    cmpb $0,TERM_CELL_WIDTH(%rax,%r12)
+    jne .Lview_cell_done
+    cmpb $2,TERM_CELL_WIDTH-TERM_CELL_SIZE(%rax,%r12)
+    jne .Lview_cell_done
+    dec %ebx
+.Lview_cell_done:
+    mov %ebx,%eax
+    add $8,%rsp
+    pop %r12
+    pop %rbx
+    ret
+.popsection
+
 # Flattened broker frames retain source coordinates for image anchors while
 # their text rows are already materialized at viewport positions.
 term_graphics_history:

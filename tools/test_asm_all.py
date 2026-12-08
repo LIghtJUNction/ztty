@@ -183,6 +183,7 @@ def suites(args, output):
         Suite("font-keyboard", "tools/test_asm_frontend.py", ["-v"], requirements=("xkbcommon",)),
         Suite("compound-text", "tools/test_asm_compound_text.py", ["-v"]),
         Suite("shaped-raster", "tools/test_asm_raster.py", ["-v"]),
+        Suite("links", "tools/test_asm_links.py", ["-v"]),
         Suite("shape-cache", "tools/test_asm_shape_cache.py", ["-v"]),
         Suite("native-ui-logic", "tools/test_asm_native_ui.py", ["-v"]),
         Suite("x11-image-wire", "tools/test_asm_x11_image.py", ["-v"]),
@@ -240,14 +241,17 @@ def suites(args, output):
         gui += ["--require-unix"]
         workspace += ["--require-unix"]
     frontend = ["--binary", binary, "--xvfb", xvfb, "--output", str(output / "frontend-gui")]
+    selection = ["--binary", binary, "--xvfb", xvfb, "--output", str(output / "selection-gui")]
     xim = ["--binary", binary, "--xvfb", xvfb, "--output", str(output / "xim-native")]
     if args.fcitx:
         xim += ["--fcitx", args.fcitx]
     if args.font_path:
         frontend += ["--font-path", args.font_path]
+        selection += ["--font-path", args.font_path]
         xim += ["--font-path", args.font_path]
     if args.unix:
         frontend += ["--require-unix"]
+        selection += ["--require-unix"]
         xim += ["--require-unix"]
     if plugin_enabled:
         frontend += ["--plugin", str(plugin_dir / "example.so"), "--require-plugin"]
@@ -274,6 +278,9 @@ def suites(args, output):
         Suite("frontend-native", "tools/test_asm_frontend_gui.py", frontend, timeout=300,
               category="native", enabled=args.native, disabled_reason="enable --native", requirements=("Xvfb", "xauth"),
               result=output / "frontend-gui/report.json"),
+        Suite("selection-native", "tools/test_asm_selection_gui.py", selection, timeout=240,
+              category="native", enabled=args.native, disabled_reason="enable --native",
+              requirements=("Xvfb", "xauth"), result=output / "selection-gui/report.json"),
         Suite("xim-native", "tools/test_asm_xim.py", xim, timeout=300, category="native",
               enabled=args.native, disabled_reason="enable --native",
               requirements=("Xvfb", "xauth") + (("fcitx5", "fcitx5-remote", "dbus-daemon", "unix") if args.fcitx else ()),

@@ -407,10 +407,28 @@ resized copy; it does not implement area filtering for large reductions.
 terminal resampling cannot restore colors or alpha discarded by an application.
 
 The native UI provides history search, command/session palettes, zoom,
-selection, shell-marker navigation and explicit link opening. Right-click opens
-a compact menu beside the pointer, clamped to the window. Its common actions
-are Copy, Paste, Find and Command palette, followed by registered plugin items.
-Shortcut hints appear when their default bindings are active. Arrow keys and
+selection, shell-marker navigation and link opening. Selection includes the
+complete wide character when either of its cells is selected, keeping its
+highlight and copied text aligned.
+Application reverse-video text paints the exchanged foreground as an opaque
+background, including theme-default colors.
+
+Visible ASCII URLs beginning with lowercase `http://` or `https://` are
+underlined automatically. Ctrl+left-click opens the detected URL; ordinary
+left clicks keep text selection. Detection joins soft-wrapped rows and stops
+at a hard newline. An explicit OSC8 target takes precedence over the visible
+URL, and automatic lines preserve existing OSC8 and SGR decorations.
+
+Automatic detection accepts at most 8192 bytes. Unicode paths and queries need
+an explicit OSC8 link or an ASCII URL with percent-encoded UTF-8. Balanced
+brackets remain part of the URL; outer brackets, quotes and whitespace end it.
+Trailing periods and commas are treated as prose punctuation, including after
+a query or fragment. Use OSC8 or percent encoding when those final characters
+belong to the URL. Query and fragment values retain `!`, `?`, `:`, and `;`.
+
+Right-click opens a compact menu beside the pointer, clamped to the window.
+Its common actions are Copy, Paste, Find and Command palette, followed by
+registered plugin items. Shortcut hints appear when their default bindings are active. Arrow keys and
 Enter select an action; Esc or a click outside closes the menu. Paste is disabled
 in read-only views. Menu keys and complete pointer gestures stay local, including
 the final button release after dismissal.
@@ -456,7 +474,7 @@ HTTP authentication, session IDs, cancellation, raw reads and idle streams
 are exercised by the original protocol tests.
 
 New PTYs identify themselves with `TERM_PROGRAM=ztty` and
-`TERM_PROGRAM_VERSION` from the build version (`0.8.0` in this release).
+`TERM_PROGRAM_VERSION` from the build version (`0.8.1` in this release).
 `TERM=xterm-256color` supplies the terminal capability name. Inherited copies
 of these identity variables are replaced. Applications can use protocol queries
 to detect graphics support; `TERM_PROGRAM` identifies the terminal itself.
