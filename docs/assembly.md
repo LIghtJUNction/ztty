@@ -609,6 +609,28 @@ linked library dependencies.
 
 ## Verification and performance
 
+### 0.8.1 release verification
+
+The [official 0.8.1 artifact](benchmarks/assembly-0.8.1-release-20261208.json)
+is **668,616 bytes**. Its fixed 80×24 X11 acceptance keeps the original 750 ms
+idle interval and sums PSS+SwapPSS for broker, worker, native view and watcher.
+Child applications and Xvfb are excluded. Values below are medians of three runs.
+
+| Scenario | 0.7.1 reference | 0.8.1 release | Fixed limit | Result |
+| --- | ---: | ---: | ---: | --- |
+| ASCII | 534 KiB | 541 KiB | 542.9 KiB | Pass |
+| CJK | 1922 KiB | 1249 KiB | 3416.5 KiB | Pass |
+| Emoji | 906 KiB | 973 KiB | 1592.9 KiB | Pass |
+
+The exact published ELF passed 62 CLI/PTY/ELF checks, 5 plugin checks,
+28 real SSH checks and 6 broker/worker upgrade checks from 0.7.0. Its 21 native
+window checks also upgraded an actual 0.7.0 frontend, preserving process and
+PTY identities before checking selection, reverse-video pixels, URL underlines
+and the complete Ctrl-click opener argument. The source link suite adds
+17 cases for wrapping, punctuation, bounds, decoration ownership and row damage.
+
+### 0.8.0 reference measurements
+
 The 0.8.0 release ELF is **660,424 bytes**. Fixed 80×24 X11 memory measurements
 sample PSS + SwapPSS 750 ms after the colored marker and sum the broker, view,
 PTY worker and watcher. The child program and Xvfb are excluded. The results
