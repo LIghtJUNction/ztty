@@ -993,6 +993,7 @@ int run_mode, session_observe, frontend_read_only;
 unsigned initial_cols = 80, initial_rows = 24, term_cols = 80, term_rows = 24;
 char *session_name, *session_target, *display_name, *authority_name, *window_title;
 char *session_view_command;
+char *session_view_expected;
 static char *args[] = {"/bin/true", 0};
 static char *environment[] = {"PATH=/usr/bin:/bin", 0};
 char **child_argv = args, **process_env = environment;

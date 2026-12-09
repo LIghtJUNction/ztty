@@ -966,6 +966,7 @@ class WorkspacePaintAtomicTests(unittest.TestCase):
                        if line.startswith(".Lws_context_qwords:"))
         bridge = directory / "paint.s"
         bridge.write_text('.include "session.inc"\n.include "session_view.inc"\n'
+                          '.include "theme.inc"\n'
                           '.include "session_workspace.inc"\n.include "raster.inc"\n'
                           '.include "frontend_damage.inc"\n.text\n'
                           '.globl session_workspace_save,session_workspace_load\n'
