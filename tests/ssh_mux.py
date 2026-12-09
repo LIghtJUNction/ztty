@@ -627,10 +627,14 @@ def ssh_checks(fixture, report):
 def resolve_identity_checks(fixture, report):
     name = 'resolved-identity'
     size_file = fixture.file('resolve-initial-size')
+    pending_size = fixture.file('resolve-initial-size.pending')
     with check(report, 'structured_resolve_pins_identity_without_taking_an_attachment'):
+        # Shell redirection creates the file before stty writes its result.
+        # Publish only after stty completes; retain the exact geometry assertion.
         result = run([fixture.binary, 'mux', 'resolve', '--terminal', '--geometry', '113x37', name,
-                      '--', '/bin/sh', '-c', 'stty size > '+shlex.quote(str(size_file))+
-                      '; exec /bin/sleep 20'], env=fixture.env)
+                      '--', '/bin/sh', '-c', 'stty size > '+shlex.quote(str(pending_size))+
+                      ' && mv -- '+shlex.quote(str(pending_size))+' '+shlex.quote(str(size_file))+
+                      ' && exec /bin/sleep 20'], env=fixture.env)
         resolved = json.loads(result.stdout)
         current = fixture.info(name)
         same_session(resolved, current)
