@@ -1217,6 +1217,13 @@ frontend_paint_model:
     jne 91f
 90: cmpl $0,frontend_preedit_len(%rip)
     je 91f
+    cmpl $0,term_view_offset(%rip)
+    jne 91f
+    # Shape first so the composition background only covers the preedit.
+    lea frontend_preedit(%rip),%rdi
+    mov frontend_preedit_len(%rip),%esi
+    call frontend_measure_text
+    mov %eax,%edx
     mov term_cursor_x(%rip),%edi
     imul R_CELL_W(%r15),%edi
     add R_PAD_X(%r15),%edi
@@ -1225,8 +1232,6 @@ frontend_paint_model:
     imul R_CELL_H(%r15),%esi
     add R_PAD_Y(%r15),%esi
     mov %esi,.Lr_draw_y(%rip)
-    mov R_WIDTH(%r15),%edx
-    sub %edi,%edx
     mov R_CELL_H(%r15),%ecx
     mov $ZTTY_THEME_BUTTON,%r8d
     call .Lr_rect

@@ -1497,7 +1497,8 @@ term_program_prefix: .asciz "TERM_PROGRAM="
 term_program_version_prefix: .asciz "TERM_PROGRAM_VERSION="
 term_environment: .asciz "TERM=xterm-256color"
 colorterm_environment: .asciz "COLORTERM=truecolor"
-term_program_environment: .asciz "TERM_PROGRAM=ztty"
+# Some clients select graphics by the program name before consulting TERM.
+term_program_environment: .asciz "TERM_PROGRAM=ztty-kitty-graphics"
 term_program_version_environment: .ascii "TERM_PROGRAM_VERSION="
     ZTTY_VERSION
     .byte 0

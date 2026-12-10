@@ -1,6 +1,6 @@
 [package]
 name = "ztty"
-version = "0.8.0"
+version = "0.8.2"
 kind = "bin"
 entry = "src/main.s"
 arch = ["x86_64"]

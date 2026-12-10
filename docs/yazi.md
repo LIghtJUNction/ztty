@@ -2,8 +2,8 @@
 
 This compatibility patch targets [Yazi v26.9.1](https://github.com/sxyazi/yazi/tree/8dd895c695a5950330c2623eb43debf323b60654).
 It recognizes ztty's own identity and chooses Yazi's `Kgp` driver for a direct
-ztty connection. ztty continues to report `TERM_PROGRAM=ztty` and retains
-Sixel support. The patch does not change Yazi's existing multiplexer overrides.
+ztty connection. ztty advertises Kitty graphics and continues to support
+Sixel. The patch does not change Yazi's existing multiplexer overrides.
 
 ## Why protocol selection matters
 
@@ -18,8 +18,8 @@ that discarded information. This is a property of this Yazi encoding path,
 not a claim that every Sixel implementation has the same palette limit.
 
 The [source patch](patches/yazi-v26.9.1-ztty.patch) adds `Brand::Ztty`, recognizes
-it from the terminal version response or `TERM_PROGRAM=ztty`, and maps it to
-`Kgp`. Yazi's
+it from the terminal version response or either ztty program name, and maps
+it to `Kgp`. Yazi's
 [Kgp encoder](https://github.com/sxyazi/yazi/blob/8dd895c695a5950330c2623eb43debf323b60654/yazi-adapter/src/drivers/kgp.rs)
 sends RGB8 and RGBA8 images as 24-bit and 32-bit data respectively. The patch
 includes tests for ztty version recognition and Kgp selection when both image

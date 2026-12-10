@@ -473,11 +473,12 @@ MCP exposes the existing structured terminal tools over stdio or HTTP/SSE.
 HTTP authentication, session IDs, cancellation, raw reads and idle streams
 are exercised by the original protocol tests.
 
-New PTYs identify themselves with `TERM_PROGRAM=ztty` and
-`TERM_PROGRAM_VERSION` from the build version (`0.8.1` in this release).
+New PTYs advertise Kitty graphics with `TERM_PROGRAM=ztty-kitty-graphics` and
+set `TERM_PROGRAM_VERSION` from the build version. This lets clients such as
+Codex that select image protocols from the program name enable previews.
 `TERM=xterm-256color` supplies the terminal capability name. Inherited copies
-of these identity variables are replaced. Applications can use protocol queries
-to detect graphics support; `TERM_PROGRAM` identifies the terminal itself.
+of these variables are replaced. Applications can also query Kitty graphics or
+Sixel support over the terminal connection.
 
 Remote SSH launches use literal OpenSSH argument vectors and explicit
 remote-shell quoting. Native windows, related remote panes and `--terminal`

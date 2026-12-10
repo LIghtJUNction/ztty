@@ -172,7 +172,7 @@ print(json.dumps(dict(values={key:os.environ.get(key) for key in keys},
         self.assertEqual(value["exit_code"], 0)
         self.assertEqual(json.loads(value["output"]), dict(
             values=dict(TERM="xterm-256color", COLORTERM="truecolor",
-                        TERM_PROGRAM="ztty", TERM_PROGRAM_VERSION=version),
+                        TERM_PROGRAM="ztty-kitty-graphics", TERM_PROGRAM_VERSION=version),
             counts={key: 1 for key in keys}, sentinel="preserved"))
 
     def test_control_requires_explicit_takeover_and_preserves_child(self):

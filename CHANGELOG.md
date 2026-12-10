@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2 — 2026-12-10
+
+- Advertise Kitty graphics to applications such as Codex to enable image previews.
+- Limit the Wayland input-method background to the composing text so it no
+  longer darkens the rest of the terminal row.
+
 ## 0.7.1 — 2026-12-07
 
 - Honor ordered font-family lists and resolve all candidates in one directory pass.

@@ -468,6 +468,33 @@ class WaylandTests(unittest.TestCase):
         self.assertEqual(var(LIB,'wayland_paste_pending'),1)
         var(LIB,'wayland_input_budget',4096)
         self.assertEqual(self.pump()[0],b'queued')
+    def test_ime_preedit_preserves_pixels_beyond_the_composition(self):
+        server=self.open()
+        self.feed('\x1b[?25l\x1b[1;20Hright of preedit\x1b[H')
+
+        def frame():
+            commit=server.commits+1
+            self.assertEqual(LIB.wayland_render(),0)
+            self.pump(.05,lambda:server.commits==commit)
+            self.assertEqual(server.commits,commit)
+            self.pump(.02)
+            return server.images[server.attached][0][:]
+
+        before=frame()
+        for text in ('拼音abc','拼'):
+            server.send(server.text,2,string(text)+u(0,len(text.encode())))
+            server.send(server.text,5,u(server.imserial))
+            self.assertEqual(self.pump()[0],b'')
+            composed=frame()
+            self.assertNotEqual(composed,before)
+            _,width,height,stride=server.images[server.attached]
+            for row in range(height):
+                far_right=slice(row*stride+width//8*4,(row+1)*stride)
+                self.assertEqual(composed[far_right],before[far_right])
+        server.send(server.text,3,string('拼'))
+        server.send(server.text,5,u(server.imserial))
+        self.assertEqual(self.pump()[0],'拼'.encode())
+        self.assertEqual(frame(),before)
     def test_observer_does_not_request_paste_or_enable_ime(self):
         server=self.open();var(LIB,'frontend_read_only',1);var(LIB,'wayland_input_budget',0)
         server.add_offer(b'NO');self.pump()

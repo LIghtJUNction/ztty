@@ -21,7 +21,7 @@ diff --git a/yazi-emulator/src/brand.rs b/yazi-emulator/src/brand.rs
  		}
  
  		match &*env::var("TERM_PROGRAM").unwrap_or_default() {
-+			"ztty" => return Some(Self::Ztty),
++			"ztty" | "ztty-kitty-graphics" => return Some(Self::Ztty),
  			"iTerm.app" => return Some(Self::Iterm2),
  			"WezTerm" => return Some(Self::WezTerm),
  			"ghostty" => return Some(Self::Ghostty),
