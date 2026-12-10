@@ -1,12 +1,12 @@
 .include "session.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl session_create_request
 .globl session_worker_finish
 .macro creq label
     mov session_request_root(%rip),%rdi
     lea \label(%rip),%rsi
-    call json_get
+    call mcp_json_get
 .endm
 session_create_request:
     push %rbp
@@ -24,7 +24,7 @@ session_create_request:
     test %rax,%rax
     jz 90f
     mov %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     test %edx,%edx
     jz .Lsc_invalid
     mov %eax,.Lsc_ui_host(%rip)
@@ -50,7 +50,7 @@ session_create_request:
     test %rax,%rax
     je 2f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsc_invalid
     cmp $2,%rax
@@ -62,7 +62,7 @@ session_create_request:
     test %rax,%rax
     je 3f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsc_invalid
     cmp $2,%rax
@@ -74,7 +74,7 @@ session_create_request:
     test %rax,%rax
     je 31f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsc_invalid
     cmp $100000,%rax

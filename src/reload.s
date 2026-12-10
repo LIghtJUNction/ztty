@@ -1,6 +1,6 @@
 .include "session.inc"
 .include "reload.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .global session_reload_cli,session_reload_request,session_reload_broker_tick
 .global session_reload_worker_command,session_reload_worker_gate,session_reload_broker_restored
@@ -25,21 +25,21 @@ session_reload_cli:
     mov 24(%rbx),%r12
     cmpb $'/',(%r12)
     jne .Lrc_bad
-1:  call json_begin
+1:  call mcp_json_begin
     lea rc_request(%rip),%rdi
-    call json_z
+    call mcp_json_z
     test %r12,%r12
     jz 2f
     lea rc_binary_field(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov %r12,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
 2:  xor %edi,%edi
     call session_rpc_context
     mov $'}',%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call session_exchange
     test %rax,%rax
     jz .Lrc_bad
@@ -66,7 +66,7 @@ session_reload_request:
     sub $8,%rsp
     mov $-1,%r12d
     lea rc_binary_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     lea rc_self(%rip),%rdi
     test %rax,%rax
     jz 1f
@@ -134,21 +134,21 @@ session_reload_request:
 .Lrr_completed:
     cmpl $0,R_RELOAD_STATUS(%rbx)
     js .Lrr_shared_error
-    call json_begin
+    call mcp_json_begin
     lea rc_success(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov R_PID(%rbx),%edi
-    call json_u64
+    call mcp_json_u64
     lea rc_sessions(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov R_RELOAD_COUNT(%rbx),%edi
-    call json_u64
+    call mcp_json_u64
     lea rc_views(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov R_RELOAD_VIEWS(%rbx),%edi
-    call json_u64
+    call mcp_json_u64
     lea rc_success_end(%rip),%rdi
-    call json_z
+    call mcp_json_z
     jmp .Lrr_close
 .Lrr_shared_error:
     mov R_RELOAD_ERROR(%rbx),%edi
@@ -188,13 +188,13 @@ rl_error_json:
 1:  mov $6,%edi
 2:  lea rc_errors(%rip),%rax
     mov (%rax,%rdi,8),%rbx
-    call json_begin
+    call mcp_json_begin
     lea rc_error_prefix(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov %rbx,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     mov $'}',%edi
-    call json_byte
+    call mcp_json_byte
     pop %rbx
     ret
 

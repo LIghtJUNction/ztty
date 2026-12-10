@@ -2,19 +2,19 @@
 # an input lease, a window, a worker mutex or a second copy of terminal state.
 .include "session.inc"
 .include "session_completion.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl session_launch_wait_prepare,session_launch_wait,session_launch_wait_close
 .macro lw_text label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 .macro lw_field label
     mov %rbx,%rdi
     lea \label(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Llw_prepare_bad
 .endm
@@ -31,16 +31,16 @@ session_launch_wait_prepare:
     movq $0,.Llw_map(%rip)
     movq $0,.Llw_slot(%rip)
     movq $0,.Llw_completion(%rip)
-    call json_begin
+    call mcp_json_begin
     lw_text .Llw_view
     mov %r12,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     xor %edi,%edi
     call session_rpc_context
     mov $125,%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call session_exchange
     mov %rax,%rdi
     call session_rpc_result
@@ -200,9 +200,9 @@ session_launch_wait:
     push %r12
     push %r13
     lea .Llw_attachment_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     xor %r12d,%r12d
     test %edx,%edx
     cmovne %rax,%r12

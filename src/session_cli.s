@@ -1,4 +1,4 @@
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl session_cli_dispatch,session_launch,session_rpc_context,session_rpc_result
 .globl session_client_actor,session_client_origin,session_cli_print
@@ -12,7 +12,7 @@
 .endm
 .macro ctext label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 
 # Early entry before the ordinary launch parser; -1 means not a subcommand.
@@ -80,7 +80,7 @@ session_cli_dispatch:
     jne .Lc_send
     ctext .Lc_filter
     mov 16(%r13),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     jmp .Lc_send
 .Lc_simple_call:
     cmp $3,%r12
@@ -95,7 +95,7 @@ session_cli_dispatch:
     call .Lc_session
     ctext .Lc_name_field
     mov 24(%r13),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     jmp .Lc_send
 .Lc_control_call:
     cmp $4,%r12
@@ -106,7 +106,7 @@ session_cli_dispatch:
     call .Lc_session
     ctext .Lc_action
     mov 24(%r13),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     cmp $5,%r12
     jne .Lc_send
     mov 32(%r13),%rdi
@@ -119,7 +119,7 @@ session_cli_dispatch:
 .Lc_command_call:
     cmp $4,%r12
     jne .Lc_bad
-    call json_begin
+    call mcp_json_begin
     ctext .Lc_command_request
     call .Lc_session
     ctext .Lc_command_id
@@ -130,26 +130,26 @@ session_cli_dispatch:
     cmpb $0,(%rdx)
     jne .Lc_bad
     mov %rax,%rdi
-    call json_u64
+    call mcp_json_u64
     jmp .Lc_send
 .Lc_begin:
-    call json_begin
+    call mcp_json_begin
     ctext .Lc_op
     mov 8(%r13),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     ret
 .Lc_session:
     ctext .Lc_session_field
     mov 16(%r13),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     ret
 .Lc_send:
     xor %edi,%edi
     call session_rpc_context
     mov $125,%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call session_exchange
     mov %rax,%rdi
     call session_cli_print
@@ -165,34 +165,34 @@ session_cli_dispatch:
     jle .Lc_bad
     mov %rax,%rsi
     lea .Lc_rpc_input(%rip),%rdi
-    call json_parse
+    call mcp_json_parse
     test %rax,%rax
     jz .Lc_bad
     cmpl $J_OBJECT,J_TYPE(%rax)
     jne .Lc_bad
     mov %rax,%r14
-    call json_begin
+    call mcp_json_begin
     mov %r14,%rdi
-    call json_emit
-    decq json_output_length(%rip)
+    call mcp_json_emit
+    decq mcp_json_output_length(%rip)
     xor %edi,%edi
     call session_rpc_context
     mov $125,%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call session_exchange
     test %rax,%rax
     jz .Lc_bad
     mov %rax,%r14
-    call json_begin
+    call mcp_json_begin
     mov %r14,%rdi
-    call json_emit
+    call mcp_json_emit
     mov $10,%edi
-    call json_byte
+    call mcp_json_byte
     mov $1,%edi
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rdx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rdx
     call write_all
     xor %eax,%eax
     jmp .Lc_return
@@ -221,15 +221,15 @@ session_rpc_context:
     call session_address_init
     ctext .Lc_actor
     mov session_client_actor(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     ctext .Lc_origin
     mov session_client_origin(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     cmpq $0,session_token(%rip)
     je 1f
     ctext .Lc_token
     mov session_token(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
 1:  test %r12d,%r12d
     jz 4f
     ctext .Lc_env
@@ -241,14 +241,14 @@ session_rpc_context:
     test %r12d,%r12d
     jz 21f
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
     mov (%rbx),%rdi
-21: call json_quote_z
+21: call mcp_json_quote_z
     mov $1,%r12d
     add $8,%rbx
     jmp 2b
 3:  mov $93,%edi
-    call json_byte
+    call mcp_json_byte
 4:  pop %r12
     pop %rbx
     ret
@@ -258,16 +258,16 @@ session_rpc_result:
     push %rbx
     mov %rdi,%rbx
     lea .Lc_ok_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     test %edx,%edx
     jz 1f
     test %eax,%eax
     jz 1f
     mov %rbx,%rdi
     lea .Lc_result_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     pop %rbx
     ret
 1:  xor %eax,%eax
@@ -281,20 +281,20 @@ session_cli_print:
     test %rax,%rax
     jz 1f
     mov %rax,%rbx
-    call json_begin
+    call mcp_json_begin
     mov %rbx,%rdi
-    call json_emit
+    call mcp_json_emit
     mov $10,%edi
-    call json_byte
+    call mcp_json_byte
     mov $1,%edi
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rdx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rdx
     call write_all
     xor %eax,%eax
     jmp 3f
 1:  mov %rbx,%rdi
     lea .Lc_error_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz 2f
     cmpl $J_STRING,J_TYPE(%rax)
@@ -342,20 +342,20 @@ session_launch:
     js 92f
     movl $1,session_view_preopened(%rip)
 91:
-    call json_begin
+    call mcp_json_begin
     ctext .Lc_create
     mov session_name(%rip),%rdi
     test %rdi,%rdi
     je 0f
     ctext .Lc_name_field
     mov session_name(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
 0:  ctext .Lc_cols
     mov term_cols(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     ctext .Lc_rows
     mov term_rows(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     call session_theme_json
     call session_ssh_json
     cmpl $2,run_mode(%rip)
@@ -370,7 +370,7 @@ session_launch:
     test %rax,%rax
     js 5f
     lea .Lc_cwd_buffer(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     ctext .Lc_command
     mov child_argv(%rip),%rbx
     xor %r12d,%r12d
@@ -380,20 +380,20 @@ session_launch:
     test %r12d,%r12d
     jz 11f
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
     mov (%rbx),%rdi
-11: call json_quote_z
+11: call mcp_json_quote_z
     mov $1,%r12d
     add $8,%rbx
     jmp 1b
 2:  mov $93,%edi
-    call json_byte
+    call mcp_json_byte
     mov $1,%edi
     call session_rpc_context
     mov $125,%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call session_exchange
     mov %rax,%rbx
     mov %rax,%rdi
@@ -403,14 +403,14 @@ session_launch:
     mov %rax,%r12
     mov %rax,%rdi
     lea .Lc_id_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     mov %rax,.Lc_created_id(%rip)
     mov %r12,%rax
     mov %rax,%rdi
     lea .Lc_uri_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz 5f
     mov J_DATA(%rax),%rsi

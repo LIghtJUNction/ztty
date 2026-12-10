@@ -1,6 +1,6 @@
 .include "session.inc"
 .include "session_view.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .include "config.inc"
 .include "terminal.inc"
 .section .text
@@ -10,28 +10,28 @@
 session_theme_json:
     push %rbx
     lea .Lst_history(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov initial_history(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     lea .Lst_theme_field(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov config_state+CFG_FG(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
     mov config_state+CFG_BG(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     xor %ebx,%ebx
 1:  mov $44,%edi
-    call json_byte
+    call mcp_json_byte
     lea config_state+CFG_PALETTE(%rip),%rax
     mov (%rax,%rbx,4),%edi
-    call json_u64
+    call mcp_json_u64
     inc %ebx
     cmp $16,%ebx
     jb 1b
     mov $93,%edi
-    call json_byte
+    call mcp_json_byte
     pop %rbx
     ret
 
@@ -45,7 +45,7 @@ session_theme_parse:
     rep movsl
     mov session_request_root(%rip),%rdi
     lea .Lst_theme_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     je 3f
     cmpl $J_ARRAY,J_TYPE(%rax)
@@ -55,7 +55,7 @@ session_theme_parse:
     mov J_CHILD(%rax),%rbx
     xor %r12d,%r12d
 1:  mov %rbx,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz 4f
     cmp $0xffffff,%rax

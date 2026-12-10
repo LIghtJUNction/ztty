@@ -19,6 +19,7 @@ import tempfile
 import unittest
 
 from test_asm_workspace import Tree
+from asm_frontend_test_support import DEPS
 
 ROOT = Path(__file__).resolve().parents[1]
 SLOT = 1048576
@@ -68,18 +69,19 @@ class Snapshots(unittest.TestCase):
             snapshot = snapshot.with_suffix(".s.wip")
         shared = directory / "snapshot.so"
         subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic",
-                        "-Wa,-I" + str(ROOT / "include"), "-x", "assembler",
-                        str(snapshot), str(ROOT / "src/mcp_json.s"),
+                        "-Wa,-I" + str(ROOT / "include"), "-Wa,-I" + str(DEPS / "include"), "-x", "assembler",
+                        str(snapshot),
                         str(ROOT / "src/session_workspace_tree.s"),
-                        "-x", "c", str(adapter), "-o", str(shared)], check=True)
+                        "-x", "c", str(adapter), "-x", "none",
+                        str(DEPS / "lib/libmcp-wire.a"), "-o", str(shared)], check=True)
         cls.lib = C.CDLL(str(shared))
-        cls.lib.json_parse.argtypes = [C.c_char_p, C.c_size_t]
-        cls.lib.json_parse.restype = C.c_void_p
-        cls.lib.json_discard_scratch.restype = C.c_long
+        cls.lib.mcp_json_parse.argtypes = [C.c_char_p, C.c_size_t]
+        cls.lib.mcp_json_parse.restype = C.c_void_p
+        cls.lib.mcp_json_discard_scratch.restype = C.c_long
         cls.lib.workspace_snapshot_validate.argtypes = [C.c_void_p, C.c_uint]
         cls.lib.workspace_snapshot_validate.restype = C.c_long
         cls.lib.session_workspace_export.restype = C.c_long
-        cls.lib.json_put.argtypes = [C.c_char_p, C.c_size_t]
+        cls.lib.mcp_json_put.argtypes = [C.c_char_p, C.c_size_t]
         cls.lib.workspace_tree_add.argtypes = [C.c_uint, C.c_uint]
         cls.lib.workspace_tree_focus.argtypes = [C.c_uint]
         cls.lib.workspace_tree_remove.argtypes = [C.c_uint]
@@ -99,9 +101,9 @@ class Snapshots(unittest.TestCase):
         cls.staged_ids = (C.c_uint64 * 64).in_dll(cls.lib, "workspace_snapshot_ids")
         cls.staged_created = (C.c_uint64 * 64).in_dll(cls.lib, "workspace_snapshot_created")
         cls.staged_slots = (C.c_uint64 * 64).in_dll(cls.lib, "workspace_snapshot_slots")
-        cls.output = (C.c_ubyte * 4194304).in_dll(cls.lib, "json_output")
-        cls.output_length = C.c_uint64.in_dll(cls.lib, "json_output_length")
-        cls.output_error = C.c_int32.in_dll(cls.lib, "json_output_error")
+        cls.output = (C.c_ubyte * 4194304).in_dll(cls.lib, "mcp_json_output")
+        cls.output_length = C.c_uint64.in_dll(cls.lib, "mcp_json_output_length")
+        cls.output_error = C.c_int32.in_dll(cls.lib, "mcp_json_output_error")
 
     @classmethod
     def tearDownClass(cls):
@@ -131,7 +133,7 @@ class Snapshots(unittest.TestCase):
                                       (5160, "Q", DISPLAY), (5200, "Q", VIEW_START)]:
                 self.put_registry(offset + field, fmt, value)
             C.memmove(self.registry_address + offset + 496, uri.encode() + b"\0", len(uri) + 1)
-        self.lib.json_begin()
+        self.lib.mcp_json_begin()
 
     def put_registry(self, offset, fmt, value):
         raw = struct.pack("<" + fmt, value)
@@ -190,15 +192,15 @@ class Snapshots(unittest.TestCase):
                     maximized=self.tree.maximized, nodes=nodes)
 
     def export(self, prefix=b""):
-        self.lib.json_begin()
-        self.lib.json_put(prefix, len(prefix))
+        self.lib.mcp_json_begin()
+        self.lib.mcp_json_put(prefix, len(prefix))
         result = self.lib.session_workspace_export()
         raw = bytes(self.output[:self.output_length.value])
         return result, raw
 
     def validate(self, value, flags=0):
         raw = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
-        root = self.lib.json_parse(raw, len(raw))
+        root = self.lib.mcp_json_parse(raw, len(raw))
         if not root:
             return -22
         return self.lib.workspace_snapshot_validate(root, flags)
@@ -420,7 +422,7 @@ class Snapshots(unittest.TestCase):
             self.assertEqual(raw, prefix)
             self.assertEqual(bytes(self.staged), stage)
             undo()
-        self.lib.json_begin()
+        self.lib.mcp_json_begin()
         self.output_length.value = len(self.output) - 4
         before = self.output_length.value
         self.assertEqual(self.lib.session_workspace_export(), -75)
@@ -469,7 +471,7 @@ class Snapshots(unittest.TestCase):
         # Derive private arena addresses from real returned nodes, not an
         # exported production test ABI or a copied implementation of the parser.
         raw = b'{"arena":"owned"}'
-        tree = self.lib.json_parse(raw, len(raw))
+        tree = self.lib.mcp_json_parse(raw, len(raw))
         self.assertTrue(tree)
         key = C.c_void_p.from_address(tree + 24).value
         text = C.c_void_p.from_address(key + 8).value
@@ -498,7 +500,7 @@ class Snapshots(unittest.TestCase):
             ranges.append((first, last))
         self.output_length.value, self.output_error.value = 123, -75
         for _ in range(2):
-            self.assertEqual(self.lib.json_discard_scratch(), 0)
+            self.assertEqual(self.lib.mcp_json_discard_scratch(), 0)
             for first, last in ranges:
                 present = (C.c_ubyte * ((last - first) // page))()
                 self.assertEqual(libc.mincore(first, last - first, present), 0)
@@ -506,7 +508,7 @@ class Snapshots(unittest.TestCase):
             self.assertEqual((self.output_length.value, self.output_error.value),
                              (123, -75))
             self.assertEqual(bytes(self.staged), stage)
-        self.assertFalse(self.lib.json_parse(b'{"broken":', 10))
+        self.assertFalse(self.lib.mcp_json_parse(b'{"broken":', 10))
         self.assertEqual(self.validate(expected), 0)
         self.assert_stage(expected)
         status, raw = self.export()
@@ -534,7 +536,7 @@ class Snapshots(unittest.TestCase):
                 if libc.mlock(locked, page):
                     self.skipTest(f"mlock unavailable: errno {C.get_errno()}")
                 try:
-                    self.assertEqual(self.lib.json_discard_scratch(), 0)
+                    self.assertEqual(self.lib.mcp_json_discard_scratch(), 0)
                     self.assertEqual(C.string_at(locked, page), b'\x6d' * page)
                     present = (C.c_ubyte * 1)()
                     self.assertEqual(libc.mincore(starts[1 - locked_index], page, present), 0)
@@ -550,10 +552,10 @@ class Snapshots(unittest.TestCase):
         raw = b"[18446744073709551616,-12.5e+2]"
         source = C.create_string_buffer(raw)
         source_begin = C.addressof(source)
-        emit = self.lib.json_emit
+        emit = self.lib.mcp_json_emit
         emit.argtypes, emit.restype = [C.c_void_p], None
         for _ in range(2):
-            tree = self.lib.json_parse(source, len(raw))
+            tree = self.lib.mcp_json_parse(source, len(raw))
             self.assertTrue(tree)
             node = C.c_void_p.from_address(tree + 24).value
             for number in (b"18446744073709551616", b"-12.5e+2"):
@@ -566,24 +568,24 @@ class Snapshots(unittest.TestCase):
                 self.assertEqual(C.string_at(data, length), number)
                 node = C.c_void_p.from_address(node + 32).value
             self.assertFalse(node)
-            self.lib.json_begin()
+            self.lib.mcp_json_begin()
             emit(tree)
             self.assertEqual(self.output_error.value, 0)
             self.assertEqual(bytes(self.output[:self.output_length.value]), raw)
             # Every tree/output borrower above is finished. The caller's input
             # remains independent; using old nodes after release is forbidden.
-            self.assertEqual(self.lib.json_discard_scratch(), 0)
+            self.assertEqual(self.lib.mcp_json_discard_scratch(), 0)
             self.assertEqual(source.raw, raw + b"\0")
 
 
     def test_14_output_only_fork_discard_keeps_parent_and_parser_borrowers(self):
         raw = b'{"numbers":[18446744073709551616,-12.5e+2],"text":"' + b"T" * 16384 + b'"}'
         source = C.create_string_buffer(raw)
-        tree = self.lib.json_parse(source, len(raw))
+        tree = self.lib.mcp_json_parse(source, len(raw))
         self.assertTrue(tree)
         encoded_request = b'{"request":"' + b"parent-owned-" * 2048 + b'"}'
-        self.lib.json_begin()
-        self.lib.json_put(encoded_request, len(encoded_request))
+        self.lib.mcp_json_begin()
+        self.lib.mcp_json_put(encoded_request, len(encoded_request))
         output = C.addressof(self.output)
         controls = (self.output_length.value, self.output_error.value)
         child = os.fork()
@@ -591,7 +593,7 @@ class Snapshots(unittest.TestCase):
             import signal
             signal.alarm(5)
             try:
-                if self.lib.json_discard_output_scratch() != 0:
+                if self.lib.mcp_json_discard_output_scratch() != 0:
                     os._exit(10)
                 libc = C.CDLL(None, use_errno=True)
                 libc.mincore.argtypes = [C.c_void_p, C.c_size_t, C.c_void_p]
@@ -601,12 +603,12 @@ class Snapshots(unittest.TestCase):
                 if (self.output_length.value, self.output_error.value) != controls:
                     os._exit(12)
                 # Tree/text and raw numeric input remain valid in this child.
-                self.lib.json_begin()
-                self.lib.json_emit.argtypes = [C.c_void_p]
-                self.lib.json_emit(tree)
+                self.lib.mcp_json_begin()
+                self.lib.mcp_json_emit.argtypes = [C.c_void_p]
+                self.lib.mcp_json_emit(tree)
                 if bytes(self.output[:self.output_length.value]) != raw:
                     os._exit(13)
-                if self.lib.json_discard_output_scratch() != 0:
+                if self.lib.mcp_json_discard_output_scratch() != 0:
                     os._exit(14)
                 os._exit(0)
             except BaseException:
@@ -615,9 +617,9 @@ class Snapshots(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual((self.output_length.value, self.output_error.value), controls)
         self.assertEqual(bytes(self.output[:self.output_length.value]), encoded_request)
-        self.lib.json_begin()
-        self.lib.json_emit.argtypes = [C.c_void_p]
-        self.lib.json_emit(tree)
+        self.lib.mcp_json_begin()
+        self.lib.mcp_json_emit.argtypes = [C.c_void_p]
+        self.lib.mcp_json_emit(tree)
         self.assertEqual(bytes(self.output[:self.output_length.value]), raw)
         self.assertEqual(source.raw, raw + b"\0")
 
@@ -680,7 +682,7 @@ class SparsePaneOwnership(unittest.TestCase):
         adapter.write_text(SPARSE_ADAPTER)
         cls.shared = cls.directory / "sparse.so"
         subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic,-z,noexecstack",
-                        "-Wa,--fatal-warnings,-I" + str(ROOT / "include"),
+                        "-Wa,--fatal-warnings,-I" + str(ROOT / "include"), "-Wa,-I" + str(DEPS / "include"),
                         str(ROOT / "src/session_workspace_tree.s"),
                         str(ROOT / "src/session_workspace_state.s"),
                         str(bridge), str(adapter), "-o", str(cls.shared)], check=True)
@@ -1053,7 +1055,7 @@ class ViewStartupScratch(unittest.TestCase):
             return text[start:text.index(last, start)]
 
         io = sources["session_io"]
-        io_text = ('.include "session.inc"\n.include "mcp_json.inc"\n.text\n'
+        io_text = ('.include "session.inc"\n.include "mcp-wire/json.inc"\n.text\n'
                    '.globl session_copy_z,session_send_all,session_read_line,session_exchange\n'
                    '.globl session_registry,session_registry_fd,session_token,session_reply_buffer\n'
                    + between(io, "session_copy_z:\n", "session_sleep_ms:\n")
@@ -1101,9 +1103,9 @@ test_view_return:
         cls.shared = cls.directory / "startup.so"
         subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-Werror",
                         "-Wl,-Bsymbolic,-z,noexecstack,-z,defs",
-                        "-Wa,--fatal-warnings,-I" + str(ROOT / "include"),
-                        *paths, str(ROOT / "src/mcp_json.s"),
-                        str(ROOT / "src/common.s"), str(adapter),
+                        "-Wa,--fatal-warnings,-I" + str(ROOT / "include"), "-Wa,-I" + str(DEPS / "include"),
+                        *paths,
+                        str(ROOT / "src/common.s"), str(adapter), str(DEPS / "lib/libmcp-wire.a"),
                         "-o", str(cls.shared)], check=True)
 
     def setUp(self):
@@ -1117,7 +1119,7 @@ test_view_return:
         self.lib.session_view_run.restype = C.c_int
         self.lib.session_launch.restype = C.c_int
         self.lib.session_reply_discard_scratch.restype = C.c_int
-        self.lib.json_emit.argtypes = [C.c_void_p]
+        self.lib.mcp_json_emit.argtypes = [C.c_void_p]
         for name in ("test_cli_input_address", "test_cli_id_address"):
             getattr(self.lib, name).restype = C.c_void_p
         self.reply = C.addressof((C.c_ubyte * 1048576).in_dll(self.lib, "session_reply_buffer"))
@@ -1229,12 +1231,12 @@ test_view_return:
             self.assertTrue(tree)
             self.finish_exchange()
             self.assertGreater(self.resident(), 0)
-            self.lib.json_begin()
-            self.lib.json_emit(tree)
-            size = C.c_uint64.in_dll(self.lib, "json_output_length").value
-            output = C.addressof(C.c_ubyte.in_dll(self.lib, "json_output"))
+            self.lib.mcp_json_begin()
+            self.lib.mcp_json_emit(tree)
+            size = C.c_uint64.in_dll(self.lib, "mcp_json_output_length").value
+            output = C.addressof(C.c_ubyte.in_dll(self.lib, "mcp_json_output"))
             self.assertEqual(C.string_at(output, size), raw)
-            self.assertEqual(self.lib.json_discard_scratch(), 0)
+            self.assertEqual(self.lib.mcp_json_discard_scratch(), 0)
             self.assertEqual(self.lib.session_reply_discard_scratch(), 0)
             self.assertEqual(self.resident(), 0)
 
@@ -1329,12 +1331,12 @@ extern char **environ;
 char **process_env;
 int session_view_is_mux, test_daemon_pid;
 void session_wake(void) { _exit(90); }
-extern unsigned char json_output[4194304];
-extern uint64_t json_output_length;
+extern unsigned char mcp_json_output[4194304];
+extern uint64_t mcp_json_output_length;
 extern long session_start_server(void);
 extern void *session_registry;
-extern void json_begin(void), json_z(const char *), json_u64(uint64_t), json_emit(void *);
-extern void json_put(const char *, size_t);
+extern void mcp_json_begin(void), mcp_json_z(const char *), mcp_json_u64(uint64_t), mcp_json_emit(void *);
+extern void mcp_json_put(const char *, size_t);
 static pid_t owned_daemon;
 static void deadline(int unused) {
     (void)unused;
@@ -1344,13 +1346,13 @@ static void deadline(int unused) {
 void session_reload_broker_tick(void) {}
 void session_broker_dispatch(void *tree) {
     unsigned char pages[4] = {0};
-    unsigned resident = mincore(json_output, 4 * 4096, pages) ? 99 : 0;
+    unsigned resident = mincore(mcp_json_output, 4 * 4096, pages) ? 99 : 0;
     for (unsigned i=0; i<4; i++) resident += !!(pages[i] & 1);
-    json_begin();
-    json_z("{\"broker_pid\":");
-    json_u64(*(uint32_t *)((unsigned char *)session_registry + 12));
-    json_z(",\"inherited_output_resident\":"); json_u64(resident);
-    json_z(",\"request\":"); json_emit(tree); json_z("}");
+    mcp_json_begin();
+    mcp_json_z("{\"broker_pid\":");
+    mcp_json_u64(*(uint32_t *)((unsigned char *)session_registry + 12));
+    mcp_json_z(",\"inherited_output_resident\":"); mcp_json_u64(resident);
+    mcp_json_z(",\"request\":"); mcp_json_emit(tree); mcp_json_z("}");
 }
 int main(void) {
     int result = 1;
@@ -1392,12 +1394,12 @@ int main(void) {
     char original[16384]; memset(original, 'P', sizeof(original));
     memcpy(original, "{\"request\":\"", 12);
     original[sizeof(original)-2]='\"'; original[sizeof(original)-1]='}';
-    json_begin(); json_put(original, sizeof(original));
+    mcp_json_begin(); mcp_json_put(original, sizeof(original));
     long started = session_start_server();
     if (started != 0) { fprintf(stderr, "session_start_server: %ld\n", started); goto done; }
     owned_daemon=test_daemon_pid;
     if (owned_daemon<=0) { result=3; goto done; }
-    if (json_output_length != sizeof(original) || memcmp(json_output, original, sizeof(original))) {
+    if (mcp_json_output_length != sizeof(original) || memcmp(mcp_json_output, original, sizeof(original))) {
         result = 4; goto done;
     }
     for (unsigned iteration=0; iteration<3; iteration++) {
@@ -1437,7 +1439,7 @@ int main(void) {
             "{\"broker_pid\":%ld,\"inherited_output_resident\":0,\"request\":{\"seq\":%u,\"number\":18446744073709551616}}\n",
             (long)owned_daemon,iteration);
         if (strcmp(response,expected)) { result=7; goto done; }
-        if (json_output_length!=sizeof(original) || memcmp(json_output,original,sizeof(original))) {
+        if (mcp_json_output_length!=sizeof(original) || memcmp(mcp_json_output,original,sizeof(original))) {
             result=8; goto done;
         }
     }
@@ -1460,7 +1462,7 @@ class BrokerStartupOutput(unittest.TestCase):
         # Keep the complete production daemon startup, accept/fork loop and peer
         # read/send/exit path. Only semantic dispatch and reload are adapters.
         source = (ROOT / "src/session_broker.s").read_text()
-        prefix = source[:source.index("# Request tree -> json_output envelope.")]
+        prefix = source[:source.index("# Request tree -> mcp_json_output envelope.")]
         # Record only the real first fork's return PID for bounded cleanup. This
         # test-only MOV preserves flags/registers and every production branch.
         fork = "    mov $57,%eax\n    syscall\n"
@@ -1475,10 +1477,11 @@ class BrokerStartupOutput(unittest.TestCase):
             adapter.write_text(BROKER_OUTPUT_ADAPTER)
             binary = folder / "broker-output"
             subprocess.run(["cc", "-no-pie", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-Wl,-z,noexecstack", "-Wa,--fatal-warnings,-I" + str(ROOT / "include"),
+                            "-Wl,-z,noexecstack", "-Wa,--fatal-warnings,-I" + str(ROOT / "include"), "-Wa,-I" + str(DEPS / "include"),
                             str(assembly), str(ROOT / "src/session_io.s"),
-                            str(ROOT / "src/mcp_json.s"), str(ROOT / "src/common.s"),
-                            str(adapter), "-o", str(binary)], check=True)
+                            str(ROOT / "src/common.s"),
+                            str(adapter), str(DEPS / "lib/libmcp-wire.a"),
+                            "-o", str(binary)], check=True)
             completed = subprocess.run([str(binary)], capture_output=True, timeout=10)
             self.assertEqual(completed.returncode, 0, completed.stderr.decode(errors="replace"))
 

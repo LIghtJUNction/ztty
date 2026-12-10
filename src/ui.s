@@ -1,7 +1,7 @@
 # ZUI/1 is bounded declarative data. Parsing never executes terminal-supplied
 # actions; only an authorized host may request an intent for a captured hit.
 .include "ui.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .global term_ui_apply,term_ui_set_host,term_ui_reset,term_ui_scene,term_ui_node
 .global term_ui_action,term_ui_action_length,term_ui_state,term_ui_revision
@@ -91,7 +91,7 @@ ui_keys: # object, table of {key*,bit} ->mask/-1
     test %rsi,%rsi
     jz 8f
     mov %rbx,%rdi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz 3f
     add $16,%r14
@@ -111,9 +111,9 @@ ui_keys: # object, table of {key*,bit} ->mask/-1
     ret
 ui_uint:
     sub $8,%rsp
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     add $8,%rsp
     ret
 
@@ -127,7 +127,7 @@ term_ui_apply:
     sub $16,%rsp
     cmp $65536,%rsi
     ja .Lui_bad
-    call json_parse
+    call mcp_json_parse
     test %rax,%rax
     jz .Lui_bad
     mov %rax,%r12
@@ -146,13 +146,13 @@ term_ui_apply:
     jne .Lui_bad
     mov %r12,%rdi
     lea uk_op(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rbx
     lea ui_operation_names(%rip),%r14
     xor %r15d,%r15d
 1:  mov %rbx,%rdi
     mov (%r14,%r15,8),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz 2f
     inc %r15d
@@ -226,7 +226,7 @@ term_ui_apply:
     js .Lui_bad
     mov %r12,%rdi
     lea uk_set(%rip),%rsi
-    call json_get
+    call mcp_json_get
     jmp .Lui_entries
 .Lui_replace:
     movl $1,ui_stage+UI_PRESENT(%rip)
@@ -247,15 +247,15 @@ term_ui_apply:
     jz 1f
     mov %r12,%rdi
     lea uk_events(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     test %edx,%edx
     jz .Lui_bad
     mov %eax,ui_stage+UI_EVENTS(%rip)
 1:  mov %r12,%rdi
     lea uk_nodes(%rip),%rsi
-    call json_get
+    call mcp_json_get
 .Lui_entries:
     test %rax,%rax
     jz .Lui_bad
@@ -371,7 +371,7 @@ ui_parse_node: # object, working record ->0/-EINVAL
     jz .Lun_bad
     mov %r12,%rdi
     lea uk_type(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%r14
     lea ui_type_names(%rip),%r15
     xor %ecx,%ecx
@@ -379,7 +379,7 @@ ui_parse_node: # object, working record ->0/-EINVAL
 1:  mov %r14,%rdi
     mov (%rsp),%ecx
     mov (%r15,%rcx,8),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz 2f
     incl (%rsp)
@@ -422,7 +422,7 @@ ui_parse_node: # object, working record ->0/-EINVAL
     jz .Lun_text
     mov %r12,%rdi
     lea uk_children(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz .Lun_bad
     cmpl $J_ARRAY,J_TYPE(%rax)
@@ -442,7 +442,7 @@ ui_parse_node: # object, working record ->0/-EINVAL
 1:  test %r14,%r14
     jz .Lun_text
     mov %r14,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lun_bad
     mov %eax,%edx
@@ -465,7 +465,7 @@ ui_parse_node: # object, working record ->0/-EINVAL
     test $2048,%r13d
     jz 2f
 1:  mov %r12,%rdi
-    call json_get
+    call mcp_json_get
     cmpl $J_STRING,J_TYPE(%rax)
     jne .Lun_bad
     mov J_DATA(%rax),%rdx
@@ -478,7 +478,7 @@ ui_parse_node: # object, working record ->0/-EINVAL
     jz .Lun_style
     mov %r12,%rdi
     lea uk_action(%rip),%rsi
-    call json_get
+    call mcp_json_get
     cmpl $J_STRING,J_TYPE(%rax)
     jne .Lun_bad
     mov J_DATA(%rax),%rdx
@@ -492,14 +492,14 @@ ui_parse_node: # object, working record ->0/-EINVAL
     jz .Lun_numbers
     mov %r12,%rdi
     lea uk_style(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%r14
     lea ui_style_names(%rip),%r15
     movl $0,(%rsp)
 1:  mov %r14,%rdi
     mov (%rsp),%eax
     mov (%r15,%rax,8),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz 2f
     incl (%rsp)
@@ -542,9 +542,9 @@ ui_parse_node: # object, working record ->0/-EINVAL
     jz 2f
     mov %r12,%rdi
     lea uk_enabled(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     test %edx,%edx
     jz .Lun_bad
     mov %eax,UI_NODE_ENABLED(%rbx)
@@ -585,7 +585,7 @@ ui_valid_text: # pointer,length ->0/-EINVAL; LF and TAB are ordinary content
     jz 3f
     mov %rbx,%rdi
     mov %r12,%rsi
-    call json_utf8_decode
+    call mcp_json_utf8_decode
     test %ecx,%ecx
     jz 4f
     cmp $9,%eax
@@ -915,24 +915,24 @@ ui_pack:
 
 ui_capabilities:
     sub $8,%rsp
-    call json_begin
+    call mcp_json_begin
     lea ui_prefix(%rip),%rdi
-    call json_z
+    call mcp_json_z
     cmpl $0,term_ui_host_enabled(%rip)
     je 1f
     lea ui_caps_yes(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov term_ui_state+UI_LAST_REV(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     lea ui_caps_limits(%rip),%rdi
-    call json_z
+    call mcp_json_z
     jmp 2f
 1:  lea ui_caps_no(%rip),%rdi
-    call json_z
+    call mcp_json_z
 2:  lea ui_suffix(%rip),%rdi
-    call json_z
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_z
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call term_reply
     add $8,%rsp
     ret
@@ -960,46 +960,46 @@ term_ui_action: # node ID, captured surface, captured revision ->APC*/NULL
     cmpl $1,UI_NODE_ENABLED(%rax)
     jne .Lua_bad
     mov %rax,%rbx
-    call json_begin
+    call mcp_json_begin
     lea ui_prefix(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea ui_action_start(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov %r12,%rdi
-    call json_u64
+    call mcp_json_u64
     lea ui_action_rev(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov %r13,%rdi
-    call json_u64
+    call mcp_json_u64
     lea ui_action_node(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov UI_NODE_ID(%rbx),%edi
-    call json_u64
+    call mcp_json_u64
     lea ui_action_name(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea term_ui_state(%rip),%rdi
     add UI_NODE_ACTION(%rbx),%rdi
     mov UI_NODE_ACTION_LEN(%rbx),%esi
-    call json_quote
+    call mcp_json_quote
     lea ui_action_event(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov term_ui_state+UI_EVENT_ID(%rip),%rdi
     inc %rdi
-    call json_u64
+    call mcp_json_u64
     mov $'}',%edi
-    call json_byte
+    call mcp_json_byte
     lea ui_suffix(%rip),%rdi
-    call json_z
-    cmpl $0,json_output_error(%rip)
+    call mcp_json_z
+    cmpl $0,mcp_json_output_error(%rip)
     jne .Lua_bad
     incq term_ui_state+UI_EVENT_ID(%rip)
     mov gfx_revision@GOTPCREL(%rip),%rax
     test %rax,%rax
     jz 1f
     incq (%rax)
-1:  mov json_output_length(%rip),%rax
+1:  mov mcp_json_output_length(%rip),%rax
     mov %rax,term_ui_action_length(%rip)
-    lea json_output(%rip),%rax
+    lea mcp_json_output(%rip),%rax
     jmp .Lua_return
 .Lua_bad:
     xor %eax,%eax

@@ -109,7 +109,7 @@ session_view_run:
     test %eax,%eax
     js .Lv_setup_error
     # Connect has copied the response's identity, URI and actor into owned state.
-    call json_discard_scratch
+    call mcp_json_discard_scratch
     call session_reply_discard_scratch
     call session_theme_update
     call session_view_signals_open

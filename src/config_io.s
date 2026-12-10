@@ -22,24 +22,24 @@ config_cli_plugin:
 
 config_report_error:
     sub $8,%rsp
-    call json_begin
+    call mcp_json_begin
     lea cfi_error(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea config_path(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     mov $':',%edi
-    call json_byte
+    call mcp_json_byte
     mov config_error_line(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     lea cfi_errno(%rip),%rdi
-    call json_z
+    call mcp_json_z
     movslq config_error_code(%rip),%rdi
     neg %rdi
-    call json_u64
+    call mcp_json_u64
     mov $10,%edi
-    call json_byte
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rdx
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rdx
     mov $2,%edi
     call write_all
     add $8,%rsp

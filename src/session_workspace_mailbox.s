@@ -3,7 +3,7 @@
 .include "session.inc"
 .include "session_view.inc"
 .include "session_workspace.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .include "actions.inc"
 .section .text
 .globl session_workspace_mailbox_open,session_workspace_mailbox_close
@@ -15,17 +15,17 @@
 .weak session_workspace_drop
 .macro wm_text label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 .macro wm_get label
     mov session_workspace_request_root(%rip),%rdi
     lea \label(%rip),%rsi
-    call json_get
+    call mcp_json_get
 .endm
 .macro wm_op label,target
     mov .Lwm_op_node(%rip),%rdi
     lea \label(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jne \target
 .endm
@@ -168,12 +168,12 @@ session_workspace_find:
 session_workspace_restore_request:
     push %rbx
     lea .Lwm_layout(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     je 3f
     mov %rax,%rdi
     lea .Lwm_focused(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     je 3f
     cmpl $J_STRING,J_TYPE(%rax)
@@ -196,7 +196,7 @@ session_workspace_restore_request:
 4:  pop %rbx
     ret
 
-# Broker entry with selected slot locked. Returns complete JSON in json_output.
+# Broker entry with selected slot locked. Returns complete JSON in mcp_json_output.
 session_workspace_broker_request:
     push %rbx
     push %r12
@@ -210,11 +210,11 @@ session_workspace_broker_request:
     movl $0,4(%rsp)
     mov session_request_root(%rip),%rdi
     lea .Lwm_op(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%r12
     mov %rax,%rdi
     lea .Lwm_save(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jne 1f
     mov session_actor(%rip),%rdi
@@ -224,12 +224,12 @@ session_workspace_broker_request:
     jz .Lwm_client_denied
 1:  mov %r12,%rdi
     lea .Lwm_move(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     je 2f
     mov session_request_root(%rip),%rdi
     lea .Lwm_target(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     je .Lwm_client_invalid
     cmpl $J_STRING,J_TYPE(%rax)
@@ -323,15 +323,15 @@ session_workspace_broker_request:
     mov S_VIEW_PID(%rbx),%eax
     cmp WM_PID(%r14),%eax
     jne .Lwm_client_invalid
-    call json_begin
+    call mcp_json_begin
     mov session_request_root(%rip),%rdi
-    call json_emit
-    mov json_output_length(%rip),%rcx
+    call mcp_json_emit
+    mov mcp_json_output_length(%rip),%rcx
     cmp $WM_REQUEST_CAPACITY,%rcx
     ja .Lwm_client_invalid
     mov %ecx,WM_REQUEST_LEN(%r14)
     lea WM_REQUEST(%r14),%rdi
-    lea json_output(%rip),%rsi
+    lea mcp_json_output(%rip),%rsi
     rep movsb
     mov 8(%rsp),%rax
     mov %rax,WM_TARGET(%r14)
@@ -352,10 +352,10 @@ session_workspace_broker_request:
     ja .Lwm_client_invalid
     test %r13d,%r13d
     jz .Lwm_client_invalid
-    call json_begin
+    call mcp_json_begin
     lea WM_RESPONSE(%r14),%rdi
     mov %r13d,%esi
-    call json_put
+    call mcp_json_put
     xor %eax,%eax
     jmp .Lwm_client_cleanup
 .Lwm_wait:
@@ -430,7 +430,7 @@ session_workspace_mailbox_poll:
     cmp $WM_REQUEST_CAPACITY,%esi
     ja .Lwm_poll_invalid
     lea WM_REQUEST(%rbx),%rdi
-    call json_parse
+    call mcp_json_parse
     test %rax,%rax
     je .Lwm_poll_invalid
     cmpl $J_OBJECT,J_TYPE(%rax)
@@ -465,13 +465,13 @@ session_workspace_mailbox_poll:
     lea session_workspace_export(%rip),%rax
     test %rax,%rax
     je .Lwm_poll_invalid
-    call json_begin
+    call mcp_json_begin
     wm_text .Lwm_ok
     call session_workspace_export
     test %eax,%eax
     js .Lwm_poll_invalid
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
     jmp .Lwm_poll_reply
 .Lwm_poll_restore:
     wm_get .Lwm_layout
@@ -493,7 +493,7 @@ session_workspace_mailbox_poll:
     jz .Lwm_poll_invalid
     mov %rax,%rsi
     mov %r13,%rdi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jne 2f
     inc %r12d
@@ -519,7 +519,7 @@ session_workspace_mailbox_poll:
 .Lwm_poll_add:
     wm_get .Lwm_pane
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lwm_poll_invalid
     mov %rax,%r13
@@ -555,7 +555,7 @@ session_workspace_mailbox_poll:
     test %rax,%rax
     je 3f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lwm_poll_invalid
     test $~(VF_OBSERVE|VF_LAUNCHED),%rax
@@ -579,7 +579,7 @@ session_workspace_mailbox_poll:
     jne .Lwm_poll_invalid
     wm_get .Lwm_transfer
     mov %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     test %edx,%edx
     je .Lwm_poll_invalid
     test %eax,%eax
@@ -593,13 +593,13 @@ session_workspace_mailbox_poll:
     call session_workspace_drop
     test %eax,%eax
     js .Lwm_poll_invalid
-    call json_begin
+    call mcp_json_begin
     wm_text .Lwm_transfer_reply
     mov .Lwm_transfer_history(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     wm_text .Lwm_anchor_reply
     mov .Lwm_transfer_anchor(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     wm_text .Lwm_object_end
     jmp .Lwm_poll_reply
 .Lwm_poll_info:
@@ -608,7 +608,7 @@ session_workspace_mailbox_poll:
     call *16(%r11)
     test %eax,%eax
     js .Lwm_poll_invalid
-    call json_begin
+    call mcp_json_begin
     wm_text .Lwm_ok
     mov session_view_state+V_SLOT(%rip),%rdi
     cmpq $0,.Lwm_result_slot(%rip)
@@ -617,22 +617,22 @@ session_workspace_mailbox_poll:
 61:
     call session_info_json
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
     jmp .Lwm_poll_reply
 .Lwm_poll_empty:
-    call json_begin
+    call mcp_json_begin
     wm_text .Lwm_done
     jmp .Lwm_poll_reply
 .Lwm_poll_invalid:
-    call json_begin
+    call mcp_json_begin
     wm_text .Lwm_error
 .Lwm_poll_reply:
-    mov json_output_length(%rip),%rcx
+    mov mcp_json_output_length(%rip),%rcx
     cmp $WM_RESPONSE_CAPACITY,%rcx
     ja .Lwm_poll_invalid
     mov %ecx,WM_RESPONSE_LEN(%rbx)
     lea WM_RESPONSE(%rbx),%rdi
-    lea json_output(%rip),%rsi
+    lea mcp_json_output(%rip),%rsi
     rep movsb
     incq WM_REVISION(%rbx)
     movl $0,WM_COMMAND(%rbx)
@@ -652,17 +652,17 @@ session_workspace_layout_mode:
     test %rdi,%rdi
     je 1f
     lea .Lwm_tab(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jne 1f
     mov %rbx,%rdi
     lea .Lwm_right(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jne 2f
     mov %rbx,%rdi
     lea .Lwm_down(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jne 3f
     mov $-22,%eax

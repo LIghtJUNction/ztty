@@ -162,7 +162,7 @@ session_environment_json:
     push %r15
     mov %rdi,%rbx
     lea .Lenv_field(%rip),%rdi
-    call json_z
+    call mcp_json_z
     xor %r12d,%r12d
     cmpl $1,S_ENV_VALID(%rbx)
     jne .Lenv_legacy
@@ -187,9 +187,9 @@ session_environment_json:
     test %r12d,%r12d
     je 2f
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
 2:  mov %r14,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     mov %rbx,%r14
     inc %r12d
     jmp 1b
@@ -206,15 +206,15 @@ session_environment_json:
     test %r12d,%r12d
     je 6f
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
 6:  mov %r14,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     inc %r12d
     jmp 5b
 .Lenv_end:
     mov $93,%edi
-    call json_byte
-    mov json_output_error(%rip),%eax
+    call mcp_json_byte
+    mov mcp_json_output_error(%rip),%eax
     jmp .Lenv_return
 .Lenv_bad:
     mov $-22,%eax

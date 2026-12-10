@@ -295,7 +295,7 @@ clipboard_validate_utf8:
     je 4f
     mov %rbx,%rdi
     mov %r12,%rsi
-    call json_utf8_decode
+    call mcp_json_utf8_decode
     test %ecx,%ecx
     jz 4f
     add %rdx,%rbx

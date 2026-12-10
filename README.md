@@ -83,6 +83,7 @@ Reusable assembly code is published separately:
 | [xkb-lite](https://github.com/asmrsh/xkb-lite) | XKB keymaps and keysyms |
 | [sfnt](https://github.com/asmrsh/sfnt) | OpenType font loading and rasterization |
 | [unicode](https://github.com/asmrsh/unicode) | Unicode 17 layout properties, normalization queries and bidi ordering |
+| [mcp-wire](https://github.com/asmrsh/mcp-wire) | Bounded JSON, exact JSON-RPC IDs and response encoding |
 
 These are pinned build-time static dependencies, not dynamically linked
 runtime requirements. Tests use independent reference libraries and C/Python

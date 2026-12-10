@@ -1,6 +1,6 @@
 # OpenSSH remains the transport and authentication implementation. Every local
 # option is an argv element; every remote word is single-quoted explicitly.
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .include "ssh.inc"
 .section .text
 .globl session_ssh_cli,session_ssh_json
@@ -320,7 +320,7 @@ session_ssh_cli:
     jz 3f
     mov %rbx,%rdi
     mov %r12,%rsi
-    call json_utf8_decode
+    call mcp_json_utf8_decode
     test %ecx,%ecx
     je 4f
     cmp $32,%eax
@@ -924,47 +924,47 @@ session_ssh_json:
 .Lsh_json_active:
     push %rbx
     lea .Lsh_profile_prefix(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea ssh_destination(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     lea .Lsh_profile_session(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov ssh_session(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     lea .Lsh_profile_bin(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov .Lsh_remote_bin(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     lea .Lsh_profile_control(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea .Lsh_control(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     lea .Lsh_profile_port(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov .Lsh_port(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     lea .Lsh_profile_identity(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov .Lsh_identity(%rip),%rdi
     call .Lsh_nullable
     lea .Lsh_profile_config(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov .Lsh_config(%rip),%rdi
     call .Lsh_nullable
     lea .Lsh_profile_reconnect(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov ssh_no_reconnect(%rip),%edi
     xor $1,%edi
-    call json_true
+    call mcp_json_true
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
 1:  pop %rbx
     ret
 .Lsh_nullable:
     test %rdi,%rdi
-    jne json_quote_z
+    jne mcp_json_quote_z
     lea .Lsh_null(%rip),%rdi
-    jmp json_z
+    jmp mcp_json_z
 .section .rodata.cold.ssh_cli,"a",@progbits
 .Lsh_help: .asciz "--help"
 .Lsh_help_short: .asciz "-h"

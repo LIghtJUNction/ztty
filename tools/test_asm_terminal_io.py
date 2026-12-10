@@ -9,6 +9,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from asm_frontend_test_support import DEPS
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ADAPTER = r'''
@@ -31,8 +32,8 @@ long term_clipboard_request(const unsigned char*s,unsigned n,unsigned op,
   clip_len=len;for(size_t i=0;i<len;i++)clip[i]=p[i];
   requests++;operation=op;bell=bel;return reject?-1:0;
 }
-extern void json_z(const char*);
-void session_info_json(void*p){json_z("{\"name\":\"test\"}");}
+extern void mcp_json_z(const char*);
+void session_info_json(void*p){mcp_json_z("{\"name\":\"test\"}");}
 long session_request(void*p,unsigned c){return -38;}
 '''
 
@@ -42,9 +43,9 @@ class TerminalIO(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory(prefix='ztty-terminal-io-')
         path=pathlib.Path(cls.temp.name);(path/'adapter.c').write_text(ADAPTER)
         sources=[ROOT/"src"/(n+'.s')for n in ('common','terminal','text_protocol',
-            'grapheme','reflow','theme','mcp_json','clipboard_protocol','session_vt','session_terminal_frame')]
-        subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wa,-I'+str(ROOT / "include"),
-            *map(str,sources),str(path/'adapter.c'),'-o',str(path/'io.so')],check=True,capture_output=True)
+            'grapheme','reflow','theme','clipboard_protocol','session_vt','session_terminal_frame')]
+        subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wa,-I'+str(ROOT / "include"), "-Wa,-I" + str(DEPS / "include"),
+            *map(str,sources),str(path/'adapter.c'),str(DEPS/'lib/libmcp-wire.a'),'-o',str(path/'io.so')],check=True,capture_output=True)
         cls.l=C.CDLL(str(path/'io.so'));cls.l.setup()
         cls.l.term_feed.argtypes=[C.c_void_p,C.c_size_t]
         cls.l.term_row.restype=C.c_void_p

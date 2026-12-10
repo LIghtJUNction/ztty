@@ -3,7 +3,7 @@
 .include "session.inc"
 .include "session_view.inc"
 .include "session_workspace.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl session_workspace_providers,session_workspace_session_list
 .globl session_workspace_session_activate,session_workspace_search_source
@@ -114,17 +114,17 @@ session_workspace_session_activate:
     mov $1,%edx
     call session_workspace_add_slot
     jmp 6f
-5:  call json_begin
+5:  call mcp_json_begin
     lea .Lwp_focus_request(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea S_URI(%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     xor %edi,%edi
     call session_rpc_context
     mov $125,%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call session_exchange
     mov %rax,%rdi
     call session_rpc_result

@@ -19,13 +19,17 @@ esac
 build_dir=${ZTTY_BUILD_DIR:-build}
 deps_dir=${ZTTY_DEPS_DIR:-.asmr}
 linker_script=scripts/ztty.ld
-for dep in imagecodecs compound-text xkb-lite sfnt unicode; do
-    if [ ! -f "$deps_dir/lib/lib$dep.a" ]; then
+dependencies='imagecodecs compound-text xkb-lite sfnt unicode mcp-wire'
+set -- asmr.lock "$linker_script"
+for dep in $dependencies; do
+    archive="$deps_dir/lib/lib$dep.a"
+    if [ ! -f "$archive" ]; then
         printf 'Missing ASMR dependency %s; run asmr sync first\n' "$dep" >&2
         exit 2
     fi
+    set -- "$@" "$archive"
 done
-dependency_hash=$(sha256sum asmr.lock "$linker_script" "$deps_dir/lib/libimagecodecs.a" "$deps_dir/lib/libcompound-text.a" "$deps_dir/lib/libxkb-lite.a" "$deps_dir/lib/libsfnt.a" "$deps_dir/lib/libunicode.a")
+dependency_hash=$(sha256sum "$@")
 dependency_header_hash=
 if [ -d "$deps_dir/include" ]; then
     dependency_header_hash=$(find -L "$deps_dir/include" -type f -exec sha256sum {} +)
@@ -88,7 +92,11 @@ previous_sources=
 if [ -f "$build_dir/obj/sources" ]; then previous_sources=$(cat "$build_dir/obj/sources"); fi
 if [ "$source_list" != "$previous_sources" ]; then relink=true; fi
 if "$relink"; then
-    "${LD:-ld}" "$@" --whole-archive "$deps_dir/lib/libimagecodecs.a" "$deps_dir/lib/libcompound-text.a" "$deps_dir/lib/libxkb-lite.a" "$deps_dir/lib/libsfnt.a" "$deps_dir/lib/libunicode.a" --no-whole-archive -o "$build_dir/ztty.tmp"
+    set -- "$@" --whole-archive
+    for dep in $dependencies; do
+        set -- "$@" "$deps_dir/lib/lib$dep.a"
+    done
+    "${LD:-ld}" "$@" --no-whole-archive -o "$build_dir/ztty.tmp"
     if "$release" && [ "$(wc -c < "$build_dir/ztty.tmp")" -ge 1048576 ]; then
         printf 'Release ELF must be smaller than 1 MiB\n' >&2
         rm -f "$build_dir/ztty.tmp"

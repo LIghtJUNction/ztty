@@ -1,13 +1,13 @@
 .include "session.inc"
 .include "session_view.inc"
 .include "session_workspace.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl session_native_view_cli,session_workspace_restore_cli
 .globl session_workspace_target_prepare,session_workspace_target_join
 .macro wc_text label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 
 # Internal fresh frontend entry. It attaches existing workers; no command is
@@ -124,16 +124,16 @@ session_workspace_restore_cli:
     ja .Lwc_restore_bad
     lea .Lwc_layout_input(%rip),%rdi
     mov %r12,%rsi
-    call json_parse
+    call mcp_json_parse
     test %rax,%rax
     je .Lwc_restore_bad
     cmpl $J_OBJECT,J_TYPE(%rax)
     jne .Lwc_restore_bad
     mov %rax,%r13
-    call json_begin
+    call mcp_json_begin
     wc_text .Lwc_restore_request
     mov %r13,%rdi
-    call json_emit
+    call mcp_json_emit
     xor %edi,%edi
     call .Lwc_exchange
     mov %rax,%rdi
@@ -160,10 +160,10 @@ session_workspace_target_prepare:
     je 3f
     cmpl $2,run_mode(%rip)
     je 4f
-    call json_begin
+    call mcp_json_begin
     wc_text .Lwc_view_request
     mov session_target(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     xor %edi,%edi
     call .Lwc_exchange
     mov %rax,%rdi
@@ -173,18 +173,18 @@ session_workspace_target_prepare:
     mov %rax,%rbx
     mov %rax,%rdi
     lea .Lwc_attached_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     test %edx,%edx
     jz 4f
     test %eax,%eax
     jz 4f
     mov %rbx,%rdi
     lea .Lwc_display_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz 4f
     mov %rax,%rbx
@@ -213,13 +213,13 @@ session_workspace_target_join:
     call session_launch_wait_prepare
     test %eax,%eax
     js .Lwc_join_setup_error
-    call json_begin
+    call mcp_json_begin
     wc_text .Lwc_add_request
     mov session_target(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     wc_text .Lwc_pane_field
     mov %r12,%rdi
-    call json_u64
+    call mcp_json_u64
     wc_text .Lwc_layout_field
     mov session_layout(%rip),%eax
     cmp $1,%eax
@@ -230,13 +230,13 @@ session_workspace_target_join:
     jmp 3f
 1:  lea .Lwc_tab(%rip),%rdi; jmp 3f
 2:  lea .Lwc_right(%rip),%rdi
-3:  call json_quote_z
+3:  call mcp_json_quote_z
     wc_text .Lwc_flags_field
     mov $VF_LAUNCHED,%edi
     cmpl $0,session_observe(%rip)
     je 4f
     or $VF_OBSERVE,%edi
-4:  call json_u64
+4:  call mcp_json_u64
     xor %edi,%edi
     call .Lwc_exchange
     mov %rax,%rbx
@@ -251,10 +251,10 @@ session_workspace_target_join:
     call session_cli_print
 .Lwc_join_setup_error:
     call session_launch_wait_close
-    call json_begin
+    call mcp_json_begin
     wc_text .Lwc_close_request
     lea .Lwc_created_uri(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     xor %edi,%edi
     call .Lwc_exchange
     mov $1,%eax
@@ -265,9 +265,9 @@ session_workspace_target_join:
 .Lwc_exchange:
     call session_rpc_context
     mov $125,%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     jmp session_exchange
 .section .rodata
 .Lwc_error: .ascii "ztty: invalid or unavailable workspace layout\n"

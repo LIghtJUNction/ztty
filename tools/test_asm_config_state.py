@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from test_asm_config import ADAPTER
+from asm_frontend_test_support import DEPS
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZE = 315032
@@ -22,10 +23,10 @@ class ConfigState(unittest.TestCase):
         adapter.write_text(ADAPTER + "\nunsigned frontend_font_pixels=15,frontend_font_base_pixels=15;\n"
                            "unsigned backend_choice,run_mode,display_explicit,initial_history=2000;\n"
                            "char *window_title, *config_cli_path, *display_name;\n")
-        names = ("common", "mcp_json", "clipboard_protocol", "config", "config_actions",
+        names = ("common", "clipboard_protocol", "config", "config_actions",
                  "config_bindings", "config_io", "config_state")
-        subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic", "-Wa,-I" + str(ROOT / "include"),
-                        *[str(ROOT/"src" / (n + ".s")) for n in names], str(adapter),
+        subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-Bsymbolic", "-Wa,-I" + str(ROOT / "include"), "-Wa,-I" + str(DEPS / "include"),
+                        *[str(ROOT/"src" / (n + ".s")) for n in names], str(adapter), str(DEPS / "lib/libmcp-wire.a"),
                         "-o", str(cls.root / "state.so")], check=True, capture_output=True)
         cls.lib = C.CDLL(str(cls.root / "state.so"))
         cls.lib.setup()

@@ -3,7 +3,7 @@
 .include "session.inc"
 .include "session_view.inc"
 .include "session_workspace.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl workspace_snapshot_validate,session_workspace_export
 .globl workspace_snapshot_model,workspace_snapshot_nodes,workspace_snapshot_tabs
@@ -13,18 +13,18 @@
 .macro ws_get key
     movq %r12,%rdi
     leaq \key(%rip),%rsi
-    call json_get
+    call mcp_json_get
 .endm
 .macro ws_uint key
     ws_get \key
     movq %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     testl %edx,%edx
     jz .Lws_validate_bad
 .endm
 .macro ws_text label
     leaq \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 
 # JSON node / flags (bit0 trusted detached restore) ->0 or negative errno.
@@ -88,7 +88,7 @@ workspace_snapshot_validate:
     movl %eax,.Lws_model+W_ACTIVE(%rip)
     ws_get .Lws_maximized
     movq %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     testl %edx,%edx
     jz .Lws_validate_bad
     cmpq $1,%rax
@@ -203,7 +203,7 @@ workspace_snapshot_validate:
     movb $1,(%rdx,%rbx)
     movq .Lws_focus_json(%rip),%rdi
     movq J_DATA(%r14),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     leaq .Lws_has_focus(%rip),%rdx
     movb %al,(%rdx,%rbx)
     testl %eax,%eax
@@ -217,13 +217,13 @@ workspace_snapshot_validate:
     movq %rax,%r14
     movq %rax,%rdi
     leaq .Lws_vertical(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     movl $1,%ebp
     testl %eax,%eax
     jnz .Lws_validate_axis
     movq %r14,%rdi
     leaq .Lws_horizontal(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     testl %eax,%eax
     jz .Lws_validate_bad
     movl $2,%ebp
@@ -287,7 +287,7 @@ workspace_snapshot_validate:
     testq %r12,%r12
     jz .Lws_validate_bad
     movq %r12,%rdi
-    call json_uint
+    call mcp_json_uint
     testl %edx,%edx
     jz .Lws_validate_bad
     movl .Lws_node_count(%rip),%edx
@@ -409,7 +409,7 @@ workspace_snapshot_validate:
     jz .Lws_uri_good
     movq %rbx,%rdi
     movl %ebp,%esi
-    call json_utf8_decode
+    call mcp_json_utf8_decode
     testl %ecx,%ecx
     jz .Lws_uri_scan_bad
     cmpl $32,%eax
@@ -535,9 +535,9 @@ session_workspace_export:
     pushq %r14
     pushq %r15
     subq $24,%rsp
-    movq json_output_length(%rip),%rax
+    movq mcp_json_output_length(%rip),%rax
     movq %rax,0(%rsp)
-    movl json_output_error(%rip),%eax
+    movl mcp_json_output_error(%rip),%eax
     movl %eax,8(%rsp)
     testl %eax,%eax
     js .Lws_export_return
@@ -630,10 +630,10 @@ session_workspace_export:
 .Lws_export_json:
     ws_text .Lws_json_start
     movl .Lws_model+W_WIDTH(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     ws_text .Lws_json_height
     movl .Lws_model+W_HEIGHT(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     ws_text .Lws_json_tabs
     xorl %ebx,%ebx
 .Lws_export_json_tabs:
@@ -642,26 +642,26 @@ session_workspace_export:
     testl %ebx,%ebx
     jz .Lws_export_json_tab_value
     movl $44,%edi
-    call json_byte
+    call mcp_json_byte
 .Lws_export_json_tab_value:
     leaq .Lws_tabs(%rip),%rax
     movl (%rax,%rbx,4),%edi
-    call json_u64
+    call mcp_json_u64
     incl %ebx
     jmp .Lws_export_json_tabs
 .Lws_export_json_focus:
     ws_text .Lws_json_active
     movl .Lws_model+W_ACTIVE(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     ws_text .Lws_json_focused
     movl .Lws_model+W_FOCUS(%rip),%eax
     shlq $8,%rax
     leaq .Lws_uris(%rip),%rdi
     addq %rax,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     ws_text .Lws_json_maximized
     movl .Lws_model+W_MAXIMIZED(%rip),%edi
-    call json_true
+    call mcp_json_true
     ws_text .Lws_json_nodes
     xorl %ebx,%ebx
 .Lws_export_json_node:
@@ -670,7 +670,7 @@ session_workspace_export:
     testl %ebx,%ebx
     jz .Lws_export_json_node_value
     movl $44,%edi
-    call json_byte
+    call mcp_json_byte
 .Lws_export_json_node_value:
     imull $N_SIZE,%ebx,%eax
     leaq .Lws_nodes(%rip),%r13
@@ -683,18 +683,18 @@ session_workspace_export:
     shlq $8,%rax
     leaq .Lws_uris(%rip),%rdi
     addq %rax,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     ws_text .Lws_json_id
     leaq .Lws_ids(%rip),%rax
     movq (%rax,%rbp,8),%rdi
-    call json_u64
+    call mcp_json_u64
     ws_text .Lws_json_created
     leaq .Lws_created_values(%rip),%rax
     movq (%rax,%rbp,8),%rdi
-    call json_u64
+    call mcp_json_u64
     ws_text .Lws_json_broker
     movl .Lws_broker_pid(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     jmp .Lws_export_json_close_node
 .Lws_export_json_split:
     ws_text .Lws_json_axis
@@ -703,24 +703,24 @@ session_workspace_export:
     je .Lws_export_json_axis_value
     leaq .Lws_horizontal(%rip),%rdi
 .Lws_export_json_axis_value:
-    call json_quote_z
+    call mcp_json_quote_z
     ws_text .Lws_json_ratio
     movl N_RATIO(%r13),%edi
-    call json_u64
+    call mcp_json_u64
     ws_text .Lws_json_first
     movl N_FIRST(%r13),%edi
-    call json_u64
+    call mcp_json_u64
     ws_text .Lws_json_second
     movl N_SECOND(%r13),%edi
-    call json_u64
+    call mcp_json_u64
 .Lws_export_json_close_node:
     movl $125,%edi
-    call json_byte
+    call mcp_json_byte
     incl %ebx
     jmp .Lws_export_json_node
 .Lws_export_json_end:
     ws_text .Lws_json_end
-    movl json_output_error(%rip),%eax
+    movl mcp_json_output_error(%rip),%eax
     testl %eax,%eax
     js .Lws_export_rollback
     xorl %eax,%eax
@@ -732,9 +732,9 @@ session_workspace_export:
     movl $-22,%eax
 .Lws_export_rollback:
     movq 0(%rsp),%rdx
-    movq %rdx,json_output_length(%rip)
+    movq %rdx,mcp_json_output_length(%rip)
     movl 8(%rsp),%edx
-    movl %edx,json_output_error(%rip)
+    movl %edx,mcp_json_output_error(%rip)
 .Lws_export_return:
     movslq %eax,%rax
     addq $24,%rsp

@@ -28,3 +28,8 @@ imagecodecs = "0.1.0"
 version = "0.1.1"
 dl = "https://github.com/asmrsh/unicode/releases/download/v0.1.1/unicode-0.1.1.tar.gz"
 cksum = "6d52cf2c7d728f720b27279ad3f08202115c0c55f4e1c12410c07668644b7263"
+
+[pkg.mcp-wire]
+version = "0.1.0"
+dl = "https://github.com/asmrsh/mcp-wire/releases/download/v0.1.0/mcp-wire-0.1.0.tar.gz"
+cksum = "80f3a55484015188d21b5ac9ac46cc2f8f01922c7042bb16908846e645e86674"

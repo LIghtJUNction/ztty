@@ -2,7 +2,7 @@
 # surface/revision and the input-control epoch must still match at dispatch.
 .include "session.inc"
 .include "session_view.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl session_ui_host_locked,session_ui_worker_action,session_ui_view_action
 .globl session_ui_request
@@ -117,9 +117,9 @@ session_ui_request:
     mov %ecx,.Lsui_left(%rip)
 1:  mov session_request_root(%rip),%rdi
     mov (%r12),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz 4f
     cmpl $5,.Lsui_left(%rip)
@@ -138,9 +138,9 @@ session_ui_request:
     call session_request
     test %eax,%eax
     js 5f
-    call json_begin
+    call mcp_json_begin
     lea .Lsui_ok(%rip),%rdi
-    call json_z
+    call mcp_json_z
     xor %eax,%eax
     jmp 5f
 4:  mov $-22,%eax

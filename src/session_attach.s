@@ -1,4 +1,4 @@
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl session_attach_cli,session_view_command,session_view_is_mux
 .globl session_view_expected
@@ -12,7 +12,7 @@
 .endm
 .macro sa_text label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 session_attach_cli:
     push %rbx
@@ -137,7 +137,7 @@ session_attach_cli:
     ja .Lsa_bad
     mov %rax,%rsi
     mov %r14,%rdi
-    call json_parse
+    call mcp_json_parse
     test %rax,%rax
     jz .Lsa_bad
     cmpl $J_OBJECT,J_TYPE(%rax)
@@ -206,7 +206,7 @@ session_attach_cli:
 .Lsa_list:
     cmp $3,%r12
     ja .Lsa_bad
-    call json_begin
+    call mcp_json_begin
     sa_text .Lsa_list_request
     call .Lsa_exchange
     cmpl $0,session_view_is_mux(%rip)
@@ -218,23 +218,23 @@ session_attach_cli:
     jz 4f
     mov %rax,%rdi
     lea .Lsa_sessions_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     je .Lsa_bad
     mov J_CHILD(%rax),%r12
-    call json_begin
+    call mcp_json_begin
     test %r12,%r12
     je 3f
     sa_text .Lsa_table
 1:  mov %r12,%rdi
     lea .Lsa_uri_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov J_DATA(%rax),%rdi
-    call json_z
+    call mcp_json_z
     sa_text .Lsa_tab
     mov %r12,%rdi
     lea .Lsa_running_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     cmpq $0,J_NUMBER(%rax)
     je 11f
     sa_text .Lsa_running
@@ -243,35 +243,35 @@ session_attach_cli:
 12: sa_text .Lsa_tab
     mov %r12,%rdi
     lea .Lsa_cols_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov J_NUMBER(%rax),%rdi
-    call json_u64
+    call mcp_json_u64
     mov $120,%edi
-    call json_byte
+    call mcp_json_byte
     mov %r12,%rdi
     lea .Lsa_rows_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov J_NUMBER(%rax),%rdi
-    call json_u64
+    call mcp_json_u64
     sa_text .Lsa_tab
     mov %r12,%rdi
     lea .Lsa_attached_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     cmpq $0,J_NUMBER(%rax)
     je 13f
     sa_text .Lsa_attached
     jmp 14f
 13: sa_text .Lsa_detached
 14: mov $10,%edi
-    call json_byte
+    call mcp_json_byte
     mov J_NEXT(%r12),%r12
     test %r12,%r12
     jnz 1b
     jmp 5f
 3:  sa_text .Lsa_empty
 5:  mov $1,%edi
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rdx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rdx
     call write_all
     xor %eax,%eax
     jmp .Lsa_return
@@ -285,10 +285,10 @@ session_attach_cli:
     jne .Lsa_bad
     mov 24(%r13),%rax
     mov %rax,.Lsa_selector(%rip)
-    call json_begin
+    call mcp_json_begin
     sa_text .Lsa_control_request
     mov .Lsa_selector(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     sa_text .Lsa_takeover_request
     call .Lsa_exchange
     mov %rax,%rbx
@@ -296,19 +296,19 @@ session_attach_cli:
     call session_rpc_result
     test %rax,%rax
     je 4b
-    call json_begin
+    call mcp_json_begin
     sa_text .Lsa_close_request
     mov .Lsa_selector(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     call .Lsa_exchange
     jmp .Lsa_print
 .Lsa_exchange:
     xor %edi,%edi
     call session_rpc_context
     mov $125,%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     jmp session_exchange
 .Lsa_help:
     mov $1,%edi

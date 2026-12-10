@@ -2,17 +2,17 @@
 # Optional drain acknowledgement waits for kernel PTY acceptance, never just
 # queue insertion, and is invalidated by any ownership-epoch change.
 .include "session.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl session_write_request
 .macro wr_get label
     mov session_request_root(%rip),%rdi
     lea \label(%rip),%rsi
-    call json_get
+    call mcp_json_get
 .endm
 .macro wr_text label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 session_write_request:
     push %rbx
@@ -26,7 +26,7 @@ session_write_request:
     test %rax,%rax
     je 1f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lwr_bad
     test %rax,%rax
@@ -157,13 +157,13 @@ session_write_request:
     je .Lwr_exited
     jmp .Lwr_wait
 .Lwr_success:
-    call json_begin
+    call mcp_json_begin
     wr_text .Lwr_success_prefix
     mov %r12d,%edi
-    call json_u64
+    call mcp_json_u64
     wr_text .Lwr_uri
     lea S_URI(%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     cmpq $0,.Lwr_deadline(%rip)
     je 5f
     wr_text .Lwr_drained
@@ -175,12 +175,12 @@ session_write_request:
 .Lwr_owner_changed: lea .Lwr_owner_error(%rip),%r12; jmp .Lwr_error
 .Lwr_timed_out: lea .Lwr_timeout_error(%rip),%r12
 .Lwr_error:
-    call json_begin
+    call mcp_json_begin
     wr_text .Lwr_error_prefix
     mov %r12,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
 .Lwr_return:
     xor %eax,%eax
     pop %r15

@@ -1,5 +1,5 @@
 .include "session.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .weak session_watch_request,session_terminal_frame_request
 .weak session_reload_request,session_reload_broker_tick
 .section .text
@@ -15,17 +15,17 @@
 
 .macro jtext label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 .macro req label
     mov session_request_root(%rip),%rdi
     lea \label(%rip),%rsi
-    call json_get
+    call mcp_json_get
 .endm
 .macro op label,target
     mov .Lsb_operation(%rip),%rdi
     lea \label(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jne \target
 .endm
@@ -75,7 +75,7 @@ session_start_server:
     mov %ebx,session_listener(%rip)
     # The launcher keeps its request in its private address space. This daemon
     # only accepts future requests; responses are produced by per-client peers.
-    call json_discard_output_scratch
+    call mcp_json_discard_output_scratch
     # Unix stream peer credentials are captured by listen(). The long-lived
     # broker must call it after fork so SO_PEERCRED names R_PID, not a launcher
     # that may already have exited. bind() still reserves the address first.
@@ -300,14 +300,14 @@ session_start_server:
     jle .Lsb_peer_exit
     lea .Lsb_request_bytes(%rip),%rdi
     mov %rax,%rsi
-    call json_parse
+    call mcp_json_parse
     mov %rax,%rdi
     call session_broker_dispatch
     mov $10,%edi
-    call json_byte
+    call mcp_json_byte
     mov .Lsb_client_fd(%rip),%edi
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rdx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rdx
     call session_send_all
 .Lsb_peer_exit:
     xor %edi,%edi
@@ -336,7 +336,7 @@ session_start_server:
     mov $231,%eax
     syscall
 
-# Request tree -> json_output envelope. Every mutation uses actor and identity.
+# Request tree -> mcp_json_output envelope. Every mutation uses actor and identity.
 session_broker_dispatch:
     push %rbx
     push %r12
@@ -355,7 +355,7 @@ session_broker_dispatch:
     req .Lkey_token
     mov %rax,%rdi
     mov session_token(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz .Lsb_auth_error
 1:  lea .Llocal(%rip),%rax
@@ -488,12 +488,12 @@ session_broker_dispatch:
     call session_info_json
     jmp .Lsb_success_end
 .Lsb_ok:
-    call json_begin
+    call mcp_json_begin
     jtext .Lok_prefix
     ret
 .Lsb_success_end:
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
     jmp .Lsb_return
 .Lsb_return:
     mov session_held_lock(%rip),%rdi
@@ -509,12 +509,12 @@ session_broker_dispatch:
     ret
 .Lsb_error:
     mov %rdi,%r12
-    call json_begin
+    call mcp_json_begin
     jtext .Lerror_prefix
     mov %r12,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
     jmp .Lsb_return
 .Lsb_bad_json: lea .Lerr_json(%rip),%rdi; jmp .Lsb_error
 .Lsb_auth_error: lea .Lerr_auth(%rip),%rdi; jmp .Lsb_error
@@ -598,7 +598,7 @@ session_broker_dispatch:
     jne 6f
     mov %r12,%rdi
     lea S_URI(%rbx),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz 7f
     mov S_ID(%rbx),%rdi
@@ -606,12 +606,12 @@ session_broker_dispatch:
     call session_decimal
     mov %r12,%rdi
     lea .Lsb_id_text(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz 7f
     mov %r12,%rdi
     lea S_NAME(%rbx),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz 6f
     cmpq $0,.Lsb_found(%rip)
@@ -641,35 +641,35 @@ session_broker_dispatch:
     jne 8f
     mov %r12,%rdi
     lea .Lkey_uri(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
     lea S_URI(%rbx),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz 8f
     mov %r12,%rdi
     lea .Lkey_id(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz 8f
     cmp S_ID(%rbx),%rax
     jne 8f
     mov %r12,%rdi
     lea .Lkey_created(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz 8f
     cmp S_CREATED(%rbx),%rax
     jne 8f
     mov %r12,%rdi
     lea .Lkey_broker_pid(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz 8f
     mov session_registry(%rip),%rdx
@@ -688,58 +688,58 @@ session_info_json:
     mov %rdi,%rbx
     jtext .Linfo_id
     mov S_ID(%rbx),%rdi
-    call json_u64
+    call mcp_json_u64
     jtext .Linfo_created
     mov S_CREATED(%rbx),%rdi
-    call json_u64
+    call mcp_json_u64
     jtext .Linfo_uri
     lea S_URI(%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     jtext .Linfo_name
     lea S_NAME(%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     jtext .Linfo_origin
     lea S_ORIGIN(%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     jtext .Linfo_pid
     mov S_CHILD(%rbx),%edi
-    call json_u64
+    call mcp_json_u64
     jtext .Linfo_broker
     mov session_registry(%rip),%rax
     mov R_PID(%rax),%edi
-    call json_u64
+    call mcp_json_u64
     jtext .Linfo_cols
     mov S_COLS(%rbx),%edi
-    call json_u64
+    call mcp_json_u64
     jtext .Linfo_rows
     mov S_ROWS(%rbx),%edi
-    call json_u64
+    call mcp_json_u64
     jtext .Linfo_running
     mov S_RUNNING(%rbx),%edi
-    call json_true
+    call mcp_json_true
     jtext .Linfo_exit
     mov S_EXIT(%rbx),%edi
     cmp $-1,%edi
     jne 1f
     jtext .Lnull
     jmp 2f
-1:  call json_u64
+1:  call mcp_json_u64
 2:  jtext .Linfo_eof
     mov S_EOF(%rbx),%edi
-    call json_true
+    call mcp_json_true
     jtext .Linfo_owner
     cmpb $0,S_OWNER(%rbx)
     je 3f
     lea S_OWNER(%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     jmp 4f
 3:  jtext .Lnull
 4:  jtext .Linfo_title
     lea S_TITLE(%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     jtext .Linfo_attached
     mov S_ATTACH(%rbx),%edi
-    call json_true
+    call mcp_json_true
     mov %rbx,%rdi
     call session_view_metadata
     pop %rbx
@@ -775,7 +775,7 @@ session_info_json:
 2:  test %r13d,%r13d
     jz 3f
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
 3:  mov $1,%r13d
     mov %rbx,%rdi
     call session_info_json
@@ -785,9 +785,9 @@ session_info_json:
     jtext .Llist_broker
     mov session_registry(%rip),%rax
     mov R_PID(%rax),%edi
-    call json_u64
+    call mcp_json_u64
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
     jmp .Lsb_success_end
 .Lsb_contains:
     cmpb $0,(%rsi)
@@ -828,13 +828,13 @@ session_info_json:
 .Lsb_resize:
     req .Lkey_cols
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsb_invalid
     mov %rax,S_ARG0(%rbx)
     req .Lkey_rows
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsb_invalid
     mov %rax,S_ARG1(%rbx)
@@ -849,12 +849,12 @@ session_info_json:
     mov %rax,%r12
     mov %rax,%rdi
     lea .Lacquire(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz 1f
     mov %r12,%rdi
     lea .Lrelease(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz .Lsb_invalid
     lea S_OWNER(%rbx),%rdi
@@ -873,7 +873,7 @@ session_info_json:
     je 3f
     req .Lkey_takeover
     mov %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     test %edx,%edx
     jz .Lsb_takeover_error
     test %eax,%eax
@@ -924,7 +924,7 @@ session_info_json:
     jz 2f
     mov %r12,%rdi
     lea S_NAME(%r13),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz .Lsb_rename_conflict
 2:  add $SESSION_SIZE,%r13
@@ -975,7 +975,7 @@ session_info_json:
     test %rax,%rax
     je 1f
     mov %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     test %edx,%edx
     jz .Lsb_invalid
     test %eax,%eax
@@ -990,37 +990,37 @@ session_info_json:
     jtext .Lview_prefix
     mov session_registry(%rip),%rax
     mov R_PID(%rax),%edi
-    call json_u64
+    call mcp_json_u64
     jtext .Lview_fd
     mov session_registry(%rip),%rax
     mov R_DATA_FD(%rax),%edi
-    call json_u64
+    call mcp_json_u64
     jtext .Lview_slot
     mov %rbx,%rdi
     sub session_registry(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     jtext .Lview_id
     mov S_ID(%rbx),%rdi
-    call json_u64
+    call mcp_json_u64
     jtext .Lview_display
     mov S_VIEW_DISPLAY(%rbx),%rdi
-    call json_u64
+    call mcp_json_u64
     jtext .Lview_attached
     mov S_ATTACH(%rbx),%edi
-    call json_true
+    call mcp_json_true
     jtext .Lview_worker
     mov S_WORKER(%rbx),%edi
-    call json_u64
+    call mcp_json_u64
     jtext .Lview_completion
     mov S_COMPLETION_FD(%rbx),%edi
     cmp $3,%edi
     jl 2f
-    call json_u64
+    call mcp_json_u64
     jmp 3f
 2:  jtext .Lnull
 3:
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
     jmp .Lsb_success_end
 .Lsb_read:
     mov %rbx,%rdi
@@ -1041,12 +1041,12 @@ session_info_json:
     call .Lsb_ok
     lea S_RESPONSE(%rbx),%rdi
     mov S_RESPONSE_LEN(%rbx),%esi
-    call json_put
+    call mcp_json_put
     jmp .Lsb_success_end
 .Lsb_command_read:
     req .Lkey_command_id
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsb_invalid
     test %rax,%rax
@@ -1060,12 +1060,12 @@ session_info_json:
     mov %rax,%r12
     mov %rax,%rdi
     lea .Loutput_part(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz 2f
     mov %r12,%rdi
     lea .Linput_part(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz .Lsb_invalid
     movq $0,S_ARG1(%rbx)
@@ -1073,7 +1073,7 @@ session_info_json:
     test %rax,%rax
     je 3f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsb_invalid
     test %rax,%rax

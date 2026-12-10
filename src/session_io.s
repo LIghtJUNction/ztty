@@ -1,5 +1,5 @@
 .include "session.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl session_address_init,session_connect,session_connect_start,session_exchange
 .globl session_send_all,session_read_line,session_lock,session_unlock,session_request
@@ -349,7 +349,7 @@ session_exchange:
     jle 5f
     lea session_reply_buffer(%rip),%rdi
     mov %rax,%rsi
-    call json_parse
+    call mcp_json_parse
     mov $-71,%rdx
     test %rax,%rax
     jz 6f

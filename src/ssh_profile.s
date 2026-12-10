@@ -1,5 +1,5 @@
 .include "session.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .include "ssh.inc"
 .section .text
 .global session_ssh_store,session_ssh_info,session_ssh_related,session_ssh_profile_json
@@ -11,7 +11,7 @@ session_ssh_store: # slot, parsed create request ->0/-EINVAL
     mov %rdi,%rbx
     mov %rsi,%rdi
     lea sp_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz .Lsp_absent
     cmpl $J_NULL,J_TYPE(%rax)
@@ -41,11 +41,11 @@ session_ssh_store: # slot, parsed create request ->0/-EINVAL
     sp_read sp_config,SSH_CONFIG,4097,1
     mov %r12,%rdi
     lea sp_port(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz .Lsp_bad
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsp_bad
     cmp $65535,%rax
@@ -53,11 +53,11 @@ session_ssh_store: # slot, parsed create request ->0/-EINVAL
     mov %eax,sp_stage+SSH_PORT(%rip)
     mov %r12,%rdi
     lea sp_reconnect(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     je 1f
     mov %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     test %edx,%edx
     jz .Lsp_bad
     xor $1,%eax
@@ -109,7 +109,7 @@ sp_string: # object,key,output,capacity,optional ->0/-EINVAL
     mov %rdx,%rbx
     mov %ecx,%r12d
     mov %r8d,%r13d
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz 3f
     cmpl $J_NULL,J_TYPE(%rax)
@@ -171,15 +171,15 @@ session_ssh_info:
     cmpl $SSH_PROFILE_SIZE,S_SSH_LEN(%rbx)
     jne 1f
     lea sp_remote_prefix(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea S_SSH+SSH_DESTINATION(%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     lea sp_session_field(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea S_SSH+SSH_SESSION(%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     mov $'}',%edi
-    call json_byte
+    call mcp_json_byte
 1:  pop %rbx
     ret
 

@@ -6,12 +6,12 @@
 .global session_terminal_frame_request,session_terminal_frame_worker
 .macro tf_text label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 .macro tf_get label
     mov session_request_root(%rip),%rdi
     lea \label(%rip),%rsi
-    call json_get
+    call mcp_json_get
 .endm
 
 session_terminal_frame_request:
@@ -27,7 +27,7 @@ session_terminal_frame_request:
     test %rax,%rax
     jz 1f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Ltf_request_bad
     mov %rax,S_ARG0(%rbx)
@@ -39,7 +39,7 @@ session_terminal_frame_request:
     test %rax,%rax
     jz 2f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Ltf_request_bad
     mov %rax,S_ARG1(%rbx)
@@ -51,7 +51,7 @@ session_terminal_frame_request:
     test %rax,%rax
     jz 3f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Ltf_request_bad
     mov %rax,S_INPUT(%rbx)
@@ -66,14 +66,14 @@ session_terminal_frame_request:
     jz .Ltf_request_bad
     cmp $TF_LIMIT,%eax
     ja .Ltf_request_bad
-    call json_begin
+    call mcp_json_begin
     tf_text tf_envelope
     lea S_RESPONSE(%rbx),%rdi
     mov S_RESPONSE_LEN(%rbx),%esi
-    call json_put
+    call mcp_json_put
     mov $'}',%edi
-    call json_byte
-    mov json_output_error(%rip),%eax
+    call mcp_json_byte
+    mov mcp_json_output_error(%rip),%eax
     jmp .Ltf_request_return
 .Ltf_request_bad:
     mov $-22,%eax
@@ -105,20 +105,20 @@ session_terminal_frame_worker:
     movq $TF_LIMIT-4096,tf_remaining(%rip)
     movl $0,tf_history_count(%rip)
     movl $0,tf_history_bytes(%rip)
-    call json_begin
+    call mcp_json_begin
     tf_text tf_begin
     mov %r12d,%edi
-    call json_u64
+    call mcp_json_u64
     tf_text tf_rows_field
     mov %r13d,%edi
-    call json_u64
+    call mcp_json_u64
     tf_text tf_lines
     xor %r14d,%r14d
 .Ltf_line:
     test %r14d,%r14d
     jz 1f
     mov $',',%edi
-    call json_byte
+    call mcp_json_byte
 1:  mov %r14d,%edi
     call term_row_read
     mov %rax,%rdi
@@ -138,7 +138,7 @@ session_terminal_frame_worker:
     jc .Ltf_bad
     lea tf_row_buffer(%rip),%rdi
     mov %r15,%rsi
-    call json_quote
+    call mcp_json_quote
     inc %r14d
     cmp %r13d,%r14d
     jb .Ltf_line
@@ -147,17 +147,17 @@ session_terminal_frame_worker:
     lea -1(%r12),%eax
     cmp %eax,%edi
     cmova %eax,%edi
-    call json_u64
+    call mcp_json_u64
     tf_text tf_cursor_y
     mov term_cursor_y(%rip),%edi
     lea -1(%r13),%eax
     cmp %eax,%edi
     cmova %eax,%edi
-    call json_u64
+    call mcp_json_u64
     call tf_modes
     tf_text tf_alternate
     mov term_alt_active(%rip),%edi
-    call json_true
+    call mcp_json_true
     # Compute the reconnect range in absolute primary-screen coordinates.
     mov term_primary_line(%rip),%r15
     mov %r15,tf_position(%rip)
@@ -229,12 +229,12 @@ session_terminal_frame_worker:
 .Ltf_history_emit:
     tf_text tf_history_position
     mov %r15,%rdi
-    call json_u64
+    call mcp_json_u64
     mov tf_history_count(%rip),%eax
     sub %rax,%r15
     tf_text tf_history_start
     mov %r15,%rdi
-    call json_u64
+    call mcp_json_u64
     tf_text tf_history
     mov tf_history_count(%rip),%r14d
     test %r14d,%r14d
@@ -245,41 +245,41 @@ session_terminal_frame_worker:
     mov 4(%rdx,%r14,8),%esi
     lea tf_history_buffer(%rip),%rdi
     add %rax,%rdi
-    call json_quote
+    call mcp_json_quote
     test %r14d,%r14d
     jz .Ltf_history_end
     mov $',',%edi
-    call json_byte
+    call mcp_json_byte
     jmp 5b
 .Ltf_history_end:
     tf_text tf_history_truncated
     xor %edi,%edi
     cmp tf_requested(%rip),%r15
     seta %dil
-    call json_true
+    call mcp_json_true
     tf_text tf_title
     call tf_safe_title
     lea tf_title_buffer(%rip),%rdi
     mov %eax,%esi
-    call json_quote
+    call mcp_json_quote
     tf_text tf_revision
     mov S_FRAME_REV(%rbx),%rdi
-    call json_u64
+    call mcp_json_u64
     tf_text tf_control_epoch
     mov S_CONTROL_EPOCH(%rbx),%rdi
-    call json_u64
+    call mcp_json_u64
     tf_text tf_session
     mov %rbx,%rdi
     call session_info_json
     mov $'}',%edi
-    call json_byte
-    cmpl $0,json_output_error(%rip)
+    call mcp_json_byte
+    cmpl $0,mcp_json_output_error(%rip)
     jne .Ltf_bad
-    mov json_output_length(%rip),%rcx
+    mov mcp_json_output_length(%rip),%rcx
     cmp $TF_LIMIT,%rcx
     ja .Ltf_bad
     mov %ecx,S_RESPONSE_LEN(%rbx)
-    lea json_output(%rip),%rsi
+    lea mcp_json_output(%rip),%rsi
     lea S_RESPONSE(%rbx),%rdi
     rep movsb
     xor %eax,%eax
@@ -321,43 +321,43 @@ tf_modes:
     mov term_modes(%rip),%ebx
     mov %ebx,%edi
     and $TERM_MODE_APP_CURSOR,%edi
-    call json_true
+    call mcp_json_true
     tf_text tf_app_keypad
     mov %ebx,%edi
     and $TERM_MODE_APP_KEYPAD,%edi
-    call json_true
+    call mcp_json_true
     tf_text tf_cursor_visible
     mov term_cursor_visible(%rip),%edi
-    call json_true
+    call mcp_json_true
     tf_text tf_cursor_blink
     mov term_cursor_blink(%rip),%edi
     test %edi,%edi
     js 1f
-    call json_true
+    call mcp_json_true
     jmp 2f
 1:  tf_text tf_null
 2:  tf_text tf_cursor_shape
     mov term_cursor_shape(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     tf_text tf_bracketed_paste
     mov %ebx,%edi
     and $TERM_MODE_BRACKET_PASTE,%edi
-    call json_true
+    call mcp_json_true
     tf_text tf_focus_events
     mov term_focus_events(%rip),%edi
-    call json_true
+    call mcp_json_true
     tf_text tf_mouse_tracking
     mov term_mouse_tracking(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     tf_text tf_sgr_mouse
     mov %ebx,%edi
     and $TERM_MODE_MOUSE_SGR,%edi
-    call json_true
+    call mcp_json_true
     tf_text tf_kitty_keyboard
     mov term_keyboard_flags(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     mov $'}',%edi
-    call json_byte
+    call mcp_json_byte
     pop %rbx
     ret
 

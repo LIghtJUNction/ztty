@@ -1,5 +1,6 @@
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .include "mcp.inc"
+.include "mcp-wire/id.inc"
 .equ MP_PID,0
 .equ MP_FD,4
 .equ MP_WAIT,8
@@ -87,7 +88,7 @@ mcp_stdio:
     mov %rdi,.Lms_consumed(%rip)
     mov %rdi,%rsi
     lea .Lms_input(%rip),%rdi
-    call json_parse
+    call mcp_json_parse
     test %rax,%rax
     jz .Lms_parse_error
     mov %rax,%rdi
@@ -115,8 +116,8 @@ mcp_stdio:
     lea .Lms_duplicate_text(%rip),%rsi
     call mcp_error
 .Lms_immediate:
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call .Lms_append
     test %eax,%eax
     js .Lms_error
@@ -315,8 +316,8 @@ mcp_stdio:
     mov $-32700,%edi
     lea .Lms_size_text(%rip),%rsi
     call mcp_error
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call .Lms_append
 1:  xor %eax,%eax
     xor %edi,%edi
@@ -454,8 +455,8 @@ mcp_stdio:
     syscall
     call mcp_tool_execute
     mov %r12d,%edi
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rdx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rdx
     call write_all
     xor %edi,%edi
     test %rax,%rax

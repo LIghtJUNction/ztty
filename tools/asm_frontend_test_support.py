@@ -45,7 +45,7 @@ test_xkb_key:
 ''')
     modules = ["input", "common"] + CORE + GRAPHICS
     if frontend:
-        modules += ["raster", "wayland", "x11", "frontend_ui_state", "frontend_ui", "frontend_scene", "frontend_image", "ui", "mcp_json", "shaping"]
+        modules += ["raster", "wayland", "x11", "frontend_ui_state", "frontend_ui", "frontend_scene", "frontend_image", "ui", "shaping"]
     modules += list(extra)
     objects=[]
     for name in modules:
@@ -56,7 +56,7 @@ test_xkb_key:
         subprocess.run(["as", "--fatal-warnings", "-I.", "-Iinclude", "-I" + str(DEPS / "include"), str(source), "-o", str(obj)], cwd=ROOT, check=True, capture_output=True)
         objects.append(str(obj))
     output = work / "frontend.so"
-    subprocess.run([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-Wl,-Bsymbolic", *objects, str(adapter), str(bridge), "-Wl,--whole-archive", *[str(DEPS / "lib" / ("lib"+n+".a")) for n in ("imagecodecs","compound-text","xkb-lite","sfnt","unicode")], "-Wl,--no-whole-archive", "-o", str(output)], cwd=ROOT, check=True, capture_output=True)
+    subprocess.run([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-Wl,-Bsymbolic", *objects, str(adapter), str(bridge), "-Wl,--whole-archive", *[str(DEPS / "lib" / ("lib"+n+".a")) for n in ("imagecodecs","compound-text","xkb-lite","sfnt","unicode","mcp-wire")], "-Wl,--no-whole-archive", "-o", str(output)], cwd=ROOT, check=True, capture_output=True)
     lib=C.CDLL(str(output))
     lib.test_xkb_key.argtypes=[C.c_uint,C.c_void_p]
     lib.xkb_load.argtypes=[C.c_void_p,C.c_size_t]

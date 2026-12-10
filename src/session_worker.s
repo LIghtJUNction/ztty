@@ -357,9 +357,9 @@ session_worker_command:
     call *%rax
     jmp .Lsw_complete
 .Lsw_commands:
-    call json_begin
+    call mcp_json_begin
     lea .Lsw_commands_prefix(%rip),%rdi
-    call json_z
+    call mcp_json_z
     xor %r12d,%r12d
 1:  cmp term_shell_count(%rip),%r12d
     jae 5f
@@ -371,38 +371,38 @@ session_worker_command:
     test %r12d,%r12d
     jz 2f
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
 2:  lea .Lsw_command_id_prefix(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov (%r13),%rdi
-    call json_u64
+    call mcp_json_u64
     lea .Lsw_command_exit(%rip),%rdi
-    call json_z
+    call mcp_json_z
     cmpl $0,76(%r13)
     je 3f
     movslq 72(%r13),%rdi
-    call json_i64
+    call mcp_json_i64
     jmp 4f
 3:  lea .Lsw_null(%rip),%rdi
-    call json_z
+    call mcp_json_z
 4:  lea .Lsw_command_available(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov 80(%r13),%edi
-    call json_true
+    call mcp_json_true
     lea .Lsw_command_output(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov 52(%r13),%edi
-    call json_true
+    call mcp_json_true
     lea .Lsw_command_complete(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov 68(%r13),%edi
-    call json_true
+    call mcp_json_true
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
     inc %r12d
     jmp 1b
 5:  lea .Lsw_commands_suffix(%rip),%rdi
-    call json_z
+    call mcp_json_z
     jmp .Lsw_json_result
 .Lsw_command_read:
     mov S_ARG0(%rbx),%rdi
@@ -414,33 +414,33 @@ session_worker_command:
     test %rax,%rax
     js .Lsw_complete
     mov %rax,%r12
-    call json_begin
+    call mcp_json_begin
     lea .Lsw_command_text(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea S_INPUT(%rbx),%rdi
     mov %r12,%rsi
-    call json_quote
+    call mcp_json_quote
     lea .Lsw_command_truncated(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov .Lsw_command_flags(%rip),%edi
-    call json_true
+    call mcp_json_true
     lea .Lsw_command_complete(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov .Lsw_command_flags+4(%rip),%edi
-    call json_true
+    call mcp_json_true
     lea .Lsw_command_read_id(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov S_ARG0(%rbx),%rdi
-    call json_u64
+    call mcp_json_u64
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
 .Lsw_json_result:
-    mov json_output_length(%rip),%rcx
+    mov mcp_json_output_length(%rip),%rcx
     cmp $SESSION_RESPONSE_CAPACITY,%rcx
     ja .Lsw_full
     mov %ecx,S_RESPONSE_LEN(%rbx)
     lea S_RESPONSE(%rbx),%rdi
-    lea json_output(%rip),%rsi
+    lea mcp_json_output(%rip),%rsi
     rep movsb
     xor %eax,%eax
     jmp .Lsw_complete

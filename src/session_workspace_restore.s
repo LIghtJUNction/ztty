@@ -3,13 +3,13 @@
 .include "session.inc"
 .include "session_view.inc"
 .include "session_workspace.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .equ REST_FOREST,W_SIZE+WORKSPACE_NODES*N_SIZE+WORKSPACE_TABS*4
 .section .text
 .globl session_workspace_restore
 .macro rest_text label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 
 session_workspace_restore:
@@ -103,15 +103,15 @@ session_workspace_restore:
     call workspace_tree_remove
 10: inc %r12d
     jmp 9b
-11: call json_begin
+11: call mcp_json_begin
     call session_workspace_export
     mov %eax,%r13d
-    mov json_output_length(%rip),%rcx
+    mov mcp_json_output_length(%rip),%rcx
     cmp $WM_REQUEST_CAPACITY,%rcx
     ja 12f
     mov %ecx,.Lrest_residual_length(%rip)
     lea .Lrest_residual(%rip),%rdi
-    lea json_output(%rip),%rsi
+    lea mcp_json_output(%rip),%rsi
     rep movsb
     jmp 13f
 12: mov $-22,%r13d
@@ -151,18 +151,18 @@ session_workspace_restore:
     call session_workspace_drop
     test %eax,%eax
     js .Lrest_return
-    call json_begin
+    call mcp_json_begin
     rest_text .Lrest_add
     mov .Lrest_residual_slot(%rip),%rax
     lea S_URI(%rax),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     rest_text .Lrest_pane
     mov S_ID(%r14),%rdi
-    call json_u64
+    call mcp_json_u64
     rest_text .Lrest_flags
     mov %r15d,%edi
     and $(VF_OBSERVE|VF_LAUNCHED),%edi
-    call json_u64
+    call mcp_json_u64
     rest_text .Lrest_right
     call .Lrest_exchange
     test %rax,%rax
@@ -175,11 +175,11 @@ session_workspace_restore:
     mov $2,%edx
     call session_workspace_add_slot
     jmp .Lrest_bad
-18: call json_begin
+18: call mcp_json_begin
     rest_text .Lrest_restore
     lea .Lrest_residual(%rip),%rdi
     mov .Lrest_residual_length(%rip),%esi
-    call json_put
+    call mcp_json_put
     call .Lrest_exchange
     test %rax,%rax
     je .Lrest_bad
@@ -313,9 +313,9 @@ session_workspace_restore:
     xor %edi,%edi
     call session_rpc_context
     mov $125,%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call session_exchange
     mov %rax,%rdi
     call session_rpc_result

@@ -14,32 +14,32 @@ session_watch_request:
     mov %rax,sw_identity(%rip)
     mov session_request_root(%rip),%rdi
     lea sw_revision(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz .Lsw_bad
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsw_bad
     mov %rax,%r12
     mov session_request_root(%rip),%rdi
     lea sw_epoch(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz .Lsw_bad
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsw_bad
     mov %rax,%r13
     mov $30000,%r14d
     mov session_request_root(%rip),%rdi
     lea sw_wait(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz 1f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsw_bad
     cmp $30000,%rax
@@ -101,21 +101,21 @@ session_watch_request:
     jz .Lsw_bad
     jmp .Lsw_check
 .Lsw_ready:
-    call json_begin
+    call mcp_json_begin
     lea sw_begin(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov S_FRAME_REV(%rbx),%rdi
-    call json_u64
+    call mcp_json_u64
     lea sw_epoch_field(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov S_CONTROL_EPOCH(%rbx),%rdi
-    call json_u64
+    call mcp_json_u64
     lea sw_eof(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov S_EOF(%rbx),%edi
-    call json_true
+    call mcp_json_true
     lea sw_end(%rip),%rdi
-    call json_z
+    call mcp_json_z
     xor %eax,%eax
     jmp .Lsw_return
 .Lsw_bad:

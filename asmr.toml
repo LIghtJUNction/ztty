@@ -17,6 +17,7 @@ compound-text = "0.1.0"
 xkb-lite = "0.1.4"
 sfnt = "0.1.5"
 unicode = "0.1.1"
+mcp-wire = "0.1.0"
 
 [build]
 script = "./scripts/build.sh"

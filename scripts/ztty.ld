@@ -30,7 +30,7 @@ SECTIONS
     *(.text.hot .text.hot.*)
     EXCLUDE_FILE (
       *mcp_cli.o *mcp_http.o *mcp_http_io.o *mcp_http_request.o
-      *mcp_ids.o *mcp_protocol.o *mcp_stdio.o
+      *mcp_ids.o *mcp_reply.o *mcp_protocol.o *mcp_stdio.o
       *plugin_host.o *plugin_loader.o
       *graphics_inspect.o *graphics_io.o *graphics_query.o *graphics_sixel.o
       *session_vt.o *session_workspace_restore.o
@@ -55,6 +55,7 @@ SECTIONS
     *mcp_http_io.o(.text .text.*)
     *mcp_http_request.o(.text .text.*)
     *mcp_ids.o(.text .text.*)
+    *mcp_reply.o(.text .text.*)
     *mcp_protocol.o(.text .text.*)
     *mcp_stdio.o(.text .text.*)
     *plugin_host.o(.text .text.*)

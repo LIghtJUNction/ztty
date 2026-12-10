@@ -18,10 +18,10 @@ class UI(unittest.TestCase):
         cls.folder=tempfile.TemporaryDirectory(prefix='ztty-ui-')
         p=Path(cls.folder.name);(p/'adapter.c').write_text(ADAPTER)
         names=('common','terminal','text_protocol','grapheme','reflow','checkpoint',
-               'mcp_json','ui')
+               'ui')
         sources=[ROOT/"src"/(n+'.s')for n in names]+sorted((ROOT/"src").glob('graphics*.s'))
         subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wl,-z,notext',
-            '-Wa,-I'+str(ROOT / "include"),*map(str,sources),str(DEPS/"lib/libimagecodecs.a"),str(p/'adapter.c'),'-o',str(p/'ui.so')],
+            '-Wa,-I'+str(ROOT / "include"), "-Wa,-I" + str(DEPS / "include"),*map(str,sources),str(DEPS/"lib/libimagecodecs.a"),str(p/'adapter.c'),str(DEPS/'lib/libmcp-wire.a'),'-o',str(p/'ui.so')],
             check=True,capture_output=True)
         cls.l=C.CDLL(str(p/'ui.so'));cls.l.setup()
         cls.l.term_feed.argtypes=[C.c_void_p,C.c_size_t]
@@ -183,13 +183,13 @@ class UI(unittest.TestCase):
         self.assertEqual(self.apply(scene),0)
         old=self.state()
         for _ in range(2):
-            self.assertEqual(self.l.json_discard_scratch(),0)
+            self.assertEqual(self.l.mcp_json_discard_scratch(),0)
             self.assertEqual(self.state(),old)
             self.assertEqual(self.node(2)['text'],scene['nodes'][1]['text'])
         self.assertLess(self.apply(dict(v=1,op='update',surface=9,base_rev=1,rev=2,
                                        set=[dict(id=4,action='invalid action')])),0)
         self.assertEqual(self.state(),old)
-        self.assertEqual(self.l.json_discard_scratch(),0)
+        self.assertEqual(self.l.mcp_json_discard_scratch(),0)
         self.assertEqual(self.apply(dict(v=1,op='update',surface=9,base_rev=1,rev=2,
                                         set=[dict(id=3,value=9000)])),0)
         self.assertEqual(self.node(2)['text'],scene['nodes'][1]['text'])

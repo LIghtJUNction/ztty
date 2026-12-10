@@ -70,6 +70,7 @@ asmr.toml 与 asmr.lock 负责声明和锁定依赖。
 | [xkb-lite](https://github.com/asmrsh/xkb-lite) | XKB 键盘映射与 keysym |
 | [sfnt](https://github.com/asmrsh/sfnt) | OpenType 字体读取与光栅化 |
 | [unicode](https://github.com/asmrsh/unicode) | Unicode 17 布局属性、规范化查询与双向文字排序 |
+| [mcp-wire](https://github.com/asmrsh/mcp-wire) | 有界 JSON 编解码、精确 JSON-RPC 请求 ID 和响应编码 |
 
 以上为构建期静态依赖，不引入动态库运行时依赖。
 

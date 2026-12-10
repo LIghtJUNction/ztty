@@ -1,15 +1,15 @@
 .include "session.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .text
 .globl session_read_request
 .macro rreq label
     mov session_request_root(%rip),%rdi
     lea \label(%rip),%rsi
-    call json_get
+    call mcp_json_get
 .endm
 .macro rtext label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 
 # Slot with S_LOCK held. May temporarily release it for wait_ms, then reacquire
@@ -31,7 +31,7 @@ session_read_request:
     test %rax,%rax
     je 1f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsr_invalid
     mov %rax,.Lsr_cursor(%rip)
@@ -39,7 +39,7 @@ session_read_request:
     test %rax,%rax
     je 2f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsr_invalid
     cmp $1,%rax
@@ -51,7 +51,7 @@ session_read_request:
     test %rax,%rax
     je 3f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsr_invalid
     cmp $30000,%rax
@@ -144,51 +144,51 @@ session_read_request:
     je .Lsr_metadata_ready
 0:  movl $0,.Lsr_timed_out(%rip)
 .Lsr_metadata_ready:
-    call json_begin
+    call mcp_json_begin
     rtext .Lsr_ok
     lea .Lsr_metadata(%rip),%rdi
     call session_info_json
-    decq json_output_length(%rip)
+    decq mcp_json_output_length(%rip)
     rtext .Lsr_output
     lea .Lsr_bytes(%rip),%rdi
     mov .Lsr_length(%rip),%esi
-    call json_quote
+    call mcp_json_quote
     rtext .Lsr_base64
     lea .Lsr_bytes(%rip),%rdi
     mov .Lsr_length(%rip),%esi
-    call json_base64
+    call mcp_json_base64
     rtext .Lsr_cursor_key
     mov .Lsr_next(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     rtext .Lsr_next_key
     mov .Lsr_next(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     rtext .Lsr_first_key
     mov .Lsr_first(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     rtext .Lsr_truncated_key
     mov .Lsr_truncated(%rip),%edi
-    call json_true
+    call mcp_json_true
     rtext .Lsr_more
     xor %edi,%edi
     mov .Lsr_next(%rip),%rax
     cmp .Lsr_end(%rip),%rax
     setb %dil
-    call json_true
+    call mcp_json_true
     rtext .Lsr_screen
     lea .Lsr_metadata+S_SCREEN(%rip),%rdi
     mov .Lsr_metadata+S_RESPONSE_LEN(%rip),%esi
-    call json_quote
+    call mcp_json_quote
     rtext .Lsr_screen_trunc
     mov .Lsr_metadata+S_SCREEN_TRUNC(%rip),%edi
-    call json_true
+    call mcp_json_true
     cmpl $0,.Lsr_wait(%rip)
     je 1f
     rtext .Lsr_timed_key
     mov .Lsr_timed_out(%rip),%edi
-    call json_true
+    call mcp_json_true
 1:  mov $125,%edi
-    call json_byte
+    call mcp_json_byte
     xor %eax,%eax
     jmp .Lsr_return
 .Lsr_invalid:
@@ -283,7 +283,7 @@ session_read_request:
     mov %r12,%rsi
     sub %r14,%rsi
     mov %rsi,%r13
-    call json_utf8_decode
+    call mcp_json_utf8_decode
     test %ecx,%ecx
     jnz 6f
     cmp %r13,%rdx

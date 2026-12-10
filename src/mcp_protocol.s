@@ -1,22 +1,23 @@
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .include "mcp.inc"
+.include "mcp-wire/id.inc"
 .section .text
-.globl mcp_dispatch,mcp_tool_execute,mcp_state_init,mcp_error,mcp_prefix
+.globl mcp_dispatch,mcp_tool_execute,mcp_state_init
 .globl mcp_request_wait,mcp_transport_origin,mcp_current_state,mcp_tool_index
 .globl mcp_invalid_envelope
 .macro mt label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 .macro mg reg,label
     mov \reg,%rdi
     lea \label(%rip),%rsi
-    call json_get
+    call mcp_json_get
 .endm
 .macro method label,target
     mov .Lmp_method(%rip),%rdi
     lea \label(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jne \target
 .endm
@@ -78,7 +79,7 @@ mcp_dispatch:
     mg %rbx,.Lkey_jsonrpc
     mov %rax,%rdi
     lea .Lversion2(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz .Lmp_invalid_request
     mg %rbx,.Lkey_id
@@ -217,13 +218,13 @@ mcp_dispatch:
     movl $0,MCP_VERSION(%r15)
     mov %r14,%rdi
     lea .Lprotocol1(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz 1f
     movl $1,MCP_VERSION(%r15)
 1:  mov %r14,%rdi
     lea .Lprotocol2(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz 2f
     movl $2,MCP_VERSION(%r15)
@@ -233,7 +234,7 @@ mcp_dispatch:
     mov MCP_VERSION(%r15),%eax
     lea .Lprotocol_table(%rip),%rdx
     mov (%rdx,%rax,8),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     mt .Linit_suffix
     jmp .Lmp_response
 .Lmp_ping:
@@ -257,11 +258,11 @@ mcp_dispatch:
 2:  test %r13d,%r13d
     jz 3f
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
 3:  mov $1,%r13d
     lea mcp_tool_schema_table(%rip),%rax
     mov (%rax,%r12,8),%rdi
-    call json_z
+    call mcp_json_z
 4:  inc %r12d
     cmp $9,%r12d
     jb 1b
@@ -278,7 +279,7 @@ mcp_dispatch:
 1:  lea mcp_tool_name_table(%rip),%rax
     mov (%rax,%r12,8),%rsi
     mov %r14,%rdi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz 2f
     inc %r12d
@@ -304,30 +305,30 @@ mcp_dispatch:
     jb .Lmp_read_only
     cmp $4,%r12d
     ja .Lmp_read_only
-5:  call json_begin
+5:  call mcp_json_begin
     mt .Lbroker_op
     lea .Loperation_table(%rip),%rax
     mov (%rax,%r12,8),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     mov .Lmp_arguments(%rip),%rax
     mov J_CHILD(%rax),%r13
 6:  test %r13,%r13
     jz 7f
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
     mov %r13,%rdi
-    call json_emit
+    call mcp_json_emit
     mov $58,%edi
-    call json_byte
+    call mcp_json_byte
     mov J_CHILD(%r13),%rdi
-    call json_emit
+    call mcp_json_emit
     mov J_NEXT(%r13),%r13
     jmp 6b
 7:  test %r12d,%r12d
     jne 8f
     mov .Lmp_arguments(%rip),%rdi
     lea .Lkey_cwd(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jnz 8f
     mov $79,%eax
@@ -338,7 +339,7 @@ mcp_dispatch:
     js .Lmp_invalid_params
     mt .Lcwd_field
     lea .Lmp_cwd(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
 8:  lea MCP_ACTOR(%r15),%rax
     mov %rax,session_client_actor(%rip)
     mov mcp_transport_origin(%rip),%rax
@@ -348,7 +349,7 @@ mcp_dispatch:
     sete %dil
     call session_rpc_context
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
     mov $2,%eax
     jmp .Lmp_return
 .Lmp_invalid_request:
@@ -387,35 +388,12 @@ mcp_dispatch:
     pop %rbx
     ret
 
-mcp_prefix:
-    call json_begin
-    mt .Lrpc_prefix
-    lea mcp_id_wire(%rip),%rdi
-    mov mcp_id_wire_length(%rip),%esi
-    jmp json_put
-mcp_error:
-    push %rbx
-    push %r12
-    movslq %edi,%rbx
-    mov %rsi,%r12
-    call mcp_prefix
-    mt .Lerror_prefix
-    mov %rbx,%rdi
-    call json_i64
-    mt .Lerror_message
-    mov %r12,%rdi
-    call json_quote_z
-    mt .Ldouble_end
-    pop %r12
-    pop %rbx
-    ret
-
 # Execute only after the parent has admitted a bounded pending request.
 mcp_tool_execute:
     push %rbx
     push %r12
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call session_exchange
     mov %rax,%rbx
     mov %rax,%rdi
@@ -424,33 +402,33 @@ mcp_tool_execute:
     jz 1f
     mov %rax,%r12
     movl $0,.Lmp_tool_failed(%rip)
-    call json_begin
+    call mcp_json_begin
     mov %r12,%rdi
-    call json_emit
+    call mcp_json_emit
     jmp 3f
 1:  movl $1,.Lmp_tool_failed(%rip)
     mov %rbx,%rdi
     lea .Lkey_error(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%r12
-    call json_begin
+    call mcp_json_begin
     mt .Ltool_error
     test %r12,%r12
     je 2f
     cmpl $J_STRING,J_TYPE(%r12)
     jne 2f
     mov %r12,%rdi
-    call json_emit
+    call mcp_json_emit
     jmp 21f
 2:  lea .Lerr_transport(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
 21: mov $125,%edi
-    call json_byte
-3:  mov json_output_length(%rip),%r12
+    call mcp_json_byte
+3:  mov mcp_json_output_length(%rip),%r12
     cmp $JSON_LIMIT,%r12
     ja 6f
     mov %r12,.Lmp_tool_bytes(%rip)
-    lea json_output(%rip),%rsi
+    lea mcp_json_output(%rip),%rsi
     lea .Lmp_tool_json(%rip),%rdi
     mov %r12,%rcx
     rep movsb
@@ -458,14 +436,14 @@ mcp_tool_execute:
     mt .Ltool_result
     lea .Lmp_tool_json(%rip),%rdi
     mov %r12,%rsi
-    call json_put
+    call mcp_json_put
     mt .Ltool_content
     lea .Lmp_tool_json(%rip),%rdi
     mov %r12,%rsi
-    call json_quote
+    call mcp_json_quote
     mt .Ltool_error_flag
     mov .Lmp_tool_failed(%rip),%edi
-    call json_true
+    call mcp_json_true
     mt .Ldouble_end
     xor %eax,%eax
     jmp 7f
@@ -498,7 +476,7 @@ mcp_tool_execute:
 2:  lea .Largument_keys(%rip),%rax
     mov (%rax,%r12,8),%rsi
     mov %rbx,%rdi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz 3f
     inc %r12d
@@ -551,12 +529,12 @@ mcp_tool_execute:
     jne 7f
     mov %r13,%rdi
     lea .Lacquire(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz .Lva_next
     mov %r13,%rdi
     lea .Lrelease(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz .Lva_bad
     jmp .Lva_next
@@ -564,18 +542,18 @@ mcp_tool_execute:
     jne .Lva_next
     mov %r13,%rdi
     lea .Linput(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jnz .Lva_next
     mov %r13,%rdi
     lea .Loutput(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz .Lva_bad
     jmp .Lva_next
 .Lva_numeric:
     mov %r13,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lva_bad
     lea .Largument_min(%rip),%rdx
@@ -658,21 +636,21 @@ mcp_tool_execute:
     jz .Lva_bad
     mg %r13,.Lkey_id
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lva_bad
     test %rax,%rax
     jz .Lva_bad
     mg %r13,.Lkey_created
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lva_bad
     test %rax,%rax
     jz .Lva_bad
     mg %r13,.Lkey_broker_pid
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lva_bad
     test %rax,%rax
@@ -697,10 +675,10 @@ mcp_tool_execute:
     jnc .Lva_good
     mov .Lmp_arguments(%rip),%rdi
     lea .Lkey_action(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
     lea .Lacquire(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz .Lva_bad
 .Lva_good:
@@ -764,14 +742,11 @@ mcp_tool_execute:
 .Lprotocol1: .asciz "2025-06-18"
 .Lprotocol2: .asciz "2025-03-26"
 .Lorigin_stdio: .asciz "mcp/stdio"
-.Lrpc_prefix: .asciz "{\"jsonrpc\":\"2.0\",\"id\":"
 .Linit_prefix: .asciz ",\"result\":{\"protocolVersion\":"
 .Linit_suffix: .asciz ",\"capabilities\":{\"tools\":{\"listChanged\":false}},\"serverInfo\":{\"name\":\"ztty\",\"version\":\"0.6.6\"}}}"
 .Lempty_result: .asciz ",\"result\":{}}"
 .Ltools_prefix: .asciz ",\"result\":{\"tools\":["
 .Ltools_suffix: .asciz "]}}"
-.Lerror_prefix: .asciz ",\"error\":{\"code\":"
-.Lerror_message: .asciz ",\"message\":"
 .Ldouble_end: .asciz "}}"
 .Lbroker_op: .asciz "{\"op\":"
 .Lcwd_field: .asciz ",\"cwd\":"

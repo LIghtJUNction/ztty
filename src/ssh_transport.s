@@ -2,7 +2,7 @@
 # OpenSSH owns authentication, host keys, encryption and terminal forwarding.
 # An initial structured resolve pins the remote session before any interactive
 # attachment. Every subsequent query and attachment carries that same identity.
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .section .ztty.optional_text.ssh_transport,"ax",@progbits
 .globl ssh_transport_run
 .globl ssh_transport_geometry
@@ -414,7 +414,7 @@ ssh_transport_run:
     sub $8,%rsp
     lea .Lsr_output(%rip),%rdi
     mov .Lsr_output_len(%rip),%rsi
-    call json_parse
+    call mcp_json_parse
     test %rax,%rax
     jz .Lsr_info_bad
     cmpl $J_OBJECT,J_TYPE(%rax)
@@ -423,9 +423,9 @@ ssh_transport_run:
 .macro sr_number key,target
     mov %rbx,%rdi
     lea \key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsr_info_bad
     test %rax,%rax
@@ -439,7 +439,7 @@ ssh_transport_run:
     ja .Lsr_info_bad
     mov %rbx,%rdi
     lea .Lsr_uri_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz .Lsr_info_bad
     cmpl $J_STRING,J_TYPE(%rax)
@@ -456,15 +456,15 @@ ssh_transport_run:
     js .Lsr_info_bad
     mov %rbx,%rdi
     lea .Lsr_running_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_bool
+    call mcp_json_bool
     test %edx,%edx
     jz .Lsr_info_bad
     mov %eax,%r12d
     mov %rbx,%rdi
     lea .Lsr_exit_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz .Lsr_info_bad
     movl $-1,.Lsr_remote_exit(%rip)
@@ -474,7 +474,7 @@ ssh_transport_run:
     jz .Lsr_info_bad
     jmp 2f
 1:  mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lsr_info_bad
     cmp $255,%rax
@@ -508,29 +508,29 @@ ssh_transport_run:
     lea .Lsr_info_uri(%rip),%rsi
     mov $256,%edx
     call session_copy_z
-    call json_begin
+    call mcp_json_begin
     lea .Lsr_expected_uri(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea .Lsr_uri(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     lea .Lsr_expected_id(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov .Lsr_id(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     lea .Lsr_expected_created(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov .Lsr_created(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     lea .Lsr_expected_broker(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov .Lsr_broker(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     mov $125,%edi
-    call json_byte
-    mov json_output_length(%rip),%rcx
+    call mcp_json_byte
+    mov mcp_json_output_length(%rip),%rcx
     cmp $1023,%rcx
     ja .Lsr_info_bad
-    lea json_output(%rip),%rsi
+    lea mcp_json_output(%rip),%rsi
     lea .Lsr_expected(%rip),%rdi
     rep movsb
     movb $0,(%rdi)
@@ -559,17 +559,17 @@ ssh_transport_run:
     mov (%rax,%rbx,4),%r12d
     inc %ebx
     mov %ebx,.Lsr_attempt(%rip)
-    call json_begin
+    call mcp_json_begin
     lea .Lsr_retry_message(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov %ebx,%edi
-    call json_u64
+    call mcp_json_u64
     lea .Lsr_retry_middle(%rip),%rdi
-    call json_z
+    call mcp_json_z
     mov %r12d,%edi
-    call json_u64
+    call mcp_json_u64
     lea .Lsr_retry_tail(%rip),%rdi
-    call json_z
+    call mcp_json_z
     cmpb $0,.Lsr_tty(%rip)
     je 1f
     lea .Lsr_termios(%rip),%rsi
@@ -599,8 +599,8 @@ ssh_transport_run:
 2:  movl $1,.Lsr_poll+12(%rip)
     # Publish the prompt only after the offline input mode and flush are ready.
     mov $2,%edi
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rdx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rdx
     call write_all
     call monotonic_ms
     imul $1000,%r12,%r12

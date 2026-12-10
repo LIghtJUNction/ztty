@@ -6,7 +6,7 @@
 .globl mcp_http_body,mcp_http_body_length,mcp_http_streaming
 .macro ht label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 
 mcp_http_case_equal:
@@ -537,10 +537,10 @@ mcp_http_send_response:
 1:  call .Lho_begin
     ht .Lho_http
     mov %ebx,%edi
-    call json_u64
+    call mcp_json_u64
     ht .Lho_status_end
     mov %r12,%rdi
-    call json_u64
+    call mcp_json_u64
     ht .Lho_normal_headers
     cmp $405,%ebx
     jne 2f
@@ -552,11 +552,11 @@ mcp_http_send_response:
     je 4f
     ht .Lho_sid
     mov %r13,%rdi
-    call json_z
+    call mcp_json_z
     ht .Lho_crlf
 4:  ht .Lho_crlf
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call .Lho_write
     test %eax,%eax
     js .Lho_return
@@ -583,12 +583,12 @@ mcp_http_stream_start:
     je 1f
     ht .Lho_sid
     mov %rbx,%rdi
-    call json_z
+    call mcp_json_z
     ht .Lho_crlf
 1:  ht .Lho_crlf
     ht .Lho_prime
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call .Lho_write
     test %eax,%eax
     js 4f
@@ -606,8 +606,8 @@ mcp_http_stream_finish:
     call .Lho_hex
     ht .Lho_crlf
     ht .Lho_event
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call .Lho_write
     test %eax,%eax
     js 1f
@@ -631,7 +631,7 @@ mcp_http_heartbeat:
     call monotonic_ms
     add $10000,%rax
     mov %rax,.Lho_deadline(%rip)
-    jmp json_begin
+    jmp mcp_json_begin
 .Lho_hex:
     lea .Lho_hexbuf+32(%rip),%rsi
     xor %ecx,%ecx
@@ -646,7 +646,7 @@ mcp_http_heartbeat:
     jnz 1b
     mov %rsi,%rdi
     mov %ecx,%esi
-    jmp json_put
+    jmp mcp_json_put
 .Lho_write:
     push %rbx
     push %r12

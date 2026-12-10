@@ -6,6 +6,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from asm_frontend_test_support import DEPS
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 ADAPTER=r'''
@@ -30,8 +31,8 @@ class Configuration(unittest.TestCase):
     def setUpClass(cls):
         cls.temp=tempfile.TemporaryDirectory(prefix='ztty-config-test-')
         p=pathlib.Path(cls.temp.name);(p/'adapter.c').write_text(ADAPTER)
-        sources=[ROOT/"src"/(n+'.s')for n in ('common','mcp_json','clipboard_protocol','config','config_actions','config_bindings','config_io')]
-        subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wa,-I'+str(ROOT / "include"),*map(str,sources),str(p/'adapter.c'),'-o',str(p/'config.so')],check=True,capture_output=True)
+        sources=[ROOT/"src"/(n+'.s')for n in ('common','clipboard_protocol','config','config_actions','config_bindings','config_io')]
+        subprocess.run(['cc','-shared','-fPIC','-Wl,-Bsymbolic','-Wa,-I'+str(ROOT / "include"), "-Wa,-I" + str(DEPS / "include"),*map(str,sources),str(p/'adapter.c'),str(DEPS/'lib/libmcp-wire.a'),'-o',str(p/'config.so')],check=True,capture_output=True)
         cls.l=C.CDLL(str(p/'config.so'));cls.l.setup()
         cls.l.config_parse.argtypes=[C.c_void_p,C.c_size_t]
         cls.l.config_load.argtypes=[C.c_char_p]

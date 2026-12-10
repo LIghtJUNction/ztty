@@ -1,6 +1,6 @@
 .include "session.inc"
 .include "session_view.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .include "session_workspace.inc"
 .section .text
 .globl session_view_connect,session_view_lock,session_view_unlock,session_mux_resolve
@@ -9,14 +9,14 @@
 .weak graphics_frame_read,gfx_revision
 .macro vc_text label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 .macro vc_field label
     mov %rbx,%rdi
     lea \label(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     jz .Lvc_bad
 .endm
@@ -70,17 +70,17 @@ session_view_connect:
     mov session_view_state+V_FLAGS(%rip),%eax
     test $VF_TERMINAL,%eax
     jz 1f
-    call json_begin
+    call mcp_json_begin
     vc_text .Lvc_mux_prefix
     mov session_view_state+V_PID(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     mov $58,%edi
-    call json_byte
+    call mcp_json_byte
     mov session_view_state+V_START(%rip),%rdi
-    call json_u64
+    call mcp_json_u64
     lea session_view_actor(%rip),%rdi
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rcx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rcx
     cmp $128,%rcx
     ja .Lvc_bad
     rep movsb
@@ -99,7 +99,7 @@ session_view_connect:
     call session_copy_z
 2:  movl $0,.Lvc_created(%rip)
 .Lvc_lookup:
-    call json_begin
+    call mcp_json_begin
     testl $VF_TERMINAL,session_view_state+V_FLAGS(%rip)
     jz 21f
     cmpl $0,.Lvc_resolve_only(%rip)
@@ -108,7 +108,7 @@ session_view_connect:
     jmp 22f
 21: vc_text .Lvc_view_request
 22: lea session_view_selector(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     xor %edi,%edi
     call .Lvc_exchange
     mov %rax,%r12
@@ -220,27 +220,27 @@ session_view_connect:
     je 1f
     vc_text .Lvc_expected_field
     mov session_view_expected(%rip),%rdi
-    call json_z
+    call mcp_json_z
 1:  mov %ebx,%edi
     pop %rbx
     call session_rpc_context
     mov $125,%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     jmp session_exchange
 .Lvc_create:
     push %rbx
-    call json_begin
+    call mcp_json_begin
     vc_text .Lvc_create_request
     lea session_view_selector(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     vc_text .Lvc_cols
     mov session_view_state+V_COLS(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     vc_text .Lvc_rows
     mov session_view_state+V_ROWS(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     call session_theme_json
     vc_text .Lvc_cwd
     mov $79,%eax
@@ -250,21 +250,21 @@ session_view_connect:
     test %rax,%rax
     js 9f
     lea .Lvc_cwd_buffer(%rip),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     mov session_view_command(%rip),%rbx
     test %rbx,%rbx
     je 3f
     vc_text .Lvc_command
 1:  mov (%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     add $8,%rbx
     cmpq $0,(%rbx)
     je 2f
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
     jmp 1b
 2:  mov $93,%edi
-    call json_byte
+    call mcp_json_byte
 3:  mov $1,%edi
     call .Lvc_exchange
 9:  pop %rbx

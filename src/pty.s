@@ -123,7 +123,7 @@ pty_run:
     call session_worker_ready
     # The child already owns its argv copy; the worker's environment is S_ENV.
     # Reload resumes this PTY and does not reuse the create request's JSON.
-    call json_discard_scratch
+    call mcp_json_discard_scratch
     call session_broker_discard_request
     jmp .Lloop_setup
 9:

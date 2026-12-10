@@ -5,7 +5,7 @@
 .globl mcp_http_origin,mcp_http_handler_index,mcp_http_pending_clear
 .macro hs label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 
 mcp_http:
@@ -170,14 +170,14 @@ mcp_http:
     test %rax,%rax
     js .Lhs_bad
     mov %eax,.Lhs_signal_fd(%rip)
-    call json_begin
+    call mcp_json_begin
     hs .Lhs_listening
     lea .Lhs_authority(%rip),%rdi
-    call json_z
+    call mcp_json_z
     hs .Lhs_endpoint_line
     mov $2,%edi
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rdx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rdx
     call write_all
 .Lhs_loop:
     call .Lhs_reap
@@ -398,49 +398,49 @@ mcp_http_pending_clear:
 1:  ret
 
 .Lhs_make_names:
-    call json_begin
+    call mcp_json_begin
     cmpl $10,.Lhs_family(%rip)
     jne 1f
     mov $91,%edi
-    call json_byte
+    call mcp_json_byte
 1:  mov .Lhs_normal_host(%rip),%rdi
-    call json_z
+    call mcp_json_z
     cmpl $10,.Lhs_family(%rip)
     jne 2f
     mov $93,%edi
-    call json_byte
+    call mcp_json_byte
 2:  mov $58,%edi
-    call json_byte
+    call mcp_json_byte
     mov mcp_http_port(%rip),%edi
-    call json_u64
-    mov json_output_length(%rip),%rcx
+    call mcp_json_u64
+    mov mcp_json_output_length(%rip),%rcx
     cmp $110,%rcx
     ja 9f
     lea .Lhs_authority(%rip),%rdi
-    lea json_output(%rip),%rsi
+    lea mcp_json_output(%rip),%rsi
     rep movsb
     movb $0,(%rdi)
     lea .Lhs_authority(%rip),%rax
     mov %rax,mcp_http_authorities(%rip)
     movl $1,mcp_http_authority_count(%rip)
-    call json_begin
+    call mcp_json_begin
     hs .Lhs_origin_prefix
     lea .Lhs_authority(%rip),%rdi
-    call json_z
+    call mcp_json_z
     lea mcp_http_origin(%rip),%rdi
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rcx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rcx
     rep movsb
     movb $0,(%rdi)
     cmpl $0,.Lhs_local(%rip)
     je 5f
     xor %ebx,%ebx
-3:  call json_begin
+3:  call mcp_json_begin
     lea .Lhs_aliases(%rip),%rax
     mov (%rax,%rbx,8),%rdi
-    call json_z
+    call mcp_json_z
     mov mcp_http_port(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     mov %rbx,%rax
     imul $128,%rax,%rax
     lea .Lhs_alias_storage(%rip),%rdi
@@ -449,8 +449,8 @@ mcp_http_pending_clear:
     mov mcp_http_authority_count(%rip),%ecx
     mov %rdi,(%rdx,%rcx,8)
     incl mcp_http_authority_count(%rip)
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rcx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rcx
     rep movsb
     movb $0,(%rdi)
     inc %ebx

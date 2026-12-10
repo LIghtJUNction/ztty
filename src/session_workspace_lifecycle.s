@@ -1,7 +1,7 @@
 .include "session.inc"
 .include "session_view.inc"
 .include "session_workspace.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/json.inc"
 .include "actions.inc"
 .section .text
 .globl session_workspace_add_slot,session_workspace_drop,session_workspace_spawn
@@ -11,7 +11,7 @@
 .globl session_workspace_display
 .macro wl_text label
     lea \label(%rip),%rdi
-    call json_z
+    call mcp_json_z
 .endm
 
 session_workspace_display_key:
@@ -124,17 +124,17 @@ session_workspace_add_slot:
     or %eax,%r12d
     lea S_LOCK(%rbx),%rdi
     call session_unlock
-    call json_begin
+    call mcp_json_begin
     wl_text .Lwl_release
     lea S_URI(%rbx),%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     wl_text .Lwl_transfer
     xor %edi,%edi
     call session_rpc_context
     mov $125,%edi
-    call json_byte
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    call mcp_json_byte
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call session_exchange
     mov %rax,%rdi
     call session_rpc_result
@@ -143,11 +143,11 @@ session_workspace_add_slot:
     mov %rax,.Lwl_transfer_root(%rip)
     mov %rax,%rdi
     lea .Lwl_history_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     je 81f
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     je .Lwl_add_bad
     cmp $100000,%rax
@@ -155,11 +155,11 @@ session_workspace_add_slot:
     mov %eax,.Lwl_transfer_history(%rip)
     mov .Lwl_transfer_root(%rip),%rdi
     lea .Lwl_anchor_key(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     je .Lwl_add_bad
     mov %rax,%rdi
-    call json_uint
+    call mcp_json_uint
     test %edx,%edx
     je .Lwl_add_bad
     mov %rax,.Lwl_transfer_anchor(%rip)
@@ -467,13 +467,13 @@ session_workspace_spawn:
     test %rax,%rax
     je .Lwl_spawn_bad
     mov %rax,.Lwl_command(%rip)
-1:  call json_begin
+1:  call mcp_json_begin
     wl_text .Lwl_create
     mov session_view_state+V_COLS(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     wl_text .Lwl_rows
     mov session_view_state+V_ROWS(%rip),%edi
-    call json_u64
+    call mcp_json_u64
     call session_theme_json
     cmpq $0,.Lwl_command(%rip)
     je 2f
@@ -482,7 +482,7 @@ session_workspace_spawn:
     mov %rbx,%rdi
     call .Lwl_related_cwd
     mov %rax,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     wl_text .Lwl_command_field
     mov .Lwl_command(%rip),%r14
     test %r14,%r14
@@ -496,7 +496,7 @@ session_workspace_spawn:
     jne 31f
 3:  lea .Lwl_shell(%rip),%rax
 31: mov %rax,%rdi
-    call json_quote_z
+    call mcp_json_quote_z
     jmp 6f
 4:  xor %r15d,%r15d
 41: mov (%r14),%rdi
@@ -505,14 +505,14 @@ session_workspace_spawn:
     test %r15d,%r15d
     jz 5f
     mov $44,%edi
-    call json_byte
+    call mcp_json_byte
     mov (%r14),%rdi
-5:  call json_quote_z
+5:  call mcp_json_quote_z
     mov $1,%r15d
     add $8,%r14
     jmp 41b
 6:  mov $93,%edi
-    call json_byte
+    call mcp_json_byte
     mov %rbx,%rdi
     call session_environment_json
     test %eax,%eax
@@ -520,11 +520,11 @@ session_workspace_spawn:
     xor %edi,%edi
     call session_rpc_context
     mov $125,%edi
-    call json_byte
+    call mcp_json_byte
     call session_view_unlock
     movl $0,.Lwl_source_locked(%rip)
-    lea json_output(%rip),%rdi
-    mov json_output_length(%rip),%rsi
+    lea mcp_json_output(%rip),%rdi
+    mov mcp_json_output_length(%rip),%rsi
     call session_exchange
     mov %rax,%rdi
     call session_rpc_result
@@ -532,7 +532,7 @@ session_workspace_spawn:
     je .Lwl_spawn_bad
     mov %rax,%rdi
     lea .Lwl_uri(%rip),%rsi
-    call json_get
+    call mcp_json_get
     test %rax,%rax
     jz .Lwl_spawn_bad
     mov J_DATA(%rax),%rdi

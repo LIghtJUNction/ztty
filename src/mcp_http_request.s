@@ -1,5 +1,6 @@
 .include "mcp.inc"
-.include "mcp_json.inc"
+.include "mcp-wire/id.inc"
+.include "mcp-wire/json.inc"
 .include "mcp_http.inc"
 .section .text
 .globl mcp_http_request
@@ -137,7 +138,7 @@ mcp_http_request:
     jz .Lhr_accept_error
     lea mcp_http_body(%rip),%rdi
     mov mcp_http_body_length(%rip),%rsi
-    call json_parse
+    call mcp_json_parse
     mov %rax,.Lhr_root(%rip)
     test %rax,%rax
     jnz .Lhr_lock
@@ -217,15 +218,15 @@ mcp_http_request:
 0:
     mov .Lhr_root(%rip),%rdi
     lea .Lhr_key_method(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
     lea .Lhr_initialize(%rip),%rsi
-    call json_string_equal
+    call mcp_json_string_equal
     test %eax,%eax
     jz .Lhr_bad
     mov .Lhr_root(%rip),%rdi
     lea .Lhr_key_id(%rip),%rsi
-    call json_get
+    call mcp_json_get
     mov %rax,%rdi
     call mcp_id_prepare
     test %eax,%eax
@@ -429,8 +430,8 @@ mcp_http_request:
     xor %edx,%edx
     cmpl $0,.Lhr_body_ready(%rip)
     je 1f
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rdx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rdx
 1:  mov .Lhr_reply_sid(%rip),%rcx
     call mcp_http_send_response
 .Lhr_return:
@@ -660,8 +661,8 @@ mcp_http_request:
     jne 1f
     call mcp_tool_execute
     mov %r12d,%edi
-    lea json_output(%rip),%rsi
-    mov json_output_length(%rip),%rdx
+    lea mcp_json_output(%rip),%rsi
+    mov mcp_json_output_length(%rip),%rdx
     call write_all
 1:  xor %edi,%edi
     mov $60,%eax
