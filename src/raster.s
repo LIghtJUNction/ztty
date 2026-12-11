@@ -21,6 +21,43 @@
     add $32,%eax
 1:  ret
 
+# Apply a configuration change atomically. The parser updates the family
+# and both sizes in place. frontend_font_reload already retains the previous
+# face and cell metrics on failure, so rollback needs no filesystem access.
+.equ R_DEFAULT_FONT_PIXELS,15
+.globl frontend_font_apply
+frontend_font_apply:
+    sub $264,%rsp
+    mov %rdi,%rdx
+    lea .Lr_family(%rip),%rsi
+    mov %rsp,%rdi
+    mov $32,%ecx
+    rep movsq
+    mov frontend_font_pixels(%rip),%eax
+    mov %eax,256(%rsp)
+    mov frontend_font_base_pixels(%rip),%eax
+    mov %eax,260(%rsp)
+    # A family-only setting uses the same size as a fresh process.
+    movl $R_DEFAULT_FONT_PIXELS,frontend_font_pixels(%rip)
+    movl $R_DEFAULT_FONT_PIXELS,frontend_font_base_pixels(%rip)
+    mov %rdx,%rdi
+    call frontend_font_config
+    test %eax,%eax
+    js 1f
+    call frontend_font_reload
+    test %eax,%eax
+    jns 2f
+1:  mov %rsp,%rsi
+    lea .Lr_family(%rip),%rdi
+    mov $32,%ecx
+    rep movsq
+    mov 256(%rsp),%edx
+    mov %edx,frontend_font_pixels(%rip)
+    mov 260(%rsp),%edx
+    mov %edx,frontend_font_base_pixels(%rip)
+2:  add $264,%rsp
+    ret
+
 frontend_font_config:
     push %rbx
     push %r12
@@ -86,6 +123,28 @@ frontend_font_config:
     jmp 43b
 44: test %ecx,%ecx
     jz 8f
+    # The renderer uses integral sizes. Keep accepting numeric fractional
+    # suffixes with the existing truncation, but reject mixed tokens.
+    cmpb $'.',(%r12)
+    jne .Lr_size_end
+    inc %r12
+    mov %r12,%rcx
+.Lr_fraction:
+    movzbl (%r12),%edx
+    sub $48,%edx
+    cmp $9,%edx
+    ja .Lr_fraction_end
+    inc %r12
+    jmp .Lr_fraction
+.Lr_fraction_end:
+    cmp %r12,%rcx
+    je 8f
+.Lr_size_end:
+    cmpb $0,(%r12)
+    je .Lr_size_valid
+    cmpb $58,(%r12)
+    jne 8f
+.Lr_size_valid:
     cmpl $0,.Lr_points(%rip)
     je 45f
     shl $2,%eax
@@ -1285,8 +1344,8 @@ frontend_paint_model:
 .weak frontend_ui_mode
 .globl frontend_ascent,frontend_foreground,frontend_background,frontend_padding
 .globl frontend_selection_valid,frontend_selection_lo,frontend_selection_hi
-frontend_font_pixels: .long 15
-frontend_font_base_pixels: .long 15
+frontend_font_pixels: .long R_DEFAULT_FONT_PIXELS
+frontend_font_base_pixels: .long R_DEFAULT_FONT_PIXELS
 frontend_cell_width: .long 9
 frontend_cell_height: .long 18
 frontend_ascent: .long 14

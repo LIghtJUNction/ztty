@@ -3,7 +3,7 @@
 .global config_load,config_reload,config_poll,config_commit,config_cli_plugin
 .global config_report_error
 .global cfi_explicit,cfi_watch_setup
-.weak frontend_font_config,frontend_font_reload,frontend_config_changed,term_apply_theme
+.weak frontend_font_apply,frontend_config_changed,term_apply_theme
 .weak frontend_foreground,frontend_background,frontend_padding,frontend_opacity
 .weak frontend_blur,frontend_cursor_color,frontend_cursor_blink_ms,frontend_cursor_shape
 .weak frontend_selection_fg,frontend_selection_bg
@@ -46,6 +46,8 @@ config_report_error:
     ret
 config_load: # path or NULL for XDG/HOME default; successful result is atomic
     push %rbx
+    push %r12
+    sub $8,%rsp
     movl $0,cfi_explicit(%rip)
     movb $0,config_path(%rip)
     test %rdi,%rdi
@@ -69,8 +71,7 @@ config_load: # path or NULL for XDG/HOME default; successful result is atomic
     cmpb $'/',(%rax)
     jne 2f
     mov %rax,%rbx
-    lea cfi_xdg_suffix(%rip),%rax
-    mov %rax,cfi_suffix(%rip)
+    lea cfi_xdg_suffix(%rip),%r12
     jmp 21f
 2:  lea cfi_home(%rip),%rdi
     call env_get
@@ -79,8 +80,7 @@ config_load: # path or NULL for XDG/HOME default; successful result is atomic
     cmpb $'/',(%rax)
     jne 3f
     mov %rax,%rbx
-    lea cfi_home_suffix(%rip),%rax
-    mov %rax,cfi_suffix(%rip)
+    lea cfi_home_suffix(%rip),%r12
 21: mov %rbx,%rdi
     call str_len
     cmp $4068,%rax
@@ -89,7 +89,7 @@ config_load: # path or NULL for XDG/HOME default; successful result is atomic
     mov %rax,%rcx
     lea config_path(%rip),%rdi
     rep movsb
-    mov cfi_suffix(%rip),%rsi
+    mov %r12,%rsi
 22: lodsb
     stosb
     test %al,%al
@@ -104,16 +104,18 @@ config_load: # path or NULL for XDG/HOME default; successful result is atomic
     mov $-22,%eax
     mov %eax,config_error_code(%rip)
 .Lcfi_load_return:
+    add $8,%rsp
+    pop %r12
     pop %rbx
     ret
 
 config_reload:
-    jmp cfi_load
-
 cfi_load:
+    xor %edi,%edi
+.Lcfi_load: # edi=1 for automatic inotify updates
     push %rbx
     push %r12
-    sub $8,%rsp
+    push %rdi
     movq $0,config_error_line(%rip)
     movl $0,config_error_code(%rip)
     cmpb $0,config_path(%rip)
@@ -159,7 +161,8 @@ cfi_load:
     js .Lcfi_failure
     inc %ebx
     jmp 5b
-7:  call config_commit
+7:  mov (%rsp),%edi
+    call .Lcfi_commit
     jmp .Lcfi_load_done
 .Lcfi_bad:
     mov $-22,%eax
@@ -234,10 +237,13 @@ cfi_read:
     pop %rbx
     ret
 
-# Font preparation is the only fallible side effect. Restore the previous font
-# on failure before publishing any color, binding or registration change.
+# Font preparation is the only fallible side effect. Complete it before
+# publishing any color, binding or registration change.
 config_commit:
+    xor %edi,%edi
+.Lcfi_commit:
     push %rbx
+    mov %edi,%edx
     # Include the old live extent so removing plugins clears every old slot.
     mov cfg_stage+CFG_PLUGIN_COUNT(%rip),%ebx
     mov config_state+CFG_PLUGIN_COUNT(%rip),%eax
@@ -267,27 +273,23 @@ config_commit:
     mov %ebx,%ecx
     repe cmpsb
     je .Lcfi_commit_ok
-    mov frontend_font_config@GOTPCREL(%rip),%rax
+    # Automatic theme/binding edits must not reset interactive zoom.
+    # Explicit reloads still reopen the font when applying a changed record.
+    test %edx,%edx
+    jz .Lcfi_apply_font
+    lea cfg_stage+CFG_FONT(%rip),%rdi
+    lea config_state+CFG_FONT(%rip),%rsi
+    call str_eq
+    test %eax,%eax
+    jnz .Lcfi_commit_values
+.Lcfi_apply_font:
+    mov frontend_font_apply@GOTPCREL(%rip),%rax
     test %rax,%rax
     jz .Lcfi_commit_values
     lea cfg_stage+CFG_FONT(%rip),%rdi
     call *%rax
     test %eax,%eax
     js .Lcfi_commit_return
-    mov frontend_font_reload@GOTPCREL(%rip),%rax
-    test %rax,%rax
-    jz .Lcfi_commit_values
-    call *%rax
-    test %eax,%eax
-    jns .Lcfi_commit_values
-    mov %eax,%ebx
-    cmpq $0,config_generation(%rip)
-    je 1f
-    lea config_state+CFG_FONT(%rip),%rdi
-    call frontend_font_config
-    call frontend_font_reload
-1:  mov %ebx,%eax
-    jmp .Lcfi_commit_return
 .Lcfi_commit_values:
     lea cfg_stage(%rip),%rsi
     lea config_state(%rip),%rdi
@@ -359,6 +361,7 @@ cfi_watch_setup:
     cmpb $0,config_path(%rip)
     je .Lcfi_watch_fail
     lea config_path(%rip),%rsi
+    mov %rsi,cfi_basename(%rip)
     lea cfi_directory(%rip),%rdi
     xor %ebx,%ebx
 2:  lodsb
@@ -368,6 +371,7 @@ cfi_watch_setup:
     cmp $'/',%al
     jne 2b
     lea -1(%rdi),%rbx
+    mov %rsi,cfi_basename(%rip)
     jmp 2b
 3:  test %rbx,%rbx
     jnz 4f
@@ -387,7 +391,8 @@ cfi_watch_setup:
     mov %eax,%edi
     mov $254,%eax
     lea cfi_directory(%rip),%rsi
-    mov $0xf88,%edx
+    # Track both sides of rename, including moves out of this directory.
+    mov $0xfc8,%edx
     syscall
     test %eax,%eax
     js 6f
@@ -406,6 +411,8 @@ cfi_watch_setup:
 # Drain nonblocking inotify. Parent-directory watching also observes atomic
 # replacement. A one-second retry discovers a configuration directory made later.
 config_poll:
+    push %r13
+    push %r14
     push %rbx
     push %r12
     sub $8,%rsp
@@ -432,26 +439,46 @@ config_poll:
     je 3b
     test %rax,%rax
     jle 5f
-    mov $1,%ebx
-    lea cfi_events(%rip),%rdx
-    lea (%rdx,%rax),%rcx
-4:  lea 16(%rdx),%rax
-    cmp %rcx,%rax
+    or $2,%ebx                       # received a batch
+    lea cfi_events(%rip),%r13
+    lea (%r13,%rax),%r14
+4:  lea 16(%r13),%rdi
+    cmp %r14,%rdi
     ja 3b
-    testl $0x8c00,4(%rdx)
+    # Directory moved/deleted, queue overflow or watch removed.
+    testl $0xcc00,4(%r13)
     jnz .Lcfi_poll_rewatch
-    mov 12(%rdx),%eax
-    lea 16(%rdx,%rax),%rdx
-    cmp %rcx,%rdx
+    mov 12(%r13),%eax
+    test %eax,%eax
+    jz .Lcfi_poll_rewatch
+    lea (%rdi,%rax),%r13
+    cmp %r14,%r13
+    ja .Lcfi_poll_rewatch
+    mov cfi_basename(%rip),%rsi
+    call str_eq
+    or %eax,%ebx                     # bit 0: the configured name changed
+    cmp %r14,%r13
     jb 4b
     jmp 3b
 5:  test %ebx,%ebx
     jz .Lcfi_poll_idle
+    test $1,%ebx
+    jnz .Lcfi_poll_load
+    # A symlink can refer to a sibling that was just replaced. For a
+    # regular file, unrelated writes must not replay a previous parse error.
+    mov $89,%eax                     # readlink, only test for a link
+    lea config_path(%rip),%rdi
+    lea cfi_events(%rip),%rsi
+    mov $1,%edx
+    syscall
+    test %rax,%rax
+    js .Lcfi_poll_idle
     jmp .Lcfi_poll_load
 .Lcfi_poll_rewatch:
     call cfi_watch_setup
 .Lcfi_poll_load:
-    call cfi_load
+    mov $1,%edi
+    call .Lcfi_load
     test %eax,%eax
     js .Lcfi_poll_done
     xor %eax,%eax
@@ -464,6 +491,8 @@ config_poll:
     add $8,%rsp
     pop %r12
     pop %rbx
+    pop %r14
+    pop %r13
     ret
 
 .section .rodata
@@ -489,7 +518,7 @@ cfi_events: .skip 16384
 .balign 16
 .Lhot_extra_config_watch_begin:
 cfi_explicit: .skip 4
-cfi_suffix: .skip 8
+cfi_basename: .skip 8
 cfi_retry: .skip 8
 .Lhot_extra_config_watch_end:
 .if .Lhot_extra_config_watch_end-.Lhot_extra_config_watch_begin != 20

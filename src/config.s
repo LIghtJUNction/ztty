@@ -10,7 +10,7 @@
 .global cfg_stage_full,cfg_state_full
 .hidden cfg_stage_full,cfg_state_full
 .global cfg_set,cfg_defaults,cfg_file,cfg_cli_plugins,cfg_cli_plugin_count
-.weak frontend_font_config,frontend_font_reload,term_apply_theme
+.weak term_apply_theme
 .weak frontend_foreground,frontend_background,frontend_padding,frontend_opacity
 .weak frontend_blur,frontend_cursor_color,frontend_cursor_blink_ms
 .weak frontend_selection_fg,frontend_selection_bg,frontend_config_changed
@@ -168,6 +168,20 @@ config_parse:
     pop %rbx
     ret
 
+# rdi=staging slot, rsi=value, rcx=checked length excluding NUL.
+# cfg_defaults zeroes each slot. A shorter override must erase the old
+# suffix, since config_commit compares the entire slot, including padding.
+.global cfg_stage_string
+.hidden cfg_stage_string
+cfg_stage_string:
+    rep movsb
+    xor %eax,%eax
+1:  cmpb $0,(%rdi)
+    je 2f
+    stosb
+    jmp 1b
+2:  ret
+
 # rdi=key,rsi=value. Names are exact; unknown options fail visibly.
 cfg_set:
     push %rbx
@@ -224,11 +238,10 @@ cfg_set:
     cmp $1024,%rax
     ja .Lcfg_set_bad
     mov %rax,%rcx
-    inc %rcx
     mov %r13,%rsi
     lea cfg_stage+CFG_FONT(%rip),%rdi
-    rep movsb
-    jmp .Lcfg_set_ok
+    call cfg_stage_string
+    jmp .Lcfg_set_return
 .Lcfg_renderer:
     lea cfg_auto(%rip),%rsi
     call str_eq

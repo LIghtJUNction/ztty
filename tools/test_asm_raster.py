@@ -146,6 +146,8 @@ test_probe_family:
         cls.lib=build(overrides={"raster":source})
         cls.lib.frontend_init.argtypes=[]
         cls.lib.frontend_init.restype=C.c_long
+        cls.lib.frontend_font_apply.argtypes=[C.c_char_p]
+        cls.lib.frontend_font_apply.restype=C.c_int
         cls.lib.frontend_font_reload.argtypes=[]
         cls.lib.frontend_font_reload.restype=C.c_long
         cls.lib.test_font_catalog_reset.argtypes=[]
@@ -897,6 +899,37 @@ assert not any(value&1 for value in resident),list(resident)
                                resolve_font('DejaVuSansMono.ttf')],
                               capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_font_apply_requires_complete_numbers_and_resets_omitted_size(self):
+        with self.font_selection_state():
+            path = resolve_font('DejaVuSansMono.ttf').encode()
+            self.assertEqual(self.lib.frontend_font_apply(path + b':pixelsize=24.5:style=Book'), 0)
+            for invalid in (b':pixelsize=31oops', b':size=20.', b':size=20.5px'):
+                self.assertLess(self.lib.frontend_font_apply(path + invalid), 0)
+                self.assertEqual(var(self.lib, 'frontend_font_pixels'), 24)
+                self.assertEqual(var(self.lib, 'frontend_font_base_pixels'), 24)
+            self.assertEqual(self.lib.frontend_font_apply(path), 0)
+            self.assertEqual(var(self.lib, 'frontend_font_pixels'), 15)
+            self.assertEqual(var(self.lib, 'frontend_font_base_pixels'), 15)
+
+    def test_font_apply_rolls_back_family_and_zoom_on_parse_or_open_failure(self):
+        with self.font_selection_state(), tempfile.TemporaryDirectory() as directory:
+            path = resolve_font('DejaVuSansMono.ttf')
+            self.assertEqual(self.lib.frontend_font_apply(f'{path}:pixelsize=18'.encode()), 0)
+            var(self.lib, 'frontend_font_pixels', 25)
+            self.assertEqual(self.lib.frontend_font_reload(), 0)
+            original = self.selected_font_identity()
+            for options in ('pixelsize=31:size=bad', 'pixelsize=31'):
+                with self.subTest(options=options):
+                    face = C.c_void_p.in_dll(self.lib, 'frontend_font_face').value
+                    missing = f'{directory}/missing.ttf:{options}'.encode()
+                    self.assertLess(self.lib.frontend_font_apply(missing), 0)
+                    self.assertEqual(C.c_void_p.in_dll(self.lib, 'frontend_font_face').value, face)
+                    self.assertEqual(var(self.lib, 'frontend_font_pixels'), 25)
+                    self.assertEqual(var(self.lib, 'frontend_font_base_pixels'), 18)
+                    # A subsequent zoom reopens the original path.
+                    self.assertEqual(self.lib.frontend_font_reload(), 0)
+                    self.assertEqual(self.selected_font_identity(), original)
 
     def test_cached_shape_survives_config_parsing_and_measurement(self):
         path=resolve_font('DejaVuSans.ttf')

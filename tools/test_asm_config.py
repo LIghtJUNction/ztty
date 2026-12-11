@@ -12,16 +12,14 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 ADAPTER=r'''
 #include <stddef.h>
 #include <stdint.h>
-#include <string.h>
 extern char **environ;
 char **process_env;
 unsigned frontend_foreground,frontend_background,frontend_padding,frontend_opacity;
 unsigned frontend_blur,frontend_cursor_color,frontend_cursor_shape,frontend_cursor_blink_ms;
 unsigned frontend_selection_fg,frontend_selection_bg,changes,font_fail,font_calls;
-char font[1025];
 void setup(void){process_env=environ;}
 void term_reply(const void*p,size_t n){}
-int frontend_font_config(const char*p){font_calls++;strncpy(font,p,1024);return 0;}
+int frontend_font_apply(const char*p){font_calls++;return font_fail?-2:0;}
 int frontend_font_reload(void){return font_fail?-2:0;}
 void frontend_config_changed(void){changes++;}
 '''
@@ -159,6 +157,41 @@ keybind=super+kp-add=font-increase
             before=self.u64('config_generation').value
             self.assertEqual(self.l.config_poll(),0)
             self.assertEqual(self.u64('config_generation').value,before)
+
+    def test_watch_filters_siblings_and_tracks_symlink_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / 'ztty.conf'
+            other = path.with_name('other.conf')
+            path.write_text('window-padding=7')
+            self.assertEqual(self.l.config_load(bytes(path)), 0)
+            path.write_text('window-padding=invalid')
+            self.assertLess(self.l.config_poll(), 0)
+            other.write_text('window-padding=22')
+            self.assertEqual(self.l.config_poll(), 0)
+            self.assertEqual(self.u32('frontend_padding').value, 7)
+            path.unlink()
+            path.symlink_to(other.name)
+            self.assertEqual(self.l.config_poll(), 1)
+            self.assertEqual(self.u32('frontend_padding').value, 22)
+            other.write_text('window-padding=13')
+            self.assertEqual(self.l.config_poll(), 1)
+            self.assertEqual(self.u32('frontend_padding').value, 13)
+
+    def test_watch_moved_away_preserves_settings_until_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            subdir = pathlib.Path(directory) / 'config'
+            subdir.mkdir()
+            path = subdir / 'ztty.conf'
+            path.write_text('window-padding=7')
+            self.assertEqual(self.l.config_load(bytes(path)), 0)
+            moved = path.rename(subdir.parent / path.name)
+            self.assertEqual(self.l.config_poll(), -2)
+            self.assertEqual(self.u32('frontend_padding').value, 7)
+            moved.write_text('window-padding=17')
+            moved.rename(path)
+            self.assertEqual(self.l.config_poll(), 1)
+            self.assertEqual(self.u32('frontend_padding').value, 17)
+
     def test_cli_overrides_reapply_after_reload(self):
         with tempfile.TemporaryDirectory(prefix='ztty-config-cli-')as d:
             p=pathlib.Path(d)/'ztty.conf';p.write_text('font=file:size=9\ntext-plugin=x=/tmp/file.so')
@@ -171,6 +204,38 @@ keybind=super+kp-add=font-increase
             p.write_text('font=changed:size=9\ntext-plugin=x=/tmp/new.so')
             self.assertEqual(self.l.config_reload(),0)
             self.assertEqual(C.string_at(C.addressof(self.state)),font.value)
+
+    def test_overrides_do_not_leave_bytes_or_trigger_spurious_changes(self):
+        effective = 'font=Mono\ntext-plugin=example=/tmp/p.so'
+        self.assertEqual(self.parse(effective), 0)
+        before = bytes(self.state)
+        generation = self.u64('config_generation').value
+        calls = self.u32('font_calls').value
+        for ignored in ('font=' + 'x'*1024,
+                        'text-plugin=Example=/' + 'y'*4095):
+            with self.subTest(ignored=ignored[:20]):
+                self.assertEqual(self.parse(ignored + '\n' + effective), 0)
+                self.assertEqual(bytes(self.state), before)
+                self.assertEqual(self.u64('config_generation').value, generation)
+                self.assertEqual(self.u32('font_calls').value, calls)
+
+    def test_watched_theme_edit_keeps_font_and_explicit_reload_reopens_it(self):
+        with tempfile.TemporaryDirectory(prefix='ztty-font-watch-') as directory:
+            path = pathlib.Path(directory) / 'ztty.conf'
+            path.write_text('font=Mono:size=14')
+            self.assertEqual(self.l.config_load(str(path).encode()), 0)
+            calls = self.u32('font_calls').value
+            path.write_text('font=Mono:size=14\nwindow-padding=9')
+            self.assertEqual(self.l.config_poll(), 1)
+            self.assertEqual(self.u32('frontend_padding').value, 9)
+            self.assertEqual(self.u32('font_calls').value, calls)
+            path.write_text('font=Mono:size=16\nwindow-padding=9')
+            self.assertEqual(self.l.config_poll(), 1)
+            self.assertEqual(self.u32('font_calls').value, calls + 1)
+            path.write_text('font=Mono:size=16\nwindow-padding=10')
+            self.assertEqual(self.l.config_reload(), 0)
+            self.assertEqual(self.u32('font_calls').value, calls + 2)
+
     def test_special_files_and_large_input_rejected_without_blocking(self):
         import os
         with tempfile.TemporaryDirectory(prefix='ztty-config-bound-')as d:

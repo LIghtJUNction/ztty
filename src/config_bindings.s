@@ -282,9 +282,8 @@ cfg_plugin:
     rep movsb
     lea CFG_PLUGIN_PATH(%r12),%rdi
     mov %r13,%rsi
-    lea 1(%r14),%rcx
-    rep movsb
-    xor %eax,%eax
+    mov %r14,%rcx
+    call cfg_stage_string
     jmp .Lcpb_return
 .Lcpb_bad:
     mov $-22,%eax
