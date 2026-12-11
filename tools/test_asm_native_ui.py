@@ -337,6 +337,34 @@ class NativeUI(unittest.TestCase):
         self.assertEqual(bytes(out.raw[:n]),"abcd中e\nA\u0301".encode())
         self.assertEqual(self.lib.frontend_visible_text(out,2),-28)
 
+    def test_search_reopen_and_invalid_query_clear_previous_highlights(self):
+        self.feed("abc")
+        self.assertEqual(self.search("abc"),1)
+        self.paint()
+        self.assertEqual(self.lib.frontend_search_cell(0),1)
+        self.key(0xff1b)
+        self.assertEqual(var(self.lib,"frontend_ui_mode"),0)
+        self.assertEqual(self.lib.frontend_local_action(18,0,None),1)
+        self.paint()
+        self.assertEqual(self.lib.frontend_search_cell(0),0)
+        self.assertEqual(self.search("abc"),1)
+        self.assertEqual(self.search(b"\xff"),-22)
+        self.paint()
+        self.assertEqual(self.lib.frontend_search_cell(0),0)
+
+    def test_search_skips_padding_before_wrapped_wide_graphemes(self):
+        self.assertEqual(self.lib.term_init(5,5),0)
+        self.feed("abcd中中中中中z")
+        for query,count,expected in (
+            ("d中中中中中z",1,"00010 11110 11110 11100"),
+            ("中中中",3,"00000 11110 11110 11000"),
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(self.search(query),count)
+                self.paint()
+                cells=[self.lib.frontend_search_cell(i) for i in range(20)]
+                self.assertEqual(cells,[int(bit) for bit in expected if bit!=" "])
+
     def test_search_highlights_and_overlay_respect_stride(self):
         self.feed("ABC abc")
         self.assertEqual(self.search("abc"),2)

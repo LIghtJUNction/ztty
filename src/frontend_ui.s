@@ -104,8 +104,7 @@ frontend_ui_status: # bounded NUL message; copied, never kept as external ptr
     movb $0,.Lu_query(%rip)
     movl $0,.Lu_selected(%rip)
     movl $0,.Lu_first(%rip)
-    call frontend_input_reset
-    ret
+    jmp frontend_input_reset
 
 .popsection # remaining optional function placement
 frontend_ui_close:
@@ -146,9 +145,8 @@ frontend_local_action:
 .Lu_open_search:
     movl $1,frontend_ui_mode(%rip)
     call .Lu_reset_query
-    movq $0,frontend_search_count(%rip)
-    movq $0,frontend_search_ordinal(%rip)
     movq $-1,.Lu_search_target(%rip)
+    call .Lu_search # Reset the normalized query and counts before first paint.
     jmp .Lu_action_done
 .Lu_open_palette:
     movl $2,frontend_ui_mode(%rip)
@@ -407,7 +405,10 @@ frontend_local_action:
     cmpl $1,frontend_ui_mode(%rip)
     jne 1f
     movq $-1,.Lu_search_target(%rip)
+.Lu_refresh_search:
+    sub $8,%rsp
     call .Lu_search
+    add $8,%rsp
     jmp .Lu_dirty
 1:  movl $0,.Lu_selected(%rip)
     movl $0,.Lu_first(%rip)
@@ -662,8 +663,7 @@ frontend_ui_key:
     mov frontend_search_count(%rip),%rax
 10: dec %rax
 11: mov %rax,.Lu_search_target(%rip)
-    call .Lu_search
-    jmp .Lu_dirty
+    jmp .Lu_refresh_search
 2:  mov .Lu_item_count(%rip),%ecx
     test %ecx,%ecx
     jz 9f

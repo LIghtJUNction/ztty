@@ -108,7 +108,9 @@ frontend_search_set: # ptr,len,case0fold/1exact; testable UI action API
     mov .Lu_query_len(%rip),%esi
     lea .Lus_query(%rip),%rdx
     mov $4096,%ecx
+    sub $8,%rsp
     call .Lu_normalize
+    add $8,%rsp
     test %rax,%rax
     js 9f
     mov %eax,.Lus_query_len(%rip)
@@ -155,11 +157,11 @@ frontend_search_set: # ptr,len,case0fold/1exact; testable UI action API
 2:  sub term_hist_count(%rip),%edi
     mov %edi,%ebx
     call term_row_read
-    push %rax
     mov %ebx,%edi
+    mov %rax,%rbx
     call term_row_wrap_columns
     mov %eax,%edx
-    pop %rax
+    mov %rbx,%rax
     pop %rbx
     ret
 
@@ -210,6 +212,7 @@ frontend_search_set: # ptr,len,case0fold/1exact; testable UI action API
     pop %rbx
     ret
 8:  mov %rax,%rbx
+    movl $0,.Lus_query_len(%rip)
     lea .Lus_search_failed(%rip),%rdi
     call frontend_ui_status
     mov %rbx,%rax
@@ -352,23 +355,40 @@ frontend_search_set: # ptr,len,case0fold/1exact; testable UI action API
 5:  mov %ecx,.Lus_matched(%rip)
 9:  ret
 
-.Lus_highlight: # start position rdi; end is current byte's cell
+# Walk matched bytes backwards from the next ring slot. Only recorded cells
+# belong to a match, excluding row padding before a wrapped wide grapheme.
+# A previously painted slot ends the new suffix of an overlapping match.
+# .Lus_byte replaces its column on reuse, so each byte is painted at most once.
+.Lus_highlight:
+    lea .Lus_highlights(%rip),%rsi
+    lea .Lus_positions(%rip),%r8
+    mov .Lus_query_len(%rip),%ecx
+    mov %ecx,%r9d
+    shl $4,%r9d
+    add %r8,%r9
+.Lus_previous_byte:
+    cmp %r8,%rdi
+    jne 1f
+    mov %r9,%rdi
+1:  sub $16,%rdi
+    cmpl $-1,8(%rdi)
+    je 9f
     mov (%rdi),%rax
     sub .Lus_base(%rip),%rax
     imul term_cols(%rip),%eax
+    mov %eax,%edx
     add 8(%rdi),%eax
-    mov .Lus_line(%rip),%rdx
-    sub .Lus_base(%rip),%rdx
-    imul term_cols(%rip),%edx
-    add .Lus_end_column(%rip),%edx
-    lea .Lus_highlights(%rip),%rsi
-1:  cmp %edx,%eax
-    ja 9f
+    add 12(%rdi),%edx
+    movl $-1,8(%rdi)
+2:  cmp %edx,%eax
+    ja 3f
     cmp .Lus_highlight_cells(%rip),%eax
     jae 9f
     bts %eax,(%rsi)
     inc %eax
-    jmp 1b
+    jmp 2b
+3:  dec %ecx
+    jnz .Lus_previous_byte
 9:  ret
 
 .popsection # remaining optional function placement
