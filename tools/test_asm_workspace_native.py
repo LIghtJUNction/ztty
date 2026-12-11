@@ -578,11 +578,14 @@ while os.read(0,65536):pass
         subprocess.run(['as','--64','--fatal-warnings','-o',str(shim_object),str(shim)],check=True,capture_output=True)
         objects=[build/'obj'/f'{source.stem}.o' for source in sorted((source_root/"src").glob('*.s'))]
         gated=build/'ztty-close-gated'
-        subprocess.run(['ld','-nostdlib','-static','--build-id=none','--gc-sections',
+        libraries=('imagecodecs','compound-text','xkb-lite','sfnt','unicode','mcp-wire')
+        result=subprocess.run(['ld','-nostdlib','-static','--build-id=none','--gc-sections',
                         '-z','noexecstack','-z','separate-code','-s',
                         '-T',str(source_root/'scripts/ztty.ld'),'-z','max-page-size=0x1000',
                         '--wrap=session_workspace_tick',*[str(path) for path in objects],
-                        str(shim_object),'--whole-archive',*[str(deps/'lib'/('lib'+n+'.a')) for n in ('imagecodecs','compound-text','xkb-lite','sfnt','unicode')],'--no-whole-archive','-o',str(gated)],check=True,capture_output=True)
+                        str(shim_object),'--whole-archive',*[str(deps/'lib'/f'lib{n}.a') for n in libraries],
+                        '--no-whole-archive','-o',str(gated)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         fd=os.memfd_create('ztty-owned-close-gate',os.MFD_CLOEXEC)
         os.ftruncate(fd,4096)
         try:
