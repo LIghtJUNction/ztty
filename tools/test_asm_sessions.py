@@ -220,6 +220,69 @@ print(json.dumps(dict(values={key:os.environ.get(key) for key in keys},
         self.assertIn("GOT:hello", response["output"])
         self.assertFalse(response["timed_out"])
 
+    def test_invalid_view_requests_return_json_errors(self):
+        created = self.create(["/bin/sleep", "20"])
+        for query in (dict(op="watch", revision=0, control_epoch=0, wait_ms=30001),
+                      dict(op="watch", revision=0),
+                      dict(op="terminal-frame", view_cols=1),
+                      dict(op="terminal-frame", view_rows=257)):
+            with self.subTest(query=query):
+                error = self.rpc(dict(query, session=created["uri"]), error=True)
+                self.assertIn("invalid", error)
+        frame = self.rpc(dict(op="terminal-frame", session=created["uri"]))
+        self.assertEqual((frame["cols"], frame["rows"]), (20, 4))
+
+    def test_watch_wakes_on_output_and_returns_current_revision_on_timeout(self):
+        child = ("import os,tty;tty.setraw(0);os.write(1,b'READY');"
+                 "os.write(1,os.read(0,1));os.read(0,1)")
+        created = self.create([sys.executable, "-c", child])
+        self.read_until(created, lambda v: v["output"] == "READY")
+        watch = dict(op="watch", session=created["uri"], wait_ms=0, revision=0, control_epoch=0)
+        initial = self.rpc(watch)
+        watch.update(revision=initial["revision"], control_epoch=initial["control_epoch"])
+        start = time.monotonic()
+        self.assertEqual(self.rpc(dict(watch, wait_ms=60)), initial)
+        self.assertGreaterEqual(time.monotonic() - start, .04)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            waiting = pool.submit(self.rpc, dict(watch, wait_ms=2000))
+            time.sleep(.05)
+            self.rpc(dict(op="write", session=created["uri"], data="z"))
+            changed = waiting.result(timeout=1)
+        self.assertGreater(changed["revision"], initial["revision"])
+        self.assertEqual(changed["control_epoch"], initial["control_epoch"])
+        self.assertFalse(changed["output_eof"])
+
+    def test_drain_timeout_preserves_queued_input(self):
+        # The child waits for a file before reading, so the 64 KiB write
+        # cannot fit in the kernel PTY queue until the test releases it.
+        release = self.root / "allow-input"
+        child = ("import os,pathlib,sys,time,tty;tty.setraw(0);os.write(1,b'READY');"
+                 "p=pathlib.Path(sys.argv[1]);\nwhile not p.exists():time.sleep(.01)\n"
+                 "n=0\nwhile n<65536:n+=len(os.read(0,65536-n))\n"
+                 "os.write(1,str(n).encode())")
+        created = self.create([sys.executable, "-c", child, str(release)])
+        self.read_until(created, lambda v: v["output"] == "READY")
+        error = self.rpc(dict(op="write", session=created["uri"], data="a" * 65536,
+                              _drain_ms=50), error=True)
+        self.assertIn("drain timed out", error)
+        release.touch()
+        value = self.read_until(created, lambda v: v["output_eof"])
+        self.assertEqual(value["output"], "READY65536")
+
+    def test_pending_drain_stops_when_input_control_changes(self):
+        # Echo just one byte so the test knows the write is in progress.
+        child = ("import os,tty,time;tty.setraw(0);os.write(1,b'READY');"
+                 "os.write(1,os.read(0,1));time.sleep(20)")
+        created = self.create([sys.executable, "-c", child])
+        self.read_until(created, lambda v: v["output"] == "READY")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(self.rpc, dict(op="write", session=created["uri"],
+                                                 data="z"*65536, _drain_ms=5000), error=True)
+            self.read_until(created, lambda v: v["output"] == "READYz")
+            self.rpc(dict(op="control", session=created["uri"], action="acquire",
+                          _actor="operator:b", takeover=True))
+            self.assertIn("input control changed", pending.result(timeout=2))
+
     def test_idle_read_timeout_and_invalid_bounds(self):
         created = self.create(["/bin/sleep", "20"])
         start = time.monotonic()
@@ -264,6 +327,33 @@ print(json.dumps(dict(values={key:os.environ.get(key) for key in keys},
         suffix = self.read_until(created, lambda v: v["output_eof"], cursor=1)
         self.assertEqual(suffix["output"], "🚀END")
         self.assertEqual(suffix["next_cursor"], 8)
+
+    def test_pages_extend_only_for_the_character_at_the_cut(self):
+        # Stray continuation bytes belong to their own replacement scalars.
+        payload = b"A\x80\x81\x82" + "中🚀".encode() + b"\x80\xe2\x99X"
+        child = "import os,tty;tty.setraw(0);os.write(1,bytes.fromhex(__import__('sys').argv[1]))"
+        created = self.create([sys.executable, "-c", child, payload.hex()])
+        self.read_until(created, lambda v: v["output_eof"])
+        for maximum, end in enumerate((1, 2, 3, 4, 7, 7, 7, 11, 11, 11, 11, 12, 14, 14, 15), 1):
+            with self.subTest(maximum=maximum):
+                page = self.rpc(dict(op="read", session=created["uri"], max_bytes=maximum))
+                self.assertEqual(page["next_cursor"], end)
+                self.assertEqual(base64.b64decode(page["output_base64"]), payload[:end])
+                self.assertEqual(page["output"], payload[:end].decode("utf-8", "replace"))
+
+    def test_expired_cursor_preserves_first_retained_raw_bytes(self):
+        child = ("import os,tty;tty.setraw(0);d=b'lost'+b'\\x80'*8+b'x'*(262144-8);"
+                 "\nwhile d:d=d[os.write(1,d):]")
+        created = self.create([sys.executable, "-c", child])
+        self.read_until(created, lambda v: v["output_eof"])
+        page = self.rpc(dict(op="read", session=created["uri"], max_bytes=8))
+        self.assertTrue(page["truncated"])
+        self.assertEqual((page["first_cursor"], page["next_cursor"]), (4, 12))
+        self.assertEqual(base64.b64decode(page["output_base64"]), b"\x80" * 8)
+        self.assertEqual(page["output"], "\ufffd" * 8)
+        again = self.rpc(dict(op="read", session=created["uri"], cursor=4, max_bytes=8))
+        self.assertFalse(again["truncated"])
+        self.assertEqual(again["output_base64"], page["output_base64"])
 
     def test_raw_tail_is_bounded_and_marks_truncation(self):
         child = "import os,tty;tty.setraw(0);d=b'x'*300000+b'END';\nwhile d:d=d[os.write(1,d):]"

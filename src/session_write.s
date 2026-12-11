@@ -83,8 +83,6 @@ session_write_request:
     mov %r12d,%ecx
     rep movsb
 .Lwr_enqueue:
-    mov S_ID(%rbx),%rax
-    mov %rax,.Lwr_id(%rip)
     mov S_CONTROL_EPOCH(%rbx),%r13
     mov %r12d,S_LENGTH(%rbx)
     mov %rbx,%rdi
@@ -113,48 +111,13 @@ session_write_request:
     je .Lwr_exited
     cmpl $0,S_EOF(%rbx)
     jne .Lwr_exited
-    call monotonic_ms
+    mov %rbx,%rdi
+    mov %r14d,%esi
     mov .Lwr_deadline(%rip),%rdx
-    sub %rax,%rdx
-    jle .Lwr_timed_out
-    cmp $100,%rdx
-    jbe 4f
-    mov $100,%edx
-4:  imul $1000000,%rdx,%rdx
-    movq $0,.Lwr_timeout(%rip)
-    mov %rdx,.Lwr_timeout+8(%rip)
-    lea S_LOCK(%rbx),%rdi
-    call session_unlock
-    movq $0,session_held_lock(%rip)
-    mov $202,%eax
-    lea S_CHANGE(%rbx),%rdi
-    xor %esi,%esi
-    mov %r14d,%edx
-    lea .Lwr_timeout(%rip),%r10
-    xor %r8d,%r8d
-    xor %r9d,%r9d
-    syscall
-    lea S_LOCK(%rbx),%rdi
-    call session_lock
+    call session_wait_change
     test %eax,%eax
     js .Lwr_exited
-    lea S_LOCK(%rbx),%rax
-    mov %rax,session_held_lock(%rip)
-    mov .Lwr_id(%rip),%rax
-    cmp S_ID(%rbx),%rax
-    jne .Lwr_exited
-    cmpl $2,S_USED(%rbx)
-    jne .Lwr_exited
-    mov $45,%eax
-    mov session_client_fd(%rip),%edi
-    lea .Lwr_peek(%rip),%rsi
-    mov $1,%edx
-    mov $0x42,%r10d
-    xor %r8d,%r8d
-    xor %r9d,%r9d
-    syscall
-    test %rax,%rax
-    je .Lwr_exited
+    jz .Lwr_timed_out
     jmp .Lwr_wait
 .Lwr_success:
     call mcp_json_begin
@@ -218,7 +181,4 @@ session_write_request:
 .section .bss
 .balign 8
 .Lwr_deadline: .skip 8
-.Lwr_id: .skip 8
-.Lwr_timeout: .skip 16
-.Lwr_peek: .skip 1
 .section .note.GNU-stack,"",@progbits

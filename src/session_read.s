@@ -25,8 +25,6 @@ session_read_request:
     movq $16384,.Lsr_max(%rip)
     movl $0,.Lsr_wait(%rip)
     movl $0,.Lsr_timed_out(%rip)
-    mov S_ID(%rbx),%rax
-    mov %rax,.Lsr_identity(%rip)
     rreq .Lsr_key_cursor
     test %rax,%rax
     je 1f
@@ -57,73 +55,42 @@ session_read_request:
     cmp $30000,%rax
     ja .Lsr_invalid
     mov %eax,.Lsr_wait(%rip)
-3:  call monotonic_ms
+3:  mov .Lsr_cursor(%rip),%rax
+    cmp S_OUT_END(%rbx),%rax
+    ja .Lsr_invalid
+    cmpl $0,.Lsr_wait(%rip)
+    je .Lsr_ready
+    call monotonic_ms
     mov .Lsr_wait(%rip),%edx
     add %rdx,%rax
     mov %rax,.Lsr_deadline(%rip)
 .Lsr_check:
+    # Four available bytes always contain at least one complete scalar
+    # or a known decoding error. Only a short live prefix needs a probe.
+    mov S_CHANGE(%rbx),%r14d
+    cmpl $0,S_EOF(%rbx)
+    jne .Lsr_ready
+    mov S_OUT_END(%rbx),%rax
+    sub .Lsr_cursor(%rip),%rax
+    jz .Lsr_wait_change
+    cmp $4,%rax
+    jae .Lsr_ready
     call .Lsr_copy_tail
     test %rax,%rax
     js .Lsr_invalid
     cmpl $0,.Lsr_length(%rip)
     jne .Lsr_ready
-    cmpl $0,.Lsr_truncated(%rip)
-    jne .Lsr_ready
+    mov .Lsr_change(%rip),%r14d
     cmpl $0,.Lsr_metadata+S_EOF(%rip)
     jne .Lsr_ready
-    cmpl $0,.Lsr_wait(%rip)
-    je .Lsr_ready
-    call monotonic_ms
+.Lsr_wait_change:
+    mov %rbx,%rdi
+    mov %r14d,%esi
     mov .Lsr_deadline(%rip),%rdx
-    sub %rax,%rdx
-    jle .Lsr_timeout
-    cmp $100,%rdx
-    jbe 31f
-    mov $100,%edx
-31:
-    mov %rdx,%rax
-    xor %edx,%edx
-    mov $1000,%ecx
-    div %rcx
-    mov %rax,.Lsr_timespec(%rip)
-    imul $1000000,%rdx,%rdx
-    mov %rdx,.Lsr_timespec+8(%rip)
-    lea S_LOCK(%rbx),%rdi
-    call session_unlock
-    movq $0,session_held_lock(%rip)
-    lea S_CHANGE(%rbx),%rdi
-    xor %esi,%esi
-    mov .Lsr_change(%rip),%edx
-    lea .Lsr_timespec(%rip),%r10
-    xor %r8d,%r8d
-    xor %r9d,%r9d
-    mov $202,%eax
-    syscall
-    lea S_LOCK(%rbx),%rdi
-    call session_lock
+    call session_wait_change
     test %eax,%eax
     js .Lsr_invalid
-    lea S_LOCK(%rbx),%rax
-    mov %rax,session_held_lock(%rip)
-    # Closing a transport worker cancels its parked broker read. A bounded
-    # peek interval also returns the handler quota when no PTY output arrives.
-    mov $45,%eax
-    mov session_client_fd(%rip),%edi
-    lea .Lsr_peek(%rip),%rsi
-    mov $1,%edx
-    mov $0x42,%r10d
-    xor %r8d,%r8d
-    xor %r9d,%r9d
-    syscall
-    test %rax,%rax
-    je .Lsr_invalid
-    mov .Lsr_identity(%rip),%rax
-    cmp S_ID(%rbx),%rax
-    jne .Lsr_invalid
-    cmpl $2,S_USED(%rbx)
-    jne .Lsr_invalid
-    jmp .Lsr_check
-.Lsr_timeout:
+    jnz .Lsr_check
     movl $1,.Lsr_timed_out(%rip)
 .Lsr_ready:
     mov %rbx,%rdi
@@ -240,23 +207,14 @@ session_read_request:
     jae 3f
     mov %rax,%r13
     movl $1,.Lsr_truncated(%rip)
-2:  cmp %r12,%r13
-    jae 3f
-    mov %r13d,%eax
-    and $SESSION_TAIL-1,%eax
-    movzbl S_RAW(%rbx,%rax),%edx
-    and $0xc0,%edx
-    cmp $0x80,%edx
-    jne 3f
-    inc %r13
-    jmp 2b
+    # Preserve every byte from first_cursor, even if the ring begins
+    # inside a UTF-8 sequence. JSON quoting handles orphan continuations.
 3:  mov %r13,.Lsr_start(%rip)
     sub %r13,%r12
     mov .Lsr_max(%rip),%rax
     add $3,%rax
     cmp %rax,%r12
     cmova %rax,%r12
-    mov %r12d,.Lsr_length(%rip)
     mov %r13d,%eax
     and $SESSION_TAIL-1,%eax
     mov $SESSION_TAIL,%ecx
@@ -273,56 +231,60 @@ session_read_request:
     rep movsb
     cmp S_OUT_SEQ(%rbx),%r15d
     jne 1b
-    cmpl $0,.Lsr_metadata+S_EOF(%rip)
-    jne 7f
-    xor %r14d,%r14d
-4:  cmp %r12,%r14
-    jae 7f
+
+    # Only the scalar containing the last requested byte can cross the
+    # page boundary. Look back at most three bytes for its leading byte.
+    # r12=available including lookahead, r13=cut, r14=candidate start.
+    mov .Lsr_max(%rip),%r13
+    cmp %r12,%r13
+    cmova %r12,%r13
+    test %r13,%r13
+    jz .Lsr_cut
+    mov %r13,%r14
     lea .Lsr_bytes(%rip),%rdi
+    mov $4,%ecx
+.Lsr_lead:
+    dec %r14
+    movzbl (%rdi,%r14),%eax
+    cmp $0x80,%eax
+    jb .Lsr_cut
+    cmp $0xc0,%eax
+    jae .Lsr_decode
+    test %r14,%r14
+    jz .Lsr_cut
+    dec %ecx
+    jnz .Lsr_lead
+    jmp .Lsr_cut
+.Lsr_decode:
+    cmp $0xc2,%eax
+    jb .Lsr_cut
+    cmp $0xf4,%eax
+    ja .Lsr_cut
     add %r14,%rdi
     mov %r12,%rsi
     sub %r14,%rsi
-    mov %rsi,%r13
+    sub $8,%rsp
     call mcp_json_utf8_decode
+    add $8,%rsp
+    add %r14,%rdx
+    # The decoder consumes a maximal valid prefix on error. If there is
+    # another byte, the prefix is known invalid. Otherwise wait for more
+    # input unless the PTY has closed.
     test %ecx,%ecx
-    jnz 6f
+    jnz .Lsr_extend
+    cmp %r12,%rdx
+    jne .Lsr_extend
+    cmpl $0,.Lsr_metadata+S_EOF(%rip)
+    jne .Lsr_extend
+    mov %r14,%r13
+    jmp .Lsr_cut
+.Lsr_extend:
     cmp %r13,%rdx
-    jne 6f
-    lea .Lsr_bytes(%rip),%rax
-    movzbl (%rax,%r14),%eax
-    cmp $0xc2,%eax
-    jb 6f
-    cmp $0xf4,%eax
-    ja 6f
-    mov $2,%ecx
-    cmp $0xe0,%eax
-    jb 5f
-    inc %ecx
-    cmp $0xf0,%eax
-    jb 5f
-    inc %ecx
-5:  cmp %rcx,%r13
-    jae 6f
-    mov %r14,%r12
-    jmp 7f
-6:  add %rdx,%r14
-    jmp 4b
-7:  mov .Lsr_max(%rip),%rax
-    cmp %rax,%r12
-    jbe 8f
-    lea .Lsr_bytes(%rip),%rdi
-71: cmp %r12,%rax
-    jae 72f
-    movzbl (%rdi,%rax),%edx
-    and $0xc0,%edx
-    cmp $0x80,%edx
-    jne 72f
-    inc %rax
-    jmp 71b
-72: mov %rax,%r12
-8:  mov %r12d,.Lsr_length(%rip)
-    add .Lsr_start(%rip),%r12
-    mov %r12,.Lsr_next(%rip)
+    cmova %rdx,%r13
+.Lsr_cut:
+    mov %r13d,.Lsr_length(%rip)
+    add .Lsr_start(%rip),%r13
+    mov %r13,.Lsr_next(%rip)
     xor %eax,%eax
     ret
 9:  mov $-22,%rax
@@ -351,12 +313,9 @@ session_read_request:
 .Lsr_first: .skip 8
 .Lsr_next: .skip 8
 .Lsr_end: .skip 8
-.Lsr_identity: .skip 8
 .Lsr_deadline: .skip 8
-.Lsr_timespec: .skip 16
 .Lsr_change: .skip 4
 .Lsr_wait: .skip 4
-.Lsr_peek: .skip 4
 .Lsr_length: .skip 4
 .Lsr_timed_out: .skip 4
 .Lsr_truncated: .skip 4

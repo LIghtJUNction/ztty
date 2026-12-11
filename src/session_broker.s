@@ -682,6 +682,79 @@ session_broker_dispatch:
 9:  pop %r12
     ret
 
+# Wait once on a locked slot. rdi=slot, esi=observed S_CHANGE,
+# rdx=absolute monotonic deadline in ms. Sample S_CHANGE before checking
+# the caller's predicate so a concurrent worker update cannot be missed.
+# eax=1 recheck, 0 expired, -1 cancelled. The broker releases any lock
+# recorded in session_held_lock, including on cancellation after relocking.
+.globl session_wait_change
+session_wait_change:
+    push %rbx
+    push %r12
+    push %r13
+    sub $16,%rsp
+    mov %rdi,%rbx
+    mov %esi,%r12d
+    mov %rdx,%r13
+    call monotonic_ms
+    sub %rax,%r13
+    jle .Lwait_expired
+    # Bound cancellation latency when an idle client disconnects.
+    mov $100,%eax
+    cmp %rax,%r13
+    cmova %rax,%r13
+    imul $1000000,%r13,%rax
+    movq $0,(%rsp)
+    mov %rax,8(%rsp)
+    mov S_ID(%rbx),%r13
+    lea S_LOCK(%rbx),%rdi
+    call session_unlock
+    movq $0,session_held_lock(%rip)
+    lea S_CHANGE(%rbx),%rdi
+    xor %esi,%esi                      # FUTEX_WAIT, shared across processes
+    mov %r12d,%edx
+    mov %rsp,%r10
+    mov $202,%eax
+    syscall
+    lea S_LOCK(%rbx),%rdi
+    call session_lock
+    test %eax,%eax
+    js .Lwait_cancel
+    lea S_LOCK(%rbx),%rax
+    mov %rax,session_held_lock(%rip)
+    cmp S_ID(%rbx),%r13
+    jne .Lwait_cancel
+    cmpl $2,S_USED(%rbx)
+    jne .Lwait_cancel
+    mov session_client_fd(%rip),%edi
+    mov %rsp,%rsi                      # reuse the timespec storage
+    mov $1,%edx
+    mov $0x42,%r10d                    # MSG_PEEK | MSG_DONTWAIT
+    xor %r8d,%r8d
+    xor %r9d,%r9d
+    mov $45,%eax
+    syscall
+    test %rax,%rax
+    jg .Lwait_recheck
+    cmp $-11,%rax                      # EAGAIN
+    je .Lwait_recheck
+    cmp $-4,%rax                       # EINTR
+    je .Lwait_recheck
+.Lwait_cancel:
+    mov $-1,%eax
+    jmp .Lwait_return
+.Lwait_expired:
+    xor %eax,%eax
+    jmp .Lwait_return
+.Lwait_recheck:
+    mov $1,%eax
+.Lwait_return:
+    add $16,%rsp
+    pop %r13
+    pop %r12
+    pop %rbx
+    ret
+
 # Append complete common session metadata; caller may replace closing brace.
 session_info_json:
     push %rbx
@@ -1098,8 +1171,11 @@ session_info_json:
     jz .Lsb_invalid
     mov %rbx,%rdi
     call *%rax
-    test %rax,%rax
-    js .Lsb_read_error
+    # Optional query handlers return a signed 32-bit status.
+    cmp $-22,%eax
+    je .Lsb_invalid
+    test %eax,%eax
+    js .Lsb_worker_error
     jmp .Lsb_return
 
 .section .rodata

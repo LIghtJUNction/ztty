@@ -10,8 +10,6 @@ session_watch_request:
     push %r14
     push %r15
     mov %rdi,%rbx
-    mov S_ID(%rbx),%rax
-    mov %rax,sw_identity(%rip)
     mov session_request_root(%rip),%rdi
     lea sw_revision(%rip),%rsi
     call mcp_json_get
@@ -57,49 +55,13 @@ session_watch_request:
     je 2f
     cmpl $-1,S_EXIT(%rbx)
     jne .Lsw_ready
-2:  call monotonic_ms
+2:  mov %rbx,%rdi
+    mov %r15d,%esi
     mov %r14,%rdx
-    sub %rax,%rdx
-    jle .Lsw_ready
-    cmp $100,%rdx
-    jbe 3f
-    mov $100,%edx
-3:  imul $1000000,%rdx,%rdx
-    movq $0,sw_timeout(%rip)
-    mov %rdx,sw_timeout+8(%rip)
-    lea S_LOCK(%rbx),%rdi
-    call session_unlock
-    movq $0,session_held_lock(%rip)
-    lea S_CHANGE(%rbx),%rdi
-    xor %esi,%esi
-    mov %r15d,%edx
-    lea sw_timeout(%rip),%r10
-    xor %r8d,%r8d
-    xor %r9d,%r9d
-    mov $202,%eax
-    syscall
-    lea S_LOCK(%rbx),%rdi
-    call session_lock
+    call session_wait_change
     test %eax,%eax
     js .Lsw_bad
-    lea S_LOCK(%rbx),%rax
-    mov %rax,session_held_lock(%rip)
-    mov sw_identity(%rip),%rax
-    cmp S_ID(%rbx),%rax
-    jne .Lsw_bad
-    cmpl $2,S_USED(%rbx)
-    jne .Lsw_bad
-    mov session_client_fd(%rip),%edi
-    lea sw_peek(%rip),%rsi
-    mov $1,%edx
-    mov $0x42,%r10d
-    xor %r8d,%r8d
-    xor %r9d,%r9d
-    mov $45,%eax
-    syscall
-    test %rax,%rax
-    jz .Lsw_bad
-    jmp .Lsw_check
+    jnz .Lsw_check
 .Lsw_ready:
     call mcp_json_begin
     lea sw_begin(%rip),%rdi
@@ -135,9 +97,4 @@ sw_begin: .asciz "{\"ok\":true,\"result\":{\"revision\":"
 sw_epoch_field: .asciz ",\"control_epoch\":"
 sw_eof: .asciz ",\"output_eof\":"
 sw_end: .asciz "}}"
-.section .bss
-.balign 8
-sw_identity: .skip 8
-sw_timeout: .skip 16
-sw_peek: .skip 1
 .section .note.GNU-stack,"",@progbits
