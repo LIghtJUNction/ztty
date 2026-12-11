@@ -160,7 +160,7 @@ class ColorFontTests(unittest.TestCase):
                 self.assertEqual(b.format,1)
                 self.assertEqual((b.width,b.height),ref.size)
                 expected=bytearray()
-                for red,green,blue,alpha in ref.getdata():
+                for red,green,blue,alpha in struct.iter_unpack("4B", ref.tobytes()):
                     expected.extend(((blue*alpha+127)//255,(green*alpha+127)//255,
                                      (red*alpha+127)//255,alpha))
                 self.assertEqual(actual,bytes(expected))

@@ -13,8 +13,8 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-DEPS = ROOT / Path(os.environ.get("ZTTY_DEPS_DIR", ".asmr"))
+from asm_paths import DEPS
+
 ISO_FINALS = {1: "A", 2: "B", 3: "C", 4: "D", 5: "L", 6: "G", 7: "F", 8: "H",
               9: "M", 10: "V", 11: "T", 13: "Y", 14: "_", 15: "b", 16: "f"}
 MULTIBYTE = (("gb2312", "gb2312", b""), ("jis0208", "euc_jp", b""),

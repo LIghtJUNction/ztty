@@ -4,16 +4,14 @@ from __future__ import annotations
 
 import argparse
 import binascii
-import os
-from pathlib import Path
 import random
 import struct
 import subprocess
 import unittest
 import zlib
 
-ROOT = Path(__file__).resolve().parent.parent
-DEPS = ROOT / Path(os.environ.get("ZTTY_DEPS_DIR", ".asmr"))
+from asm_paths import DEPS, ROOT
+
 BUILD = ROOT / "artifacts/asm/image-tests"
 HARNESS = r'''
 .global _start

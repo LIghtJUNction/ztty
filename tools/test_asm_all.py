@@ -33,7 +33,8 @@ import tempfile
 import time
 from dataclasses import dataclass, field
 
-ROOT = Path(__file__).resolve().parents[1]
+from asm_paths import DEPS, ROOT, dependency_files, source_name
+
 UCD_HASHES = {
     "BidiTest.txt": "888bdfc8090652272d1f859cdb00ae659e2dc6c26740be61ef1d03998a687620",
     "BidiCharacterTest.txt": "a3e6e905ab5afbe318a96df5401d0372a04cd73ef139ab5e3cf0ae241c255488",
@@ -77,24 +78,6 @@ def artifact(path):
     return {"path": relative(path), "bytes": path.stat().st_size, "sha256": digest(path)} if path.is_file() else None
 
 
-def dependency_roots():
-    selected = os.environ.get("ZTTY_DEPS_DIR")
-    # The shell build treats an empty value as unset. The Python shared-test
-    # helper uses dict.get and therefore selects ROOT for an explicit empty
-    # value. Record both actual inputs in that case; do not rewrite either.
-    return {"build": ROOT / Path(selected or ".asmr"),
-            "frontend_tests": ROOT / Path(".asmr" if selected is None else selected)}
-
-
-def source_name(path):
-    # Keep historical repository-relative keys. Explicit dependency roots may
-    # be outside ROOT, where a basename alone would conflate different files.
-    try:
-        return str(path.relative_to(ROOT))
-    except ValueError:
-        return str(path)
-
-
 def source_hashes():
     paths = set((ROOT/"src").rglob("*.s")) | set((ROOT/"include").glob("*.inc"))
     paths |= set((ROOT / "tests/core").glob("*.py")) | set((ROOT / "tools").glob("test_asm*.py"))
@@ -105,9 +88,7 @@ def source_hashes():
               "tests/run_test.sh", "tests/plugin_cli.py", "tests/build_text_plugins.py",
               "tests/ssh_mux.py", "tools/asm_frontend_test_support.py", "tests/core/grapheme_break.txt")}
     paths |= set((ROOT / "tests").glob("mcp_*.py"))
-    for deps in set(dependency_roots().values()):
-        paths |= set((deps / "lib").glob("*.a"))
-        paths |= {p for p in (deps / "include").rglob("*") if p.is_file()}
+    paths.update(dependency_files())
     return {source_name(p): digest(p) for p in sorted(paths) if p.is_file()}
 
 
@@ -170,6 +151,7 @@ def suites(args, output):
     binary = str(args.binary.resolve())
     basic = [
         Suite("cli-pty-elf", "tools/test_asm.py", ["--binary", binary]),
+        Suite("incremental-build", "tools/test_asm_build.py", ["-v"], requirements=("as", "ld")),
         Suite("installer", "tests/install_test.py", ["--binary", binary], requirements=("cc", "make", "gio", "desktop-file-validate")),
         Suite("terminal-model", "tests/core/test_model.py", ["-v"]),
         Suite("memory-acceptance", "tools/test_asm_memory_acceptance.py", ["-v"]),
@@ -524,7 +506,7 @@ def main():
                         help="test current WAYLAND_DISPLAY at scale/120 density (150 means 1.25x)")
     parser.add_argument("--ssh", action="store_true", help="original real SSH server/mux acceptance")
     parser.add_argument("--plugins-dir", type=Path)
-    parser.add_argument("--build-plugin-fixtures", action="store_true", help="build only independent Rust test libraries")
+    parser.add_argument("--build-plugin-fixtures", action="store_true", help="build the independent C plugin fixtures")
     parser.add_argument("--unicode-dir", type=Path, help="Unicode17 BidiTest.txt and BidiCharacterTest.txt")
     parser.add_argument("--xvfb")
     parser.add_argument("--weston")
@@ -548,8 +530,6 @@ def main():
             parser.error("--wayland-scale120 requires WAYLAND_DISPLAY")
         if not display.startswith("/") and not os.environ.get("XDG_RUNTIME_DIR"):
             parser.error("a relative WAYLAND_DISPLAY requires XDG_RUNTIME_DIR")
-    elif args.suite and "wayland-scale-native" in args.suite:
-        parser.error("--suite wayland-scale-native requires --wayland-scale120")
     if args.xkbcommon_library:
         os.environ["ZTTY_TEST_XKBCOMMON"] = str(args.xkbcommon_library.resolve())
     if not 1 <= args.max_seconds <= 7200 or not .1 <= args.timeout_scale <= 10:
@@ -567,12 +547,15 @@ def main():
                                      "category": s.category, "timeout": s.timeout} for s in catalog],
                           "unregistered": unregistered}, indent=2))
         return int(bool(unregistered))
+    for suite in catalog:
+        if args.suite and suite.name in args.suite and not suite.enabled:
+            parser.error(f"--suite {suite.name} is disabled, {suite.disabled_reason}")
     output.mkdir(parents=True, exist_ok=True)
     report_path = output / "results.json"
     caps = capabilities()
     report = {"schema": 1, "started": utc(), "ok": False, "capabilities": caps,
               "binary": artifact(args.binary), "source_sha256": source_hashes(),
-              "dependency_roots": {kind: source_name(path) for kind, path in dependency_roots().items()},
+              "dependency_roots": dict.fromkeys(("build", "frontend_tests"), source_name(DEPS)),
               "unregistered_test_files": unregistered, "suites": [], "preflight_errors": []}
     try:
         report["commit"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=5).strip()

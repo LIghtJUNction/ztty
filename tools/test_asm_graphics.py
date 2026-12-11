@@ -19,8 +19,8 @@ import unittest
 import zlib
 from test_asm_image_filter import oracle_pixel, unpack
 
-ROOT = Path(__file__).resolve().parents[1]
-DEPS = ROOT / Path(os.environ.get("ZTTY_DEPS_DIR", ".asmr"))
+from asm_paths import DEPS, ROOT
+
 ADAPTER = r'''
 #include <stdint.h>
 #include <stddef.h>

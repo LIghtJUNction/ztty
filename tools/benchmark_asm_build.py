@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
+from asm_paths import ROOT, dependency_files, source_name
 
 
 def record(path):
@@ -32,8 +32,8 @@ def sources():
     paths = {ROOT / 'scripts/build.sh', ROOT / 'asmr.toml', ROOT / 'asmr.lock', ROOT / 'src/plugin/worker.s'}
     paths |= set((ROOT/"src").glob('*.s')) | set((ROOT/'include').glob('*.inc'))
     paths |= set((ROOT / 'shell').glob('ztty.*'))
-    paths |= set((ROOT / '.asmr/lib').glob('*.a'))
-    return {str(p.relative_to(ROOT)): record(p) for p in sorted(paths)}
+    paths.update(dependency_files())
+    return {source_name(p): record(p) for p in sorted(paths)}
 
 
 def main():
