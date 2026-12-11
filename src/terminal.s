@@ -1368,12 +1368,13 @@ term_restore_cursor:
     movl %eax, term_attr(%rip)
     movl term_saved_charset(%rip), %eax
     movl %eax, term_charset(%rip)
-    call term_clamp_cursor
-    movl term_saved_wrap(%rip), %eax
-    movl %eax, term_wrap(%rip)
+    # Margins may have changed since DECSC. Clamp in the restored mode.
     andl $~TERM_MODE_ORIGIN, term_modes(%rip)
     movl term_saved_origin(%rip), %eax
     orl %eax, term_modes(%rip)
+    call term_clamp_cursor
+    movl term_saved_wrap(%rip), %eax
+    movl %eax, term_wrap(%rip)
     movl term_saved_g0(%rip), %eax
     movl %eax, term_g0(%rip)
     movl term_saved_g1(%rip), %eax
@@ -1393,6 +1394,17 @@ term_restore_cursor:
     addq $8, %rsp
     ret
 
+# edi != 0 selects the scrolling region's home row. Both DECOM and
+# DECSTBM cancel a pending right-margin wrap when they home the cursor.
+term_home_cursor:
+    xorl %eax, %eax
+    movl %eax, term_cursor_x(%rip)
+    movl %eax, term_wrap(%rip)
+    testl %edi, %edi
+    cmovnel term_top(%rip), %eax
+    movl %eax, term_cursor_y(%rip)
+    ret
+
 term_clamp_cursor:
     movl $0, term_wrap(%rip)
     movl term_cols(%rip), %eax
@@ -1403,8 +1415,16 @@ term_clamp_cursor:
 .Lclamp_y:
     movl term_rows(%rip), %eax
     decl %eax
+    testl $TERM_MODE_ORIGIN, term_modes(%rip)
+    jz .Lclamp_bottom
+    movl term_top(%rip), %eax
+    cmpl %eax, term_cursor_y(%rip)
+    jb .Lclamp_set_y
+    movl term_bottom(%rip), %eax
+.Lclamp_bottom:
     cmpl %eax, term_cursor_y(%rip)
     jbe .Lclamp_done
+.Lclamp_set_y:
     movl %eax, term_cursor_y(%rip)
 .Lclamp_done:
     jmp term_mark_all
@@ -1844,13 +1864,8 @@ term_set_modes:
     movl $TERM_MODE_APP_CURSOR, %r13d
     jmp .Lmodes_bit
 .Lmode_origin:
-    movl $0, term_cursor_x(%rip)
-    movl $0, term_cursor_y(%rip)
-    testl %r12d, %r12d
-    jz .Lmode_origin_bit
-    movl term_top(%rip), %eax
-    movl %eax, term_cursor_y(%rip)
-.Lmode_origin_bit:
+    movl %r12d, %edi
+    call term_home_cursor
     movl $TERM_MODE_ORIGIN, %r13d
     jmp .Lmodes_bit
 .Lmode_wrap:
@@ -2142,25 +2157,14 @@ term_csi_dispatch:
 .Lcsi_up:
     movl term_cursor_y(%rip), %eax
     subl %ebx, %eax
-    jns .Lcsi_up_bound
+    jns .Lcsi_store_y
     xorl %eax, %eax
-.Lcsi_up_bound:
-    testl $TERM_MODE_ORIGIN, term_modes(%rip)
-    jz .Lcsi_store_y
-    cmpl term_top(%rip), %eax
-    jae .Lcsi_store_y
-    movl term_top(%rip), %eax
     jmp .Lcsi_store_y
 .Lcsi_nextline:
     movl $0, term_cursor_x(%rip)
 .Lcsi_down:
     movl term_cursor_y(%rip), %eax
     addl %ebx, %eax
-    testl $TERM_MODE_ORIGIN, term_modes(%rip)
-    jz .Lcsi_store_y
-    cmpl term_bottom(%rip), %eax
-    jbe .Lcsi_store_y
-    movl term_bottom(%rip), %eax
     jmp .Lcsi_store_y
 .Lcsi_prevline:
     movl $0, term_cursor_x(%rip)
@@ -2183,18 +2187,12 @@ term_csi_dispatch:
     testl $TERM_MODE_ORIGIN, term_modes(%rip)
     jz .Lcsi_store_y
     addl term_top(%rip), %eax
-    cmpl term_bottom(%rip), %eax
-    jbe .Lcsi_store_y
-    movl term_bottom(%rip), %eax
     jmp .Lcsi_store_y
 .Lcsi_position:
     decl %ebx
     testl $TERM_MODE_ORIGIN, term_modes(%rip)
     jz .Lcsi_position_y
     addl term_top(%rip), %ebx
-    cmpl term_bottom(%rip), %ebx
-    jbe .Lcsi_position_y
-    movl term_bottom(%rip), %ebx
 .Lcsi_position_y:
     movl %ebx, term_cursor_y(%rip)
     movl $1, %edi
@@ -2300,13 +2298,9 @@ term_csi_dispatch:
     decl %ebx
     movl %eax, term_bottom(%rip)
     movl %ebx, term_top(%rip)
-    movl $0, term_cursor_x(%rip)
-    movl $0, term_cursor_y(%rip)
-    testl $TERM_MODE_ORIGIN, term_modes(%rip)
-    jz .Lcsi_margins_done
-    movl %ebx, term_cursor_y(%rip)
-.Lcsi_margins_done:
-    movl $0, term_wrap(%rip)
+    movl term_modes(%rip), %edi
+    andl $TERM_MODE_ORIGIN, %edi
+    call term_home_cursor
     jmp .Lcsi_done
 .Lcsi_save:
     call term_save_cursor

@@ -343,6 +343,27 @@ for scalar in [*range(256), 0x300, 0x329a, 0xac00, 0x1f600, 0x10ffff, 0x110000, 
         self.assertEqual((self.val("term_top"), self.val("term_bottom")), (0, 3))
         self.assertEqual((self.val("term_cursor_x"), self.val("term_cursor_y")), (0, 0))
 
+    def test_origin_mode_homing_cancels_pending_wrap(self):
+        self.lib.term_init(4, 4)
+        self.feed(b"\33[2;3rABCD\33[?6hWXYZ\33[?6l!", chunk=1)
+        self.assertEqual([self.text(y) for y in range(4)], ["!BCD", "WXYZ", "    ", "    "])
+        self.assertEqual([self.lib.term_row_wrap_columns(y) for y in range(2)], [0, 0])
+
+    def test_restore_cursor_uses_saved_origin_with_current_margins(self):
+        # Save above the new region, then below it. CPR is relative to its top.
+        self.feed(b"\33[?6h\33[1;5H\x1b7\33[?6l\33[3;4r\x1b8\33[6nA")
+        self.feed(b"\33[2;4H\33[s\33[1;2r\33[u\33[6nB")
+        self.assertEqual(self.replies(), b"\33[1;5R\33[2;4R")
+        self.assertEqual((self.cluster(4, 2), self.cluster(3, 1)), ("A", "B"))
+        # A saved absolute cursor can still address a row outside the region.
+        self.feed(b"\33[?6l\33[4;2H\x1b7\33[?6h\x1b8C")
+        self.assertEqual(self.cluster(1, 3), "C")
+
+    def test_origin_mode_clamps_absolute_and_relative_rows(self):
+        self.feed(b"\33[2;3r\33[?6h\33[99;4H\33[6n\33[99A\33[6n")
+        self.feed(b"\33[99d\33[6n\33[99F\33[6n\33[99B\33[6n")
+        self.assertEqual(self.replies(), b"\33[2;4R\33[1;4R\33[2;4R\33[1;1R\33[2;1R")
+
     def test_combining_update_preserves_style_and_destructive_wrap_rules(self):
         self.lib.term_init(4, 3)
         self.feed("abcdefgh\33[1;4Hd\u0301")
