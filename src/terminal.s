@@ -2452,6 +2452,16 @@ term_osc_dispatch:
     cmpl $255, %ecx
     jbe .Losc_title_copy
     movl $255, %ecx
+    # If the first omitted byte continues a UTF-8 scalar, drop its
+    # incomplete prefix (at most three bytes) from the title.
+.Losc_title_boundary:
+    movzbl (%rsi,%rcx), %eax
+    andl $0xc0, %eax
+    cmpl $0x80, %eax
+    jne .Losc_title_copy
+    decl %ecx
+    cmpl $(255-3), %ecx
+    ja .Losc_title_boundary
 .Losc_title_copy:
     rep movsb
     movb $0, (%rdi)

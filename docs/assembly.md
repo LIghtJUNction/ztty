@@ -1,8 +1,7 @@
 # Linux assembly runtime
 
 Current Linux x86_64 source builds a native terminal in handwritten assembly.
-ASMR invokes GNU as and ld and resolves five statically linked assembly libraries
-from `asmr.lock`. The resulting
+ASMR resolves the static libraries pinned in `asmr.lock` and invokes GNU as and ld.
 `build/ztty` has neither `PT_INTERP` nor `DT_NEEDED`: it does not link libc,
 Xlib, libwayland, FreeType, HarfBuzz, Fontconfig, libpng, zlib or a Rust runtime.
 `make build` and `make install` select this implementation on Linux x86_64.
