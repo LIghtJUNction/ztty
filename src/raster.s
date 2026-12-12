@@ -918,116 +918,12 @@ frontend_resolve_text:
     mov %esi,%r9d
     jmp .Lr_blit_store
 
-# Decode a validated terminal cluster to scalars, drawing each base/mark. GSUB/
-# GPOS shaping supplies positioned runs through this same bitmap path.
+# Cell and UI text use the shaping routines in raster_shaping_runs.inc.
 .Lr_cluster:
     jmp .Lrs_cluster
-.Lr_cluster_fallback:
-    push %rbx
-    push %r12
-    push %r13
-    push %r14
-    push %r15
-    mov %rdi,%rbx
-    movl $0,.Lr_draw_mode(%rip)
-    cmpl $0x10eeee,(%rbx)
-    je 9f
-    lea .Lr_cluster_bytes(%rip),%rsi
-    mov $256,%edx
-    call term_cell_utf8
-    test %rax,%rax
-    jle 9f
-    lea .Lr_cluster_bytes(%rip),%r12
-    lea (%r12,%rax),%r13
-.Lr_decode:
-1:  cmp %r13,%r12
-    jae 9f
-    movzbl (%r12),%eax
-    inc %r12
-    cmp $128,%eax
-    jb 4f
-    mov $1,%ecx
-    mov %eax,%edx
-    and $31,%eax
-    cmp $224,%edx
-    jb 2f
-    and $15,%eax
-    inc %ecx
-    cmp $240,%edx
-    jb 2f
-    and $7,%eax
-    inc %ecx
-2:  lea (%r12,%rcx),%rdx
-    cmp %r13,%rdx
-    ja 9f
-3:  shl $6,%eax
-    movzbl (%r12),%edx
-    inc %r12
-    and $63,%edx
-    or %edx,%eax
-    loop 3b
-4:  cmp $32,%eax
-    jne 41f
-    cmpl $0,.Lr_draw_mode(%rip)
-    je 1b
-    mov frontend_cell_width(%rip),%eax
-    add %eax,.Lr_draw_x(%rip)
-    jmp 1b
-41:
-    cmp $0x200d,%eax
-    je 1b
-    cmp $0xfe00,%eax
-    jb 5f
-    cmp $0xfe0f,%eax
-    jbe 1b
-5:  mov %eax,%edi
-    call frontend_resolve
-    mov %rax,%rdi
-    mov %edx,%esi
-    mov frontend_font_pixels(%rip),%edx
-    mov .Lr_draw_attr(%rip),%ecx
-    mov .Lr_draw_fg(%rip),%r8d
-    call frontend_raster_color
-    test %rax,%rax
-    jns .Lrows_fallback_raster_ok
-    FRONTEND_ROWS_ERROR
-    jmp 1b
-.Lrows_fallback_raster_ok:
-    mov %rax,%rdi
-    mov 28(%rax),%eax
-    imul frontend_font_pixels(%rip),%eax
-    xor %edx,%edx
-    divl frontend_raster_pixels(%rip)
-    mov %eax,.Lr_advance(%rip)
-    mov .Lr_draw_x(%rip),%esi
-    mov .Lr_draw_y(%rip),%edx
-    add frontend_ascent(%rip),%edx
-    mov .Lr_draw_fg(%rip),%ecx
-    call .Lr_blit
-    cmpl $0,.Lr_draw_mode(%rip)
-    je 1b
-    mov .Lr_advance(%rip),%eax
-    add %eax,.Lr_draw_x(%rip)
-    jmp 1b
-9:  pop %r15
-    pop %r14
-    pop %r13
-    pop %r12
-    pop %rbx
-    ret
 
 .Lr_span: # rdi bytes,esi length; uses draw position/color/style globals
     jmp .Lrs_span
-.Lr_span_fallback:
-    push %rbx
-    push %r12
-    push %r13
-    push %r14
-    push %r15
-    mov %rdi,%r12
-    lea (%rdi,%rsi),%r13
-    movl $1,.Lr_draw_mode(%rip)
-    jmp .Lr_decode
 
  .weak frontend_ui_paint,frontend_search_prepare,frontend_search_cell,frontend_scene_paint
 frontend_paint:
@@ -1390,8 +1286,7 @@ FRONTEND_ROWS_STORAGE
 .Lr_draw_fg: .skip 4
 .Lr_draw_bg: .skip 4
 .Lr_draw_attr: .skip 4
-.Lr_draw_mode: .skip 4
-.Lr_advance: .skip 4
+.skip 8 # Preserve the offsets of the preedit fields.
 .globl frontend_preedit,frontend_preedit_len,frontend_preedit_begin,frontend_preedit_end
 frontend_preedit_len: .skip 4
 frontend_preedit_begin: .skip 4
@@ -1404,7 +1299,7 @@ frontend_preedit: .skip 4096
 # Paths keep discovery order; only their packed bytes become resident.
 .Lr_catalog_offsets: .skip 2048*4
 .Lr_catalog: .skip 2048*1024
-.Lr_cluster_bytes: .skip 256
+.skip 256 # Preserve the layout of subsequent raster storage.
 .section .note.GNU-stack,"",@progbits
 
 .include "frontend_damage.inc"
