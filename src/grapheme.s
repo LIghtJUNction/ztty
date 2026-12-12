@@ -992,12 +992,12 @@ term_grapheme_extend:
     cmpl $128, (%rbx)
     jb .Lextend_no
 .Lextend_load:
-    # A scalar with GCB=Other, no pictographic flag and no Indic-consonant
-    # flag can only continue a preceding Prepend. Inspect an inline cell's
-    # final scalar directly; no UTF-8 round trip or complete prefix scan.
+    # For GCB=Other outside Indic consonants, only Prepend (GB9b) or
+    # a ZWJ before an extended pictograph (GB11) can prevent a break.
+    # Check the inline tail before encoding and rescanning the prefix.
     testw $TERM_ATTR_EXTENDED, 20(%rbx)
     jnz .Lextend_load_text
-    testl $63, 64(%rsp)
+    testl $(15|32), 64(%rsp)
     jnz .Lextend_inline_mark
     movl 8(%rbx), %edi
     testl %edi, %edi
@@ -1010,7 +1010,11 @@ term_grapheme_extend:
     call term_unicode_properties
     andl $15, %eax
     cmpl $7, %eax
+    je .Lextend_load_text
+    cmpl $5, %eax
     jne .Lextend_no
+    testl $16, 64(%rsp)
+    jz .Lextend_no
     jmp .Lextend_load_text
 .Lextend_inline_mark:
     # Common combining marks fit the two inline slots and contribute zero
