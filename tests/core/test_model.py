@@ -407,6 +407,24 @@ for scalar in [*range(256), 0x300, 0x329a, 0xac00, 0x1f600, 0x10ffff, 0x110000, 
                 self.feed(b"X")
                 self.assertEqual(self.cluster(width), "X")
 
+    def test_inline_pictograph_boundaries(self):
+        # Exercise the cell fast path, including both outcomes after a ZWJ.
+        clusters = [("🚀", 2), ("😀", 2), ("A\u0301\u200d", 1), ("🚀", 2),
+                    ("👩\u200d💻", 2), ("👩🏽\u200d💻", 2), ("\u0600🚀", 2), ("X", 1)]
+        data = "".join(text for text, _ in clusters).encode()
+        for split in range(len(data) + 1):
+            with self.subTest(split=split):
+                self.lib.term_init(20, 4)
+                self.feed(data[:split])
+                self.feed(data[split:])
+                x = 0
+                for text, width in clusters:
+                    self.assertEqual(self.cluster(x), text)
+                    self.assertEqual(self.cell(x)[6], width)
+                    x += width
+                self.assertEqual(self.val("term_cursor_x"), x)
+                self.assert_complete_cells()
+
     def test_cluster_cap_and_overflow(self):
         for base in ("e", "é"):
             source = base + "\u0301" * ((256 - len(base.encode())) // 2)
