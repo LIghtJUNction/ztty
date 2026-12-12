@@ -1977,145 +1977,6 @@ x11_render:
 2:  mov $-105,%rax
     ret
 
-.Lbyte:
-    mov %al,.Lkeybytes(%rip)
-    lea .Lkeybytes(%rip),%rdi
-    mov $1,%esi
-    jmp .Lappend
-
-# eax is a Unicode scalar. Encode without consulting a locale or runtime.
-.Lutf8:
-    lea .Lkeybytes(%rip),%rdi
-    cmp $0x7f,%eax
-    ja 1f
-    mov %al,(%rdi)
-    mov $1,%esi
-    jmp .Lappend
-1:  cmp $0x7ff,%eax
-    ja 2f
-    mov %eax,%edx
-    shr $6,%eax
-    or $0xc0,%al
-    mov %al,(%rdi)
-    and $0x3f,%dl
-    or $0x80,%dl
-    mov %dl,1(%rdi)
-    mov $2,%esi
-    jmp .Lappend
-2:  cmp $0xffff,%eax
-    ja 3f
-    cmp $0xd800,%eax
-    jb 21f
-    cmp $0xdfff,%eax
-    jbe 4f
-21: mov %eax,%edx
-    shr $12,%eax
-    or $0xe0,%al
-    mov %al,(%rdi)
-    mov %edx,%eax
-    shr $6,%eax
-    and $0x3f,%al
-    or $0x80,%al
-    mov %al,1(%rdi)
-    and $0x3f,%dl
-    or $0x80,%dl
-    mov %dl,2(%rdi)
-    mov $3,%esi
-    jmp .Lappend
-3:  cmp $0x10ffff,%eax
-    ja 4f
-    mov %eax,%edx
-    shr $18,%eax
-    or $0xf0,%al
-    mov %al,(%rdi)
-    mov %edx,%eax
-    shr $12,%eax
-    and $0x3f,%al
-    or $0x80,%al
-    mov %al,1(%rdi)
-    mov %edx,%eax
-    shr $6,%eax
-    and $0x3f,%al
-    or $0x80,%al
-    mov %al,2(%rdi)
-    and $0x3f,%dl
-    or $0x80,%dl
-    mov %dl,3(%rdi)
-    mov $4,%esi
-    jmp .Lappend
-4:  xor %eax,%eax
-    ret
-
-# Compute xterm modifier parameter (1 + Shift + 2*Alt + 4*Control).
-.Lmodifier:
-    mov .Lkey_state(%rip),%ecx
-    mov %ecx,%edx
-    and $1,%edx
-    inc %edx
-    test $8,%ecx
-    jz 1f
-    add $2,%edx
-1:  test $4,%ecx
-    jz 2f
-    add $4,%edx
-2:  ret
-
-# Navigation final byte in al. Normal cursor mode uses CSI; app cursor uses SS3.
-.Lnavigation:
-    mov %al,.Lkey_final(%rip)
-    call .Lmodifier
-    lea .Lkeybytes(%rip),%rdi
-    movw $0x5b1b,(%rdi)
-    cmp $1,%edx
-    jne 2f
-    testl $2,term_modes(%rip)
-    jz 1f
-    movb $79,1(%rdi)
-1:  mov .Lkey_final(%rip),%al
-    mov %al,2(%rdi)
-    mov $3,%esi
-    jmp .Lappend
-2:  movw $0x3b31,2(%rdi)
-    add $48,%dl
-    mov %dl,4(%rdi)
-    mov .Lkey_final(%rip),%al
-    mov %al,5(%rdi)
-    mov $6,%esi
-    jmp .Lappend
-
-# A numeric CSI key (2~, 3~, 5~, etc.) in eax.
-.Ltilde_key:
-    mov %eax,.Lkey_number(%rip)
-    call .Lmodifier
-    lea .Lkeybytes(%rip),%rdi
-    movw $0x5b1b,(%rdi)
-    mov .Lkey_number(%rip),%eax
-    mov $2,%ecx
-    cmp $10,%eax
-    jb 1f
-    mov %edx,%r8d
-    xor %edx,%edx
-    mov $10,%r9d
-    div %r9d
-    add $48,%al
-    mov %al,2(%rdi)
-    mov %edx,%eax
-    mov %r8d,%edx
-    inc %ecx
-1:  add $48,%al
-    mov %al,(%rdi,%rcx)
-    inc %ecx
-    cmp $1,%edx
-    je 2f
-    movb $59,(%rdi,%rcx)
-    inc %ecx
-    add $48,%dl
-    mov %dl,(%rdi,%rcx)
-    inc %ecx
-2:  movb $126,(%rdi,%rcx)
-    lea 1(%rcx),%esi
-    jmp .Lappend
-
 .Lkey_event:
     push %rbx
     push %r12
@@ -2123,7 +1984,6 @@ x11_render:
     push %r14
     mov %rdi,%r14
     movzwl 28(%rdi),%r13d
-    mov %r13d,.Lkey_state(%rip)
     cmpl $0,.Lxim_bypass(%rip)
     je 100f
     mov .Lxim_bypass_action(%rip),%ecx
@@ -2924,12 +2784,6 @@ x11_handle:
 .Latom_targets_name: .asciz "TARGETS"
 .Latom_incr_name: .asciz "INCR"
 .Latom_paste_name: .asciz "_ZTTY_PASTE"
-.Lbacktab: .ascii "\033[Z"
-.Lfunction_numbers: .byte 15,17,18,19,20,21,23,24
-.balign 4
-.Lkeypad_navigation:
-    .long 0xff50,0xff51,0xff52,0xff53,0xff54,0xff55
-    .long 0xff56,0xff57,0xff58,0xff63,0xffff
 
 .section .data
 .balign 8
@@ -3019,11 +2873,8 @@ x11_input: .skip 4096
 .Lsequence: .skip 2
 .Ltext_x: .skip 2
 .Ltext_y: .skip 2
-.Lkey_final: .skip 1
 .balign 8
 .Lchars_pos: .skip 8
-.Lkey_state: .skip 4
-.Lkey_number: .skip 4
 .Lmouse_button: .skip 4
 .Lmouse_x: .skip 4
 .Lmouse_y: .skip 4
@@ -3076,64 +2927,7 @@ x11_input: .skip 4096
 .section .note.GNU-stack,"",@progbits
 
 .section .text
-# UTF-8 scalar encoder for clipboard extraction. eax -> bytes at rdi; advances rdi.
 .pushsection .ztty.optional_text,"ax",@progbits # remaining optional function placement
-.Lencode_scalar:
-    cmp $0x10ffff,%eax
-    jbe 1f
-    mov $0xfffd,%eax
-1:  cmp $0x7f,%eax
-    ja 2f
-    mov %al,(%rdi)
-    inc %rdi
-    ret
-2:  cmp $0x7ff,%eax
-    ja 3f
-    mov %eax,%edx
-    shr $6,%eax
-    or $0xc0,%al
-    mov %al,(%rdi)
-    and $63,%dl
-    or $0x80,%dl
-    mov %dl,1(%rdi)
-    add $2,%rdi
-    ret
-3:  cmp $0xffff,%eax
-    ja 4f
-    mov %eax,%edx
-    shr $12,%eax
-    or $0xe0,%al
-    mov %al,(%rdi)
-    mov %edx,%eax
-    shr $6,%eax
-    and $63,%al
-    or $0x80,%al
-    mov %al,1(%rdi)
-    and $63,%dl
-    or $0x80,%dl
-    mov %dl,2(%rdi)
-    add $3,%rdi
-    ret
-4:  mov %eax,%edx
-    shr $18,%eax
-    or $0xf0,%al
-    mov %al,(%rdi)
-    mov %edx,%eax
-    shr $12,%eax
-    and $63,%al
-    or $0x80,%al
-    mov %al,1(%rdi)
-    mov %edx,%eax
-    shr $6,%eax
-    and $63,%al
-    or $0x80,%al
-    mov %al,2(%rdi)
-    and $63,%dl
-    or $0x80,%dl
-    mov %dl,3(%rdi)
-    add $4,%rdi
-    ret
-
 # Return a clamped linear visible-cell index for an input event.
 .Lcell_position:
     movswl 24(%rdi),%eax

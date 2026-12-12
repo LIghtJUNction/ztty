@@ -2451,7 +2451,34 @@ term_osc_dispatch:
     leaq term_title(%rip), %rdi
     cmpl $255, %ecx
     jbe .Losc_title_copy
+    movl %ecx, %edx
     movl $255, %ecx
+    # Look back at most three bytes for a scalar crossing the limit.
+.Losc_title_boundary:
+    movzbl (%rsi,%rcx), %eax
+    andl $0xc0, %eax
+    cmpl $0x80, %eax
+    jne .Losc_title_candidate
+    decl %ecx
+    cmpl $(255-3), %ecx
+    ja .Losc_title_boundary
+.Losc_title_candidate:
+    cmpl $255, %ecx
+    je .Losc_title_copy
+    # A stray continuation after a complete scalar must not remove it.
+    pushq %rdi
+    pushq %rsi
+    pushq %rcx
+    leaq (%rsi,%rcx), %rdi
+    addq %rdx, %rsi
+    call term_utf8_checked
+    popq %rax                       # candidate start
+    popq %rsi
+    popq %rdi
+    movl $255, %ecx
+    addl %eax, %edx                 # end of scalar
+    cmpl %ecx, %edx
+    cmova %eax, %ecx
 .Losc_title_copy:
     rep movsb
     movb $0, (%rdi)
