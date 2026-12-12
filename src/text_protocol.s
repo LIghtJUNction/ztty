@@ -1023,6 +1023,69 @@ term_protocol_sgr:
     popq %rbx
     ret
 
+# Decode one scalar in [rdi, rsi). Return eax scalar and edx byte count,
+# or zero bytes for invalid or incomplete input.
+.global term_utf8_checked
+term_utf8_checked:
+    cmpq %rsi, %rdi
+    jae .Lchecked_invalid
+    movzbl (%rdi), %eax
+    movl $1, %r8d
+    cmpl $0x80, %eax
+    jb .Lchecked_scalar
+    cmpl $0xc2, %eax
+    jb .Lchecked_invalid
+    cmpl $0xdf, %eax
+    jbe .Lchecked_two
+    cmpl $0xef, %eax
+    jbe .Lchecked_three
+    cmpl $0xf4, %eax
+    ja .Lchecked_invalid
+    andl $7, %eax
+    movl $4, %r8d
+    movl $0x10000, %r9d
+    jmp .Lchecked_continuations
+.Lchecked_two:
+    andl $31, %eax
+    movl $2, %r8d
+    movl $0x80, %r9d
+    jmp .Lchecked_continuations
+.Lchecked_three:
+    andl $15, %eax
+    movl $3, %r8d
+    movl $0x800, %r9d
+.Lchecked_continuations:
+    leaq (%rdi,%r8), %rdx
+    cmpq %rsi, %rdx
+    ja .Lchecked_invalid
+    movl $1, %ecx
+.Lchecked_cont_loop:
+    movzbl (%rdi,%rcx), %edx
+    movl %edx, %r10d
+    andl $0xc0, %r10d
+    cmpl $0x80, %r10d
+    jne .Lchecked_invalid
+    andl $63, %edx
+    shll $6, %eax
+    orl %edx, %eax
+    incl %ecx
+    cmpl %r8d, %ecx
+    jb .Lchecked_cont_loop
+    cmpl %r9d, %eax
+    jb .Lchecked_invalid
+    cmpl $0x10ffff, %eax
+    ja .Lchecked_invalid
+    cmpl $0xd800, %eax
+    jb .Lchecked_scalar
+    cmpl $0xdfff, %eax
+    jbe .Lchecked_invalid
+.Lchecked_scalar:
+    movl %r8d, %edx
+    ret
+.Lchecked_invalid:
+    xorl %edx, %edx
+    ret
+
 # Strict UTF-8 cleaning: source rdi/len rsi -> destination rdx/cap rcx.
 # Whole scalars only; C0/C1 controls are omitted. Invalid input returns -1 and
 # empties the destination. Capacity excludes the guaranteed NUL terminator.
@@ -1045,52 +1108,12 @@ term_clean_text:
     movl $1, %r8d
     cmpl $0x80, %eax
     jb .Lclean_scalar
-    cmpl $0xc2, %eax
-    jb .Lclean_invalid
-    cmpl $0xdf, %eax
-    jbe .Lclean_two
-    cmpl $0xef, %eax
-    jbe .Lclean_three
-    cmpl $0xf4, %eax
-    ja .Lclean_invalid
-    andl $7, %eax
-    movl $4, %r8d
-    movl $0x10000, %r9d
-    jmp .Lclean_continuations
-.Lclean_two:
-    andl $31, %eax
-    movl $2, %r8d
-    movl $0x80, %r9d
-    jmp .Lclean_continuations
-.Lclean_three:
-    andl $15, %eax
-    movl $3, %r8d
-    movl $0x800, %r9d
-.Lclean_continuations:
-    leaq (%r12,%r8), %rdx
-    cmpq %r13, %rdx
-    ja .Lclean_invalid
-    movl $1, %ecx
-.Lclean_cont_loop:
-    movzbl (%r12,%rcx), %edx
-    movl %edx, %r10d
-    andl $0xc0, %r10d
-    cmpl $0x80, %r10d
-    jne .Lclean_invalid
-    andl $63, %edx
-    shll $6, %eax
-    orl %edx, %eax
-    incl %ecx
-    cmpl %r8d, %ecx
-    jb .Lclean_cont_loop
-    cmpl %r9d, %eax
-    jb .Lclean_invalid
-    cmpl $0x10ffff, %eax
-    ja .Lclean_invalid
-    cmpl $0xd800, %eax
-    jb .Lclean_scalar
-    cmpl $0xdfff, %eax
-    jbe .Lclean_invalid
+    movq %r12, %rdi
+    movq %r13, %rsi
+    call term_utf8_checked
+    testl %edx, %edx
+    jz .Lclean_invalid
+    movl %edx, %r8d
 .Lclean_scalar:
     cmpl $0x20, %eax
     jb .Lclean_skip

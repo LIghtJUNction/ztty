@@ -2470,15 +2470,12 @@ term_osc_dispatch:
     pushq %rsi
     pushq %rcx
     leaq (%rsi,%rcx), %rdi
-    subl %ecx, %edx
-    movl %edx, %esi
-    call mcp_json_utf8_decode
+    addq %rdx, %rsi
+    call term_utf8_checked
     popq %rax                       # candidate start
     popq %rsi
     popq %rdi
-    testl %ecx, %ecx                # valid scalar?
     movl $255, %ecx
-    jz .Losc_title_copy
     addl %eax, %edx                 # end of scalar
     cmpl %ecx, %edx
     cmova %eax, %ecx
