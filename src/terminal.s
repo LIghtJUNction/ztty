@@ -2451,17 +2451,37 @@ term_osc_dispatch:
     leaq term_title(%rip), %rdi
     cmpl $255, %ecx
     jbe .Losc_title_copy
+    movl %ecx, %edx
     movl $255, %ecx
-    # If the first omitted byte continues a UTF-8 scalar, drop its
-    # incomplete prefix (at most three bytes) from the title.
+    # Look back at most three bytes for a scalar crossing the limit.
 .Losc_title_boundary:
     movzbl (%rsi,%rcx), %eax
     andl $0xc0, %eax
     cmpl $0x80, %eax
-    jne .Losc_title_copy
+    jne .Losc_title_candidate
     decl %ecx
     cmpl $(255-3), %ecx
     ja .Losc_title_boundary
+.Losc_title_candidate:
+    cmpl $255, %ecx
+    je .Losc_title_copy
+    # A stray continuation after a complete scalar must not remove it.
+    pushq %rdi
+    pushq %rsi
+    pushq %rcx
+    leaq (%rsi,%rcx), %rdi
+    subl %ecx, %edx
+    movl %edx, %esi
+    call mcp_json_utf8_decode
+    popq %rax                       # candidate start
+    popq %rsi
+    popq %rdi
+    testl %ecx, %ecx                # valid scalar?
+    movl $255, %ecx
+    jz .Losc_title_copy
+    addl %eax, %edx                 # end of scalar
+    cmpl %ecx, %edx
+    cmova %eax, %ecx
 .Losc_title_copy:
     rep movsb
     movb $0, (%rdi)

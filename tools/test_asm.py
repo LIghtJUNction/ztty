@@ -357,6 +357,16 @@ class CoreTests(unittest.TestCase):
                         self.assertEqual(value["title"], prefix + (char if room == width else ""))
                         self.assertEqual(value["lines"], ["Z   "])
 
+    def test_stray_continuation_after_exact_fit_title(self):
+        for start, end in ((b"\x1b]0;", b"\x07"), (b"\x1b]2;", b"\x1b\\")):
+            for char in ("A", "é", "界", "😀"):
+                title = "x" * (255 - len(char.encode())) + char
+                with self.subTest(start=start, char=char):
+                    data = start + title.encode() + b"\x80" + end + b"Z"
+                    value = screen(data, columns=4, rows=1, read_size=1)
+                    self.assertEqual(value["title"], title)
+                    self.assertEqual(value["lines"], ["Z   "])
+
     def test_unknown_osc_is_consumed(self):
         value = screen(b"A\x1b]999;hidden\x1b\\B")
         self.assertEqual(row_text(value, 0).rstrip(), "AB")
